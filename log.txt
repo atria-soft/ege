@@ -22,3 +22,18 @@
 2026-11-18 ShaderAssembler no longer writes temp files: assembled in memory (cached per Uri, #line around includes, strict #include parsing, block comments skipped), fed to gale ShaderText. EngineLight.getNearest ties: box distance, then centre distance, then position/colour/attenuation (insertion-order independent).
 
 2026-11-18 ege no longer calls System.exit: Loader (GL error, unreadable texture), EnginePhysics (no gravity engine) throw IllegalStateException/UncheckedIOException; ComponentStaticMeshs(Uri) loads the mesh again. No caller relied on the exit.
+
+2026-11-29  Lab kit: four views (LabView.setFourViews/fourViews, key Home: F4 is eFlora's underground view): Top,
+            Free (the camera as before, with its shadows), Front (from +Z), Left (from +X). The three along the axes
+            are orthographic (LabOrtho), each with its own zoom (around the point under the pointer) and pan (a drag,
+            any button), without shadows (LabRenderer.draw(..., shadowed): in_shadowCasterCount set to 0). A press
+            belongs to its quarter until the release. LabPointer: pixels of the quarter, parallel rays along the axis
+            in the ortho views (from Front or Left a level ray meets no ground). The info box hides part of Top: a kit
+            toggle "Info box" (End, showInfo) hides the lab's lines, the problems still shown; the pane names take a
+            corner no box covers. The two toggles share the rows of F3 and F1, so Quit stays at 1220,667. Off: the
+            single view is the same pixel for pixel (smoke Home, Home). After the passes the full viewport is set
+            back, or the panel would draw in the last quarter. Not done: shadows in the ortho views, the ground seen
+            edge-on in Front and Left (only the sky); not seen on a real screen, Xvfb only.
+            Review: a switch ends a press the lab took (its drag would change pixels midway) and frames the free
+            camera again (not on foot); the wheel zooms the quarter under the pointer even during a press; the boxes
+            stay in the upper quarters; F leaves room for the problems when the info lines are hidden.

@@ -30,8 +30,8 @@ import org.atriasoft.ewol.widget.Widget;
  * palette (the item chosen lit); each label followed by its keys in brackets
  * ({@code Proxies [H]}).
  * The groups of the lab scroll; the group of the view ({@link LabView#VIEW_GROUP}:
- * frame, human, flight, help, Quit) stays in a footer under them, always in
- * sight. A widget runs the same {@link LabControls} method as the key;
+ * frame, human, flight and four views, help and info box, Quit) stays in a
+ * footer under them, always in sight. A widget runs the same {@link LabControls} method as the key;
  * {@link #sync()} (every frame) shows the state of every control, and lays the
  * panel out again when controls were declared since.
  * <p>
@@ -149,19 +149,41 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 			}
 		}
 		pieces.add(buttons);
+		final List<LabControl> rest = new ArrayList<>();
 		for (final LabControl control : view) {
 			if (!(control instanceof LabControl.Action)) {
-				pieces.add(switch (control) {
-					case final LabControl.Toggle toggle -> toggle(toggle);
-					case final LabControl.Choice choice -> choice(choice);
-					case final LabControl.Stepper stepper -> stepper(stepper);
-					case final LabControl.Text text -> text(text);
-					case final LabControl.Palette palette -> palette(palette);
-					case final LabControl.Action action -> action(action);
-				});
+				rest.add(control);
 			}
 		}
+		for (int i = 0; i < rest.size(); i++) {
+			final LabControl control = rest.get(i);
+			final LabControl next = i + 1 < rest.size() ? rest.get(i + 1) : null;
+			if (control instanceof final LabControl.Toggle toggle && next instanceof final LabControl.Toggle besides
+					&& LabView.BESIDE.contains(besides.label())) {
+				// Two check boxes on one row: the footer keeps its height, Quit stays where it was.
+				final LabRow pair = new LabRow();
+				beside(pair, toggle);
+				beside(pair, besides);
+				pieces.add(pair);
+				i++;
+				continue;
+			}
+			pieces.add(switch (control) {
+				case final LabControl.Toggle toggle -> toggle(toggle);
+				case final LabControl.Choice choice -> choice(choice);
+				case final LabControl.Stepper stepper -> stepper(stepper);
+				case final LabControl.Text text -> text(text);
+				case final LabControl.Palette palette -> palette(palette);
+				case final LabControl.Action action -> action(action);
+			});
+		}
 		return pieces;
+	}
+
+	/** Put the check box of {@code control} on {@code row}, beside what it holds, its words shortened first. */
+	private void beside(final LabRow row, final LabControl.Toggle control) {
+		final LabLabel text = label(" " + control.title());
+		row.addShrinking(toggle(control, text), text);
 	}
 
 	private static void wide(final Widget widget) {
@@ -242,11 +264,15 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 
 	@Override
 	public Widget toggle(final LabControl.Toggle control) {
+		return toggle(control, label(" " + control.title()));
+	}
+
+	/** The row of a check box and its words {@code text}. */
+	private LabRow toggle(final LabControl.Toggle control, final LabLabel text) {
 		final LabRow row = new LabRow();
 		final Tick tick = new Tick();
 		tick.setPropertyGravity(Gravity.CENTER);
 		row.subWidgetAdd(tick);
-		final LabLabel text = label(" " + control.title());
 		row.addShrinking(text, text);
 		// The tick sets the value it shows; a click on the words flips it.
 		tick.signalValue.connectAuto(this, (final LabPanelWidgets self, final Boolean value) -> {

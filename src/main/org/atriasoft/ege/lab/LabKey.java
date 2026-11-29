@@ -60,7 +60,7 @@ public record LabKey(KeyKeyboard type, char character, boolean ctrl) {
 
 	/**
 	 * The name shown in brackets after the label of a control: {@code H}, {@code F5}, {@code Tab}, {@code Esc},
-	 * {@code Ctrl+Z}.
+	 * {@code Home}, {@code Ctrl+Z}.
 	 */
 	public String name() {
 		return (this.ctrl ? "Ctrl+" : "") + baseName();
@@ -68,6 +68,10 @@ public record LabKey(KeyKeyboard type, char character, boolean ctrl) {
 
 	private String baseName() {
 		if (this.type != KeyKeyboard.CHARACTER) {
+			if (this.type == KeyKeyboard.START) {
+				// The key is written Home on the keyboard.
+				return "Home";
+			}
 			final String name = this.type.name().replace('_', ' ').toLowerCase(Locale.ROOT);
 			if (name.length() <= 3 && name.startsWith("f")) {
 				return name.toUpperCase(Locale.ROOT);

@@ -25,7 +25,10 @@
  * mouse given to the lab first when it asks
  * ({@link org.atriasoft.ege.lab.LabPointer}, {@code setPointer}: the ground
  * point under the pointer, a press taken with its drag and release, the rest
- * to the camera);</li>
+ * to the camera); four views at once on a key (Home,
+ * {@link org.atriasoft.ege.lab.LabView#setFourViews}): from above, the free
+ * camera, from the front and from the left, the three along the axes
+ * orthographic, each zoomed and panned on its own;</li>
  * <li>the controls ({@link org.atriasoft.ege.lab.LabControls}): one
  * declaration per action (label, key, kind, callback) makes its widget in the
  * panel (button, check box, drop-down list, minus/plus around a value that may

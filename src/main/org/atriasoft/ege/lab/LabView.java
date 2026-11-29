@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import org.atriasoft.ege.Environement;
@@ -54,7 +55,10 @@ import org.slf4j.LoggerFactory;
  * press on the view takes the focus (a text field of the panel gives the keys
  * back). The content is one mesh ({@link #setContent}) or many parts
  * ({@link #setContentParts}: only those that change are sent to the graphics
- * card); {@link #framesPerSecond} tells the frames drawn.
+ * card); {@link #framesPerSecond} tells the frames drawn. The view may be cut
+ * in four ({@link #setFourViews}, Home): from above, the free camera, from the
+ * front, from the left; the info box may leave the lines of the lab out
+ * ({@link #showInfo}, End) to see what it hides.
  * <p>
  * Every throwable of the lab (an update, a control, a watcher) is caught and
  * shown in red at the top of the info panel until the same thing succeeds
@@ -78,6 +82,13 @@ public final class LabView extends Widget implements LabReporter {
 	static final String HUMAN = "Human figure 1.80 m";
 	static final String FLIGHT = "Free flight";
 	static final String HELP = "Key help";
+	static final String FOUR_VIEWS = "Four views";
+	static final String INFO = "Info box";
+	/** The kit's toggles laid beside the one before them in the footer: it keeps its height, Quit its place. */
+	static final Set<String> BESIDE = Set.of(FOUR_VIEWS, INFO);
+	/** The near and far planes of the free camera, metres (as ege's {@link ProjectionPerspective}). */
+	private static final float NEAR = 0.1f;
+	private static final float FAR = 100000.0f;
 	/** Seconds over which the frames drawn are counted ({@link #framesPerSecond}). */
 	static final double FPS_SECONDS = 1.0;
 	/** What the problems are reported under. */
@@ -111,6 +122,17 @@ public final class LabView extends Widget implements LabReporter {
 	private Vector3f humanSpot;
 	private boolean humanShown = true;
 	private boolean helpShown;
+	/** Whether the lines of the lab are shown in the info box (the problems always are). */
+	private boolean infoShown = true;
+	/** Whether the view is cut in four ({@link #setFourViews}), and its three views along the axes. */
+	private boolean fourViews;
+	private final LabOrtho topView = LabOrtho.top();
+	private final LabOrtho frontView = LabOrtho.front();
+	private final LabOrtho leftView = LabOrtho.left();
+	/** Whether the three views along the axes were framed once (else the first four views frame them). */
+	private boolean orthoFramed;
+	/** In the four views, the view a press began in: its drag and release stay its own; {@code null}: none. */
+	private LabQuad.Pane pressPane;
 	private boolean frameNext = true;
 	/** Held keys of the camera: ahead (Up, Down), side (Right, Left), rise (Page up, Page down). */
 	private boolean up;
@@ -176,6 +198,9 @@ public final class LabView extends Widget implements LabReporter {
 		controls.reserve(LabKey.of(KeyKeyboard.F1), HELP);
 		controls.reserve(LabKey.of(KeyKeyboard.F2), HUMAN);
 		controls.reserve(LabKey.of(KeyKeyboard.F3), FLIGHT);
+		// Home and End: no lab uses them (F4 is eFlora's).
+		controls.reserve(LabKey.of(KeyKeyboard.START), FOUR_VIEWS);
+		controls.reserve(LabKey.of(KeyKeyboard.END), INFO);
 	}
 
 	// ---- What a lab drives -----------------------------------------------------------------------------
@@ -259,6 +284,7 @@ public final class LabView extends Widget implements LabReporter {
 	public void setPointer(final LabPointer next) {
 		this.pointer = next;
 		this.pointerButton = 0;
+		this.pressPane = null;
 	}
 
 	/** The content shown, {@code null} before the first one. */
@@ -294,17 +320,114 @@ public final class LabView extends Widget implements LabReporter {
 	/**
 	 * Put the camera where it sees {@code box} ({@code {minX, minY, minZ, maxX, maxY, maxZ}}, metres; {@code null}:
 	 * a small box at the origin), from where it looks now, in the part of the picture right of the info panel: a
-	 * part of the content, or what the lab draws in its overlay (the grid of an editor).
+	 * part of the content, or what the lab draws in its overlay (the grid of an editor). The three views along the
+	 * axes ({@link #setFourViews}) frame it too, each in its quarter.
 	 */
 	public void frame(final float[] given) {
-		final float[] box = given != null ? given : new float[] { -2.0f, 0.0f, -2.0f, 2.0f, 2.0f, 2.0f };
+		final float[] box = boxOrDefault(given);
+		frameOrtho(box);
+		frameFree(box);
+	}
+
+	/** Frame {@code box} with the free camera, in the four views in its quarter, else right of the info box. */
+	private void frameFree(final float[] box) {
 		final Vector2f size = getSize();
 		if (!(size.x() > 0.0f) || !(size.y() > 0.0f)) {
 			this.labCamera.frame(box, FOV_X, 1.0f, 0.0f);
 			return;
 		}
-		final float covered = this.info.isEmpty() ? 0.0f : LabInfoPanel.width(size) + 2.0f * LabInfoPanel.MARGIN;
+		if (this.fourViews) {
+			// The free view is a quarter, out of the info box (over the view from above).
+			this.labCamera.frame(box, FOV_X, quarter(LabQuad.Pane.FREE).aspect(), 0.0f);
+			return;
+		}
+		// The problems and the mouse taken stay in the box when the lines of the lab are hidden.
+		final float covered = infoLines().isEmpty() ? 0.0f : LabInfoPanel.width(size) + 2.0f * LabInfoPanel.MARGIN;
 		this.labCamera.frame(box, FOV_X, aspect(), Math.min(0.6f, covered / size.x()));
+	}
+
+	/** Frame {@code box} in the three views along the axes, each in its quarter. */
+	private void frameOrtho(final float[] box) {
+		final Vector2f size = getSize();
+		for (final LabQuad.Pane pane : LabQuad.Pane.values()) {
+			final LabOrtho ortho = ortho(pane);
+			if (ortho == null) {
+				continue;
+			}
+			final LabQuad.Rect rect = quarter(pane);
+			// Before the first layout: as a quarter of the smallest view.
+			ortho.frame(box, rect.width() > 0 ? rect.width() : MIN_SIZE.x() * 0.5f,
+					rect.height() > 0 ? rect.height() : MIN_SIZE.y() * 0.5f);
+		}
+		this.orthoFramed = size.x() > 0.0f && size.y() > 0.0f;
+	}
+
+	/**
+	 * Cut the view in four ({@code true}) or show the free camera alone: top left the view from above (X to the
+	 * right, the front, +Z, down the picture), top right the free camera, bottom left the view from the front (from
+	 * +Z), bottom right the view from the left (from +X). The three views along the axes have no perspective and
+	 * no shadows; in each of them the wheel zooms around the point under the pointer and a drag of any button pans.
+	 * The kit's toggle Four views (Home) shows the same state.
+	 */
+	public void setFourViews(final boolean shown) {
+		if (shown == this.fourViews) {
+			return;
+		}
+		this.fourViews = shown;
+		// A drag of one layout does not go on in the other: neither the camera's nor the lab's (a press the lab took
+		// ends here; its drag and release, in other pixels, go to the camera).
+		this.dragFrom = null;
+		this.dragButton = 0;
+		this.clickFrom = null;
+		this.pressPane = null;
+		this.pointerButton = 0;
+		final float[] box = boxOrDefault(partsBounds());
+		if (shown && !this.orthoFramed) {
+			frameOrtho(box);
+		}
+		// The free camera, from where it looks, to the shape of its picture now (a quarter, or the view right of
+		// the info box); a walker stays where he walks.
+		if (this.labCamera.mode() != LabCamera.Mode.WALK) {
+			frameFree(box);
+		}
+	}
+
+	/** Whether the view is cut in four ({@link #setFourViews}). */
+	public boolean fourViews() {
+		return this.fourViews;
+	}
+
+	/**
+	 * Show the lines of the lab in the info box, or hide them (the kit's toggle Info box, End): what the views hide
+	 * comes in sight. The problems and the warning of the mouse taken are always shown.
+	 */
+	public void showInfo(final boolean shown) {
+		this.infoShown = shown;
+	}
+
+	/** Whether the lines of the lab are shown in the info box. */
+	public boolean infoShown() {
+		return this.infoShown;
+	}
+
+	private static float[] boxOrDefault(final float[] box) {
+		return box != null ? box : new float[] { -2.0f, 0.0f, -2.0f, 2.0f, 2.0f, 2.0f };
+	}
+
+	/** Where {@code pane} lies in the view now (pixels from its bottom left corner). */
+	private LabQuad.Rect quarter(final LabQuad.Pane pane) {
+		final Vector2f size = getSize();
+		return LabQuad.rect(pane, (int) size.x(), (int) size.y());
+	}
+
+	/** The camera along an axis of {@code pane}, {@code null} for the free one. */
+	private LabOrtho ortho(final LabQuad.Pane pane) {
+		return switch (pane) {
+			case TOP -> this.topView;
+			case FRONT -> this.frontView;
+			case LEFT -> this.leftView;
+			case FREE -> null;
+		};
 	}
 
 	/**
@@ -431,8 +554,11 @@ public final class LabView extends Widget implements LabReporter {
 			this.controls.toggle(HUMAN, LabKey.of(KeyKeyboard.F2), this::humanShown, this::showHuman);
 			this.controls.toggle(FLIGHT, LabKey.of(KeyKeyboard.F3), () -> this.labCamera.mode() == LabCamera.Mode.FLY,
 					value -> this.labCamera.setMode(value ? LabCamera.Mode.FLY : LabCamera.Mode.ORBIT));
+			// Beside the toggle before each (BESIDE): the footer keeps its rows.
+			this.controls.toggle(FOUR_VIEWS, LabKey.of(KeyKeyboard.START), this::fourViews, this::setFourViews);
 			this.controls.toggle(HELP, LabKey.of(KeyKeyboard.F1), () -> this.helpShown,
 					value -> this.helpShown = value);
+			this.controls.toggle(INFO, LabKey.of(KeyKeyboard.END), this::infoShown, this::showInfo);
 			this.controls.action("Quit", null, () -> Ewol.getContext().exit(0));
 		});
 	}
@@ -489,6 +615,7 @@ public final class LabView extends Widget implements LabReporter {
 		this.dragFrom = null;
 		this.dragButton = 0;
 		this.clickFrom = null;
+		this.pressPane = null;
 		// ewol sends every event of the pointer to the view, gale hides the pointer and hands its motions.
 		if (take) {
 			grabCursor();
@@ -537,13 +664,19 @@ public final class LabView extends Widget implements LabReporter {
 	}
 
 	private float fovY() {
-		return (float) (2.0 * Math.atan(Math.tan(FOV_X * 0.5) / aspect()));
+		return fovY(aspect());
+	}
+
+	/** The vertical field of view of a picture of {@code aspect} (width over height), radians. */
+	private static float fovY(final float aspect) {
+		return (float) (2.0 * Math.atan(Math.tan(FOV_X * 0.5) / aspect));
 	}
 
 	/** The lines over the picture: the problems first (never cut off by a long panel), then those of the lab. */
 	private List<LabText.Line> infoLines() {
+		final List<LabText.Line> lab = this.infoShown ? this.info : List.of();
 		if (this.errors.isEmpty() && !this.mouseTaken) {
-			return this.info;
+			return lab;
 		}
 		final List<LabText.Line> lines = new ArrayList<>();
 		if (!this.errors.isEmpty()) {
@@ -557,7 +690,7 @@ public final class LabView extends Widget implements LabReporter {
 			lines.add(LabText.Line.warn("Mouse taken: Escape gives it back"));
 			lines.add(LabText.Line.gap());
 		}
-		lines.addAll(this.info);
+		lines.addAll(lab);
 		return lines;
 	}
 
@@ -579,6 +712,12 @@ public final class LabView extends Widget implements LabReporter {
 		lines.add(LabText.Line.normal("  Walking: arrows walk and step aside, Shift runs"));
 		lines.add(LabText.Line.normal("  Walking, a click: the look follows the mouse"));
 		lines.add(LabText.Line.normal("    (Escape gives the mouse back)"));
+		if (this.fourViews) {
+			lines.add(LabText.Line.warn("Four views"));
+			lines.add(LabText.Line.normal("  Top, Front, Left: the wheel zooms at the pointer,"));
+			lines.add(LabText.Line.normal("    a drag of any button pans"));
+			lines.add(LabText.Line.normal("  Free: the camera, as above"));
+		}
 		return lines;
 	}
 
@@ -633,7 +772,7 @@ public final class LabView extends Widget implements LabReporter {
 			if (this.panel == null) {
 				this.panel = new LabInfoPanel();
 			}
-			this.panel.build(getSize(), infoLines(), helpLines());
+			this.panel.build(getSize(), infoLines(), helpLines(), this.fourViews);
 		}
 		// The next frame (the picture moves: a growing model, a held key, a build that comes).
 		markToRedraw();
@@ -678,15 +817,17 @@ public final class LabView extends Widget implements LabReporter {
 			this.renderer.show(this.parts, this.overlay, this.humanShown ? this.human : null);
 		}
 		countFrame(System.nanoTime());
+		final Vector2f origin = getOrigin();
+		final Vector2f size = getSize();
 		final Matrix4f viewMatrix = this.labCamera.view();
 		final Vector3f eyePosition = this.labCamera.eye();
 		this.egeCamera.setViewMatrix(viewMatrix);
 		this.egeCamera.setPosition(eyePosition);
 		final EngineShadow shadow = this.env.getEngineShadow();
-		shadow.setCameraAspectRatio(aspect());
-		shadow.setCameraFovY(fovY());
-		final Vector2f origin = getOrigin();
-		final Vector2f size = getSize();
+		// The shadow maps follow the free camera: its quarter in the four views.
+		final float freeAspect = this.fourViews ? quarter(LabQuad.Pane.FREE).aspect() : aspect();
+		shadow.setCameraAspectRatio(freeAspect);
+		shadow.setCameraFovY(fovY(freeAspect));
 		OpenGL.push();
 		OpenGL.setMatrix(this.projection.getMatrix());
 		OpenGL.setViewPort(origin, size);
@@ -704,13 +845,23 @@ public final class LabView extends Widget implements LabReporter {
 			if (this.renderer != null) {
 				// The depth passes of the shadows (the content casts through LabRenderer), then the ege entities (none).
 				this.env.render(20, "default");
-				OpenGL.setViewPort(new Vector2i((int) origin.x(), (int) origin.y()),
-						new Vector2i((int) size.x(), (int) size.y()));
-				this.renderer.draw(this.projection.getMatrix(), viewMatrix, eyePosition);
+				if (this.fourViews) {
+					drawFourViews(origin, viewMatrix, eyePosition, freeAspect);
+				} else {
+					OpenGL.setViewPort(new Vector2i((int) origin.x(), (int) origin.y()),
+							new Vector2i((int) size.x(), (int) size.y()));
+					this.renderer.draw(this.projection.getMatrix(), viewMatrix, eyePosition);
+				}
 			}
 			clear(RENDERING);
 		} catch (final Throwable e) {
 			report(RENDERING, e);
+		}
+		if (this.fourViews) {
+			// The panel (the info, the names of the views) is drawn over the whole view.
+			OpenGL.disable(Flag.flag_scissorTest);
+			OpenGL.setViewPort(new Vector2i((int) origin.x(), (int) origin.y()),
+					new Vector2i((int) size.x(), (int) size.y()));
 		}
 		OpenGL.disable(Flag.flag_depthTest);
 		OpenGL.updateAllFlags();
@@ -725,14 +876,68 @@ public final class LabView extends Widget implements LabReporter {
 		OpenGL.blendFuncAuto();
 	}
 
+	/**
+	 * Draw the four views, each in its quarter (its viewport, the scissor on it): the free camera with the shadows of
+	 * this frame, the three views along the axes without them. The scissor and the viewport of the last quarter are
+	 * left on.
+	 */
+	private void drawFourViews(final Vector2f origin, final Matrix4f freeView, final Vector3f freeEye,
+			final float freeAspect) {
+		final Vector2f size = getSize();
+		for (final LabQuad.Pane pane : LabQuad.Pane.values()) {
+			final LabQuad.Rect rect = LabQuad.rect(pane, (int) size.x(), (int) size.y());
+			if (rect.width() <= 0 || rect.height() <= 0) {
+				continue;
+			}
+			final int x = (int) origin.x() + rect.x();
+			final int y = (int) origin.y() + rect.y();
+			OpenGL.setViewPort(new Vector2i(x, y), new Vector2i(rect.width(), rect.height()));
+			OpenGL.enable(Flag.flag_scissorTest);
+			OpenGL.updateAllFlags();
+			GL11.glScissor(x, y, rect.width(), rect.height());
+			final LabOrtho ortho = ortho(pane);
+			if (ortho == null) {
+				this.renderer.draw(Matrix4f.createMatrixPerspective(FOV_X, freeAspect, NEAR, FAR), freeView, freeEye,
+						true);
+			} else {
+				this.renderer.draw(ortho.projection(rect.width(), rect.height()), ortho.view(), ortho.eye(), false);
+			}
+		}
+	}
+
 	/** The event of the pointer at {@code position} (pixels in the view), with its ray. */
 	private LabPointer.Event pointerEvent(final LabPointer.Action action, final int button, final Vector2f position,
 			final EventInput event) {
 		final Vector2f size = getSize();
 		final boolean shift = event.specialKey() != null && event.specialKey().getShift();
 		final boolean ctrl = event.specialKey() != null && event.specialKey().getCtrl();
-		return new LabPointer.Event(action, button, position.x(), position.y(), this.labCamera.eye(),
-				this.labCamera.ray(position.x(), position.y(), size.x(), size.y(), FOV_X), shift, ctrl);
+		if (!this.fourViews) {
+			return new LabPointer.Event(action, button, position.x(), position.y(), this.labCamera.eye(),
+					this.labCamera.ray(position.x(), position.y(), size.x(), size.y(), FOV_X), shift, ctrl);
+		}
+		// In the four views: the pixels in the quarter, the ray of its camera (along its axis when it has one).
+		final LabQuad.Pane pane = paneOf(position);
+		final LabQuad.Rect rect = quarter(pane);
+		final float x = position.x() - rect.x();
+		final float y = position.y() - rect.y();
+		final LabOrtho ortho = ortho(pane);
+		if (ortho == null) {
+			return new LabPointer.Event(action, button, x, y, this.labCamera.eye(),
+					this.labCamera.ray(x, y, rect.width(), rect.height(), FOV_X), shift, ctrl);
+		}
+		final Vector3f look = ortho.look();
+		final Vector3f from = ortho.pointAt(x, y, rect.width(), rect.height())
+				.less(look.multiply(LabOrtho.EYE_DISTANCE));
+		return new LabPointer.Event(action, button, x, y, from, look, shift, ctrl);
+	}
+
+	/** In the four views, the quarter of a press held (its drag stays its own), else the one under {@code position}. */
+	private LabQuad.Pane paneOf(final Vector2f position) {
+		if (this.pressPane != null) {
+			return this.pressPane;
+		}
+		final Vector2f size = getSize();
+		return LabQuad.at(position.x(), position.y(), (int) size.x(), (int) size.y());
 	}
 
 	/** Tell the lab what the pointer did; whether it takes it (a throwable is reported: not taken). */
@@ -759,7 +964,18 @@ public final class LabView extends Widget implements LabReporter {
 		if ((button == 4 || button == 5) && event.status() == KeyStatus.down) {
 			// gale numbers the wheel turned away from the user (up: X button 4, xdotool click 4) 5: closer; turned
 			// towards the user (down: X button 5, xdotool click 5) 4: farther.
-			this.labCamera.zoom(button == 5 ? 1.0f : -1.0f);
+			final float steps = button == 5 ? 1.0f : -1.0f;
+			// The quarter under the pointer, even while a press holds another one.
+			final Vector2f size = getSize();
+			final LabQuad.Pane under = LabQuad.at(position.x(), position.y(), (int) size.x(), (int) size.y());
+			final LabOrtho ortho = this.fourViews && !this.mouseTaken ? ortho(under) : null;
+			if (ortho != null) {
+				// Around the point under the pointer, in the quarter under it.
+				final LabQuad.Rect rect = quarter(under);
+				ortho.zoom(steps, position.x() - rect.x(), position.y() - rect.y(), rect.width(), rect.height());
+			} else {
+				this.labCamera.zoom(steps);
+			}
 			return true;
 		}
 		if (this.mouseTaken) {
@@ -795,6 +1011,9 @@ public final class LabView extends Widget implements LabReporter {
 				case up, abort -> {
 					this.pointerButton = 0;
 					tell(LabPointer.Action.RELEASE, button, position, event);
+					if (this.dragFrom == null) {
+						this.pressPane = null;
+					}
 				}
 				default -> {
 					// Clicks, enter, leave: nothing.
@@ -806,15 +1025,27 @@ public final class LabView extends Widget implements LabReporter {
 			case down -> {
 				// A text field of the panel typed into gives the keys back.
 				keepFocus();
-				if (this.pointerButton == 0 && this.dragFrom == null && tell(LabPointer.Action.PRESS, button, position,
-						event)) {
+				final boolean first = this.pointerButton == 0 && this.dragFrom == null;
+				if (first) {
+					// No press held: the quarter under the pointer.
+					this.pressPane = null;
+				}
+				if (first && tell(LabPointer.Action.PRESS, button, position, event)) {
 					this.pointerButton = button;
+					this.pressPane = this.fourViews ? paneOf(position) : null;
 					return true;
 				}
+				if (first && this.fourViews) {
+					// The quarter of the press keeps its drag and its release.
+					this.pressPane = paneOf(position);
+				}
+				// In a view along an axis a drag of any button pans.
+				final boolean alongAxis = this.fourViews && ortho(paneOf(position)) != null;
 				this.dragButton = button;
 				this.dragFrom = position;
-				this.dragPans = button != 1 || event.specialKey() != null && event.specialKey().getShift();
-				this.clickFrom = button == 1 && this.labCamera.mode() == LabCamera.Mode.WALK ? position : null;
+				this.dragPans = alongAxis || button != 1 || event.specialKey() != null && event.specialKey().getShift();
+				this.clickFrom = button == 1 && !alongAxis && this.labCamera.mode() == LabCamera.Mode.WALK ? position
+						: null;
 			}
 			case move -> {
 				if (this.clickFrom != null && (Math.abs(position.x() - this.clickFrom.x()) > CLICK_SLOP
@@ -826,7 +1057,13 @@ public final class LabView extends Widget implements LabReporter {
 					final float dx = position.x() - this.dragFrom.x();
 					final float dy = position.y() - this.dragFrom.y();
 					this.dragFrom = position;
-					if (this.dragPans) {
+					final LabOrtho ortho = this.fourViews ? ortho(paneOf(position)) : null;
+					if (ortho != null) {
+						ortho.pan(dx, dy);
+					} else if (this.dragPans && this.fourViews) {
+						final LabQuad.Rect rect = quarter(LabQuad.Pane.FREE);
+						this.labCamera.pan(dx, dy, rect.height(), fovY(rect.aspect()));
+					} else if (this.dragPans) {
 						this.labCamera.pan(dx, dy, getSize().y(), fovY());
 					} else {
 						this.labCamera.turn(dx, dy);
@@ -837,6 +1074,9 @@ public final class LabView extends Widget implements LabReporter {
 				if (button == this.dragButton) {
 					this.dragFrom = null;
 					this.dragButton = 0;
+				}
+				if (this.dragFrom == null && this.pointerButton == 0) {
+					this.pressPane = null;
 				}
 				// On foot, a click (a press that did not drag) takes the mouse: the look follows it.
 				final Vector2f click = this.clickFrom;

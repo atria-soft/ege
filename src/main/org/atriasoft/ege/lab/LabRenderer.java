@@ -160,6 +160,7 @@ final class LabRenderer {
 	private final int litGroundAmbient;
 	private final int litShadowStrength;
 	private final int litGrid;
+	private final int litShadowCasters;
 	private final int lineProjection;
 	private final int lineView;
 	private final Layer ground = new Layer(LabMesh.LIT_FLOATS);
@@ -201,6 +202,7 @@ final class LabRenderer {
 		this.litGroundAmbient = l.getUniform("in_groundAmbient");
 		this.litShadowStrength = l.getUniform("in_shadowStrength");
 		this.litGrid = l.getUniform("in_grid");
+		this.litShadowCasters = l.getUniform("in_shadowCasterCount");
 		this.lineProjection = this.lineCreated.getUniform("in_matrixProjection");
 		this.lineView = this.lineCreated.getUniform("in_matrixView");
 		if (this.lit == null) {
@@ -330,6 +332,14 @@ final class LabRenderer {
 	 * (left on), the shadow maps of this frame drawn already.
 	 */
 	void draw(final Matrix4f projection, final Matrix4f view, final Vector3f eye) {
+		draw(projection, view, eye, true);
+	}
+
+	/**
+	 * Draw the scene as {@link #draw(Matrix4f, Matrix4f, Vector3f)}, with the shadows or without them
+	 * ({@code shadowed} false: a view the shadow maps were not made for, such as one with no perspective).
+	 */
+	void draw(final Matrix4f projection, final Matrix4f view, final Vector3f eye, final boolean shadowed) {
 		if (this.lit == null || this.released) {
 			return;
 		}
@@ -347,6 +357,10 @@ final class LabRenderer {
 		this.lit.uniformVector(this.litGroundAmbient, GROUND_AMBIENT);
 		this.lit.uniformFloat(this.litShadowStrength, SHADOW_STRENGTH);
 		this.shadows.bindForRendering(this.lit, this.shadowEngine);
+		if (!shadowed) {
+			// No shadow caster: the shader draws no shadow.
+			this.lit.uniformInt(this.litShadowCasters, 0);
+		}
 		if (!this.groundHiddenBelow || eye.y() >= 0.0f) {
 			this.lit.uniformInt(this.litGrid, 1);
 			this.ground.draw(GL11.GL_TRIANGLES);

@@ -28,12 +28,15 @@ public interface LabPointer {
 	}
 
 	/**
-	 * An event of the pointer over the view.
+	 * An event of the pointer over the view. In the four views ({@link LabView#setFourViews}) it is of the quarter
+	 * the pointer is over (that of the press during a drag): its pixels, its camera; in a view along an axis the
+	 * rays are parallel, along the axis, and the eye is far back on the ray (from the front or the left side a ray
+	 * runs level and meets no ground).
 	 *
 	 * @param action what it did
 	 * @param button the button: 1 left, 2 middle, 3 right; 0 for a hover or a leave
-	 * @param x      pixels from the left of the view
-	 * @param y      pixels from the bottom of the view
+	 * @param x      pixels from the left of the view (of its quarter in the four views)
+	 * @param y      pixels from the bottom of the view (of its quarter in the four views)
 	 * @param eye    where the eye is (metres, X east, Y up, Z south)
 	 * @param ray    the unit direction from the eye through the pointer
 	 * @param shift  whether Shift is held

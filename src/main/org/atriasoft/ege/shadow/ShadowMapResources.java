@@ -68,6 +68,7 @@ public class ShadowMapResources {
 	 * @param width  Shadow map width in pixels
 	 * @param height Shadow map height in pixels
 	 */
+	@SuppressWarnings("try") // the scope is only there to give the state back when it closes
 	public void ensureFbo(final int width, final int height) {
 		if (this.fboId != -1 && this.fboWidth == width && this.fboHeight == height) {
 			return;

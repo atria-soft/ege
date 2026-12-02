@@ -4,8 +4,6 @@ import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 
-import entities.Camera;
-
 public class Maths {
 	
 	public static float barryCentric(final Vector3f p1, final Vector3f p2, final Vector3f p3, final Vector2f pos) {
@@ -34,22 +32,6 @@ public class Maths {
 		return matrix;
 	}
 	
-	public static Matrix4f createViewMatrix(final Camera camera) {
-		// Need to rework all of this this is really not optimum ...
-		Matrix4f matrix = createViewMatrixNoTranslate(camera);
-		Vector3f camarePos = camera.getPosition();
-		matrix = matrix.translate(new Vector3f(-camarePos.x(), -camarePos.y(), -camarePos.z()));
-		return matrix;
-	}
-	
-	public static Matrix4f createViewMatrixNoTranslate(final Camera camera) {
-		// Need to rework all of this this is really not optimum ...
-		Matrix4f matrix = Matrix4f.IDENTITY;
-		matrix = matrix.rotate(new Vector3f(1, 0, 0), camera.getPitch());
-		matrix = matrix.rotate(new Vector3f(0, 1, 0), camera.getYaw());
-		return matrix;
-	}
-
 	public static float clamp(float val, float min, float max) {
 		return Math.max(min, Math.min(max, val));
 	}

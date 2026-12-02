@@ -6,13 +6,13 @@ import org.atriasoft.etk.Color;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector2f;
+import org.atriasoft.gale.backend3d.FramebufferAttachment;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.backend3d.OpenGL.RenderMode;
+import org.atriasoft.gale.backend3d.TextureFormat;
 import org.atriasoft.gale.resource.ResourceProgram;
 import org.atriasoft.gale.resource.ResourceVirtualArrayObject;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -151,16 +151,16 @@ public class PostProcessResources {
 		// Color texture (single-channel R8)
 		this.fboTextureId = OpenGL.glGenTextures();
 		OpenGL.bindTexture2D(this.fboTextureId);
-		OpenGL.glTexImage2D(0, GL30.GL_R8, width, height, 0, GL11.GL_RED, GL11.GL_UNSIGNED_BYTE);
+		OpenGL.texImage2D(TextureFormat.R8, width, height);
 		OpenGL.setTexture2DFilterNearest();
 		OpenGL.setTexture2DWrapClampToEdge();
-		OpenGL.glFramebufferTexture2D(GL30.GL_COLOR_ATTACHMENT0, this.fboTextureId);
+		OpenGL.glFramebufferTexture2D(FramebufferAttachment.COLOR0, this.fboTextureId);
 
 		// Depth renderbuffer
 		this.fboDepthRboId = OpenGL.glGenRenderbuffers();
 		OpenGL.glBindRenderbuffer(this.fboDepthRboId);
-		OpenGL.glRenderbufferStorage(GL30.GL_DEPTH_COMPONENT24, width, height);
-		OpenGL.glFramebufferRenderbuffer(GL30.GL_DEPTH_ATTACHMENT, this.fboDepthRboId);
+		OpenGL.glRenderbufferStorage(TextureFormat.DEPTH24, width, height);
+		OpenGL.glFramebufferRenderbuffer(FramebufferAttachment.DEPTH, this.fboDepthRboId);
 
 		if (!OpenGL.checkFramebufferStatus()) {
 			LOGGER.error("Failed to create post-process FBO ({}x{})", width, height);

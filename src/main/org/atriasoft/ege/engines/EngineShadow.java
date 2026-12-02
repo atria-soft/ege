@@ -27,8 +27,6 @@ import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.resource.ResourceProgram;
 import org.atriasoft.gale.resource.ResourceVirtualArrayObject;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL14;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -260,7 +258,7 @@ public class EngineShadow extends Engine {
 			this.debugProgram.setTexture(this.debugDepthTexUniform, texId, 0);
 			// Temporarily disable shadow compare mode so the debug shader
 			// can read raw depth values with sampler2D
-			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, GL11.GL_NONE);
+			OpenGL.setTexture2DCompareNone();
 
 			this.debugQuadVao.bindForRendering();
 			OpenGL.updateAllFlags();
@@ -268,7 +266,7 @@ public class EngineShadow extends Engine {
 			this.debugQuadVao.unBindForRendering();
 
 			// Restore shadow compare mode
-			GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, GL14.GL_COMPARE_R_TO_TEXTURE);
+			OpenGL.setTexture2DShadowCompare();
 		}
 		
 		this.debugProgram.unUse();

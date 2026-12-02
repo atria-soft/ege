@@ -28,7 +28,6 @@ import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.key.KeyKeyboard;
 import org.atriasoft.gale.key.KeyStatus;
-import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -834,7 +833,7 @@ public final class LabView extends Widget implements LabReporter {
 		// The sky over this view alone (glClear ignores the viewport).
 		OpenGL.enable(Flag.flag_scissorTest);
 		OpenGL.updateAllFlags();
-		GL11.glScissor((int) origin.x(), (int) origin.y(), (int) size.x(), (int) size.y());
+		OpenGL.setScissor((int) origin.x(), (int) origin.y(), (int) size.x(), (int) size.y());
 		OpenGL.clearColor(SKY);
 		OpenGL.clear(OpenGL.ClearFlag.clearFlag_colorBuffer);
 		OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
@@ -894,7 +893,7 @@ public final class LabView extends Widget implements LabReporter {
 			OpenGL.setViewPort(new Vector2i(x, y), new Vector2i(rect.width(), rect.height()));
 			OpenGL.enable(Flag.flag_scissorTest);
 			OpenGL.updateAllFlags();
-			GL11.glScissor(x, y, rect.width(), rect.height());
+			OpenGL.setScissor(x, y, rect.width(), rect.height());
 			final LabOrtho ortho = ortho(pane);
 			if (ortho == null) {
 				this.renderer.draw(Matrix4f.createMatrixPerspective(FOV_X, freeAspect, NEAR, FAR), freeView, freeEye,

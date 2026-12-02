@@ -5,13 +5,13 @@ import org.atriasoft.ege.engines.ShadowCaster;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector2i;
+import org.atriasoft.gale.backend3d.ColorBuffer;
+import org.atriasoft.gale.backend3d.FramebufferAttachment;
+import org.atriasoft.gale.backend3d.GlState;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
+import org.atriasoft.gale.backend3d.TextureFormat;
 import org.atriasoft.gale.resource.ResourceProgram;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL14;
-import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GL30;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -76,40 +76,34 @@ public class ShadowMapResources {
 			destroyFbo();
 		}
 		// Creating binds a framebuffer and a texture: those of the caller are given back afterwards.
-		final int callerDrawFramebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
-		final int callerReadFramebuffer = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-		final int callerTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+		final boolean complete;
+		try (OpenGL.StateScope scope = OpenGL.saveState()) {
+			this.fboId = OpenGL.glGenFramebuffers();
+			OpenGL.bindFramebuffer(this.fboId);
 
-		this.fboId = OpenGL.glGenFramebuffers();
-		OpenGL.bindFramebuffer(this.fboId);
+			// Depth texture (not renderbuffer — we need to sample it in shaders)
+			this.depthTextureId = OpenGL.glGenTextures();
+			OpenGL.bindTexture2D(this.depthTextureId);
+			OpenGL.texImage2D(TextureFormat.DEPTH24, width, height);
+			// Linear filtering enables hardware-interpolated depth comparison:
+			// each texture() call on a sampler2DShadow performs bilinear interpolation
+			// of 4 depth comparisons, yielding a smooth 0.0-1.0 shadow factor per texel.
+			OpenGL.setTexture2DFilterLinear();
+			OpenGL.setTexture2DWrapClampToBorder();
+			// Border color = 1.0 → fragments outside the shadow map are fully lit
+			OpenGL.setTexture2DBorderColor(1.0f, 1.0f, 1.0f, 1.0f);
+			// Enable hardware shadow comparison: texture() with sampler2DShadow
+			// compares the reference depth against the stored depth and returns 0.0 or 1.0
+			// (with bilinear interpolation giving smooth intermediate values).
+			OpenGL.setTexture2DShadowCompare();
+			OpenGL.glFramebufferTexture2D(FramebufferAttachment.DEPTH, this.depthTextureId);
 
-		// Depth texture (not renderbuffer — we need to sample it in shaders)
-		this.depthTextureId = OpenGL.glGenTextures();
-		OpenGL.bindTexture2D(this.depthTextureId);
-		OpenGL.glTexImage2D(0, GL14.GL_DEPTH_COMPONENT24, width, height, 0,
-				GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT);
-		// Linear filtering enables hardware-interpolated depth comparison:
-		// each texture() call on a sampler2DShadow performs bilinear interpolation
-		// of 4 depth comparisons, yielding a smooth 0.0-1.0 shadow factor per texel.
-		OpenGL.setTexture2DFilterLinear();
-		OpenGL.setTexture2DWrapClampToBorder();
-		// Border color = 1.0 → fragments outside the shadow map are fully lit
-		OpenGL.setTexture2DBorderColor(1.0f, 1.0f, 1.0f, 1.0f);
-		// Enable hardware shadow comparison: texture() with sampler2DShadow
-		// compares the reference depth against the stored depth and returns 0.0 or 1.0
-		// (with bilinear interpolation giving smooth intermediate values).
-		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, GL14.GL_COMPARE_R_TO_TEXTURE);
-		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_FUNC, GL11.GL_LEQUAL);
-		OpenGL.glFramebufferTexture2D(GL30.GL_DEPTH_ATTACHMENT, this.depthTextureId);
+			// No color attachment for depth-only FBO
+			OpenGL.drawBuffer(ColorBuffer.NONE);
+			OpenGL.readBuffer(ColorBuffer.NONE);
 
-		// No color attachment for depth-only FBO
-		OpenGL.glDrawBuffer(GL11.GL_NONE);
-		OpenGL.glReadBuffer(GL11.GL_NONE);
-
-		final boolean complete = OpenGL.checkFramebufferStatus();
-		GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, callerDrawFramebuffer);
-		GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, callerReadFramebuffer);
-		OpenGL.bindTexture2D(callerTexture);
+			complete = OpenGL.checkFramebufferStatus();
+		}
 		if (!complete) {
 			LOGGER.error("Failed to create shadow map FBO ({}x{})", width, height);
 			destroyFbo();
@@ -194,7 +188,7 @@ public class ShadowMapResources {
 		// Small polygon offset to prevent shadow acne on angled surfaces.
 		// Keep values low to avoid a visible gap between objects and their shadows.
 		OpenGL.enable(Flag.flag_polygonOffsetFill);
-		GL11.glPolygonOffset(1.0f, 1.0f);
+		OpenGL.polygonOffset(1.0f, 1.0f);
 		OpenGL.updateAllFlags();
 		this.depthProgram.use();
 		this.depthProgram.uniformMatrix(this.depthLightSpaceMatrix, lightSpaceMatrix);
@@ -213,7 +207,7 @@ public class ShadowMapResources {
 		}
 		// Restore polygon offset state
 		OpenGL.disable(Flag.flag_polygonOffsetFill);
-		GL11.glPolygonOffset(0.0f, 0.0f);
+		OpenGL.polygonOffset(0.0f, 0.0f);
 		OpenGL.updateAllFlags();
 	}
 
@@ -252,66 +246,25 @@ public class ShadowMapResources {
 	 * value, polygon offset (fill flag, factor, units) and program in use.
 	 * Captured once before the passes of a frame and given back once after,
 	 * so that the shadow maps never leave the caller drawing into the window,
-	 * into the wrong rectangle or with the state of a depth pass.
+	 * into the wrong rectangle or with the state of a depth pass. It is the
+	 * state gale tracks ({@link OpenGL#captureState()}), nothing is read back
+	 * from OpenGL.
 	 */
 	public static final class RenderTarget {
-		private final int drawFramebuffer;
-		private final int readFramebuffer;
-		private final int[] viewport;
-		private final boolean depthTest;
-		private final float clearDepth;
-		private final boolean polygonOffsetFill;
-		private final float polygonOffsetFactor;
-		private final float polygonOffsetUnits;
-		private final int program;
+		private final GlState state;
 
-		private RenderTarget(final int drawFramebuffer, final int readFramebuffer, final int[] viewport,
-				final boolean depthTest, final float clearDepth, final boolean polygonOffsetFill,
-				final float polygonOffsetFactor, final float polygonOffsetUnits, final int program) {
-			this.drawFramebuffer = drawFramebuffer;
-			this.readFramebuffer = readFramebuffer;
-			this.viewport = viewport;
-			this.depthTest = depthTest;
-			this.clearDepth = clearDepth;
-			this.polygonOffsetFill = polygonOffsetFill;
-			this.polygonOffsetFactor = polygonOffsetFactor;
-			this.polygonOffsetUnits = polygonOffsetUnits;
-			this.program = program;
+		private RenderTarget(final GlState state) {
+			this.state = state;
 		}
 
-		/** The state bound now (the flags gale still had to apply are applied first). */
+		/** The state bound now. */
 		public static RenderTarget capture() {
-			// gale applies its flags lazily: once applied, OpenGL tells the state the caller asked for.
-			OpenGL.updateAllFlags();
-			final int[] viewport = new int[4];
-			GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
-			return new RenderTarget(GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING),
-					GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING), viewport, GL11.glIsEnabled(GL11.GL_DEPTH_TEST),
-					GL11.glGetFloat(GL11.GL_DEPTH_CLEAR_VALUE), GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL),
-					GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_FACTOR), GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_UNITS),
-					GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM));
+			return new RenderTarget(OpenGL.captureState());
 		}
 
 		/** Bind the captured framebuffers, viewport, depth and polygon offset state and program again. */
 		public void restore() {
-			GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, this.drawFramebuffer);
-			GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, this.readFramebuffer);
-			OpenGL.setViewPort(new Vector2i(this.viewport[0], this.viewport[1]),
-					new Vector2i(this.viewport[2], this.viewport[3]));
-			setFlag(Flag.flag_depthTest, this.depthTest);
-			setFlag(Flag.flag_polygonOffsetFill, this.polygonOffsetFill);
-			OpenGL.updateAllFlags();
-			GL11.glPolygonOffset(this.polygonOffsetFactor, this.polygonOffsetUnits);
-			OpenGL.clearDepth(this.clearDepth);
-			OpenGL.programUse(this.program);
-		}
-
-		private static void setFlag(final Flag flag, final boolean enabled) {
-			if (enabled) {
-				OpenGL.enable(flag);
-			} else {
-				OpenGL.disable(flag);
-			}
+			OpenGL.restoreState(this.state);
 		}
 	}
 }

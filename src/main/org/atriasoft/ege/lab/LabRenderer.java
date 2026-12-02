@@ -17,13 +17,12 @@ import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
+import org.atriasoft.gale.backend3d.OpenGL.RenderMode;
+import org.atriasoft.gale.backend3d.OpenGL.Usage;
+import org.atriasoft.gale.backend3d.ProgramStatus;
+import org.atriasoft.gale.backend3d.VertexArray;
+import org.atriasoft.gale.backend3d.VertexArray.Attribute;
 import org.atriasoft.gale.resource.ResourceProgram;
-import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL15;
-import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GL30;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -60,8 +59,7 @@ final class LabRenderer {
 	/** A vertex array and its buffer, filled again for each content. */
 	private static final class Layer {
 		private final int floatsPerVertex;
-		private int array = -1;
-		private int buffer = -1;
+		private VertexArray array = null;
 		private int vertices;
 
 		Layer(final int floatsPerVertex) {
@@ -70,52 +68,40 @@ final class LabRenderer {
 
 		/** Fill the buffer with the first {@code size} floats of {@code data} (made at the first fill). */
 		void fill(final float[] data, final int size, final FloatBuffer[] upload) {
-			if (this.array == -1) {
-				this.buffer = GL15.glGenBuffers();
-				this.array = GL30.glGenVertexArrays();
-				GL30.glBindVertexArray(this.array);
-				GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, this.buffer);
+			if (this.array == null) {
 				final int stride = this.floatsPerVertex * Float.BYTES;
-				GL20.glVertexAttribPointer(0, 3, GL11.GL_FLOAT, false, stride, 0L);
-				GL20.glEnableVertexAttribArray(0);
 				if (this.floatsPerVertex == LabMesh.LIT_FLOATS) {
-					GL20.glVertexAttribPointer(2, 3, GL11.GL_FLOAT, false, stride, 3L * Float.BYTES);
-					GL20.glEnableVertexAttribArray(2);
-					GL20.glVertexAttribPointer(3, 4, GL11.GL_FLOAT, false, stride, 6L * Float.BYTES);
+					this.array = VertexArray.create(stride, Attribute.floats(0, 3, 0),
+							Attribute.floats(2, 3, 3 * Float.BYTES), Attribute.floats(3, 4, 6 * Float.BYTES));
 				} else {
-					GL20.glVertexAttribPointer(3, 4, GL11.GL_FLOAT, false, stride, 3L * Float.BYTES);
+					this.array = VertexArray.create(stride, Attribute.floats(0, 3, 0),
+							Attribute.floats(3, 4, 3 * Float.BYTES));
 				}
-				GL20.glEnableVertexAttribArray(3);
-				GL30.glBindVertexArray(0);
 			}
 			if (upload[0].capacity() < size) {
-				upload[0] = BufferUtils.createFloatBuffer(Math.max(size, upload[0].capacity() * 2));
+				upload[0] = OpenGL.createFloatBuffer(Math.max(size, upload[0].capacity() * 2));
 			}
 			final FloatBuffer floats = upload[0];
 			floats.clear();
 			floats.put(data, 0, size);
 			floats.flip();
-			GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, this.buffer);
-			GL15.glBufferData(GL15.GL_ARRAY_BUFFER, floats, GL15.GL_STATIC_DRAW);
-			GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+			this.array.upload(floats, Usage.staticDraw);
 			this.vertices = size / this.floatsPerVertex;
 		}
 
-		void draw(final int mode) {
-			if (this.vertices == 0 || this.array == -1) {
+		void draw(final RenderMode mode) {
+			if (this.vertices == 0 || this.array == null) {
 				return;
 			}
-			GL30.glBindVertexArray(this.array);
-			GL11.glDrawArrays(mode, 0, this.vertices);
-			GL30.glBindVertexArray(0);
+			this.array.drawArrays(mode, 0, this.vertices);
 		}
 
-		int[] objects() {
-			final int[] objects = { this.array, this.buffer };
-			this.array = -1;
-			this.buffer = -1;
+		/** The vertex array, to delete on the rendering thread ({@code null}: none); the layer forgets it. */
+		VertexArray take() {
+			final VertexArray taken = this.array;
+			this.array = null;
 			this.vertices = 0;
-			return objects;
+			return taken;
 		}
 	}
 
@@ -174,7 +160,7 @@ final class LabRenderer {
 	private final Layer overlayTranslucent = new Layer(LabMesh.LIT_FLOATS);
 	private final Layer overlayLines = new Layer(LabMesh.LINE_FLOATS);
 	private final Layer overlayLinesOnTop = new Layer(LabMesh.LINE_FLOATS);
-	private final FloatBuffer[] upload = { BufferUtils.createFloatBuffer(4096) };
+	private final FloatBuffer[] upload = { OpenGL.createFloatBuffer(4096) };
 	private final ShadowCaster caster = this::castShadows;
 	/** What the layers hold. */
 	private List<LabMesh> shownContent = List.of();
@@ -230,12 +216,10 @@ final class LabRenderer {
 			return false;
 		}
 		program.use();
-		final int id = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
-		final boolean usable = id != 0 && GL20.glGetProgrami(id, GL20.GL_LINK_STATUS) == GL11.GL_TRUE
-				&& GL20.glGetProgrami(id, GL20.GL_ATTACHED_SHADERS) == 2;
+		final ProgramStatus status = OpenGL.programStatus(OpenGL.currentProgram());
+		final boolean usable = status.linked() && status.attachedShaders() == 2;
 		if (!usable) {
-			LOGGER.error("Shader program {} is not usable: {}", name,
-					id != 0 ? GL20.glGetProgramInfoLog(id, 500) : "no program");
+			LOGGER.error("Shader program {} is not usable: {}", name, status.infoLog());
 		}
 		program.unUse();
 		return usable;
@@ -267,7 +251,7 @@ final class LabRenderer {
 			}
 			for (final Part gone : this.parts.values()) {
 				for (final Layer layer : gone.layers()) {
-					delete(layer.objects());
+					delete(layer.take());
 				}
 			}
 			this.parts.clear();
@@ -294,9 +278,9 @@ final class LabRenderer {
 			return;
 		}
 		for (final Part part : this.drawn) {
-			part.opaque.draw(GL11.GL_TRIANGLES);
+			part.opaque.draw(RenderMode.TRIANGLE);
 		}
-		this.human.draw(GL11.GL_TRIANGLES);
+		this.human.draw(RenderMode.TRIANGLE);
 	}
 
 	/** Whether {@code a} and {@code b} hold the same meshes (the same objects) in the same order. */
@@ -312,13 +296,10 @@ final class LabRenderer {
 		return true;
 	}
 
-	/** Delete a vertex array and its buffer ({@code {array, buffer}}, -1: none), on the rendering thread. */
-	private static void delete(final int[] objects) {
-		if (objects[1] != -1) {
-			GL15.glDeleteBuffers(objects[1]);
-		}
-		if (objects[0] != -1) {
-			GL30.glDeleteVertexArrays(objects[0]);
+	/** Delete a vertex array and its buffer ({@code null}: none), on the rendering thread. */
+	private static void delete(final VertexArray array) {
+		if (array != null) {
+			array.destroy();
 		}
 	}
 
@@ -363,40 +344,40 @@ final class LabRenderer {
 		}
 		if (!this.groundHiddenBelow || eye.y() >= 0.0f) {
 			this.lit.uniformInt(this.litGrid, 1);
-			this.ground.draw(GL11.GL_TRIANGLES);
+			this.ground.draw(RenderMode.TRIANGLE);
 		}
 		this.lit.uniformInt(this.litGrid, 0);
 		for (final Part part : this.drawn) {
-			part.opaque.draw(GL11.GL_TRIANGLES);
+			part.opaque.draw(RenderMode.TRIANGLE);
 		}
-		this.human.draw(GL11.GL_TRIANGLES);
-		this.overlayOpaque.draw(GL11.GL_TRIANGLES);
+		this.human.draw(RenderMode.TRIANGLE);
+		this.overlayOpaque.draw(RenderMode.TRIANGLE);
 		OpenGL.enable(Flag.flag_blend);
 		OpenGL.updateAllFlags();
 		OpenGL.blendFuncAuto();
-		GL11.glDepthMask(false);
+		OpenGL.depthMask(false);
 		for (final Part part : this.drawn) {
-			part.translucent.draw(GL11.GL_TRIANGLES);
+			part.translucent.draw(RenderMode.TRIANGLE);
 		}
-		this.overlayTranslucent.draw(GL11.GL_TRIANGLES);
-		GL11.glDepthMask(true);
+		this.overlayTranslucent.draw(RenderMode.TRIANGLE);
+		OpenGL.depthMask(true);
 		this.shadows.unBindForRendering();
 		this.lit.unUse();
 		// ShadowRender leaves the last shadow map unit active: unit 0 again for the texts and widgets drawn after.
-		GL13.glActiveTexture(GL13.GL_TEXTURE0);
+		OpenGL.forceActiveTexture(0);
 		this.line.use();
 		this.line.uniformMatrix(this.lineProjection, projection);
 		this.line.uniformMatrix(this.lineView, view);
 		for (final Part part : this.drawn) {
-			part.lines.draw(GL11.GL_LINES);
+			part.lines.draw(RenderMode.LINE);
 		}
-		this.overlayLines.draw(GL11.GL_LINES);
+		this.overlayLines.draw(RenderMode.LINE);
 		OpenGL.disable(Flag.flag_depthTest);
 		OpenGL.updateAllFlags();
 		for (final Part part : this.drawn) {
-			part.linesOnTop.draw(GL11.GL_LINES);
+			part.linesOnTop.draw(RenderMode.LINE);
 		}
-		this.overlayLinesOnTop.draw(GL11.GL_LINES);
+		this.overlayLinesOnTop.draw(RenderMode.LINE);
 		OpenGL.enable(Flag.flag_depthTest);
 		OpenGL.updateAllFlags();
 		this.line.unUse();
@@ -418,14 +399,14 @@ final class LabRenderer {
 		if (this.shadowEngine != null) {
 			this.shadowEngine.removeShadowCaster(this.caster);
 		}
-		final List<int[]> objects = new ArrayList<>();
+		final List<VertexArray> objects = new ArrayList<>();
 		for (final Layer layer : new Layer[] { this.ground, this.human, this.overlayOpaque, this.overlayTranslucent,
 				this.overlayLines, this.overlayLinesOnTop }) {
-			objects.add(layer.objects());
+			objects.add(layer.take());
 		}
 		for (final Part part : this.parts.values()) {
 			for (final Layer layer : part.layers()) {
-				objects.add(layer.objects());
+				objects.add(layer.take());
 			}
 		}
 		this.parts.clear();
@@ -433,7 +414,7 @@ final class LabRenderer {
 		this.litCreated.release();
 		this.lineCreated.release();
 		Gale.getContext().getResourcesManager().runOnGlThread(() -> {
-			for (final int[] object : objects) {
+			for (final VertexArray object : objects) {
 				delete(object);
 			}
 		});

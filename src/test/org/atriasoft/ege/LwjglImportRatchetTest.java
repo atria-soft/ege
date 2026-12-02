@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -24,16 +23,7 @@ public class LwjglImportRatchetTest {
 	private static final String SOURCE_FOLDER = "src/main";
 
 	/** Files still importing org.lwjgl. Each entry is debt to remove by lot R1 of gale/doc/RENDER_BACKENDS.md. */
-	private static final List<String> ALLOWED = Arrays.asList(
-			"org/atriasoft/ege/components/ComponentRenderMeshWireframe.java",
-			"org/atriasoft/ege/engines/EngineShadow.java",
-			"org/atriasoft/ege/engines/EngineSkybox.java",
-			"org/atriasoft/ege/lab/LabRenderer.java",
-			"org/atriasoft/ege/lab/LabView.java",
-			"org/atriasoft/ege/postprocess/AdditiveOverlayEffect.java",
-			"org/atriasoft/ege/postprocess/PostProcessResources.java",
-			"org/atriasoft/ege/shadow/ShadowMapResources.java"
-	);
+	private static final List<String> ALLOWED = List.of();
 
 	private static boolean importsLwjgl(final Path file) throws IOException {
 		for (final String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {

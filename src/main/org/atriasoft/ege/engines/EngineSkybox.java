@@ -12,11 +12,11 @@ import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.ewol.resource.OwnedResources;
+import org.atriasoft.gale.backend3d.CompareFunc;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.resource.ResourceProgram;
 import org.atriasoft.gale.resource.ResourceTextureCubeMap;
 import org.atriasoft.gale.resource.ResourceVirtualArrayObject;
-import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -200,7 +200,7 @@ public class EngineSkybox extends Engine {
 			return;
 		}
 		// Use GL_LEQUAL so fragments at depth 1.0 (from xyww trick) pass
-		GL11.glDepthFunc(GL11.GL_LEQUAL);
+		OpenGL.depthFunc(CompareFunc.LEQUAL);
 
 		this.program.use();
 
@@ -228,7 +228,7 @@ public class EngineSkybox extends Engine {
 		this.program.unUse();
 
 		// Restore default depth function
-		GL11.glDepthFunc(GL11.GL_LESS);
+		OpenGL.depthFunc(CompareFunc.LESS);
 	}
 
 	@Override

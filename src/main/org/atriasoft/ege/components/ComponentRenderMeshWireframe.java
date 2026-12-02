@@ -6,8 +6,8 @@ import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.components.part.TransformRender;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.gale.backend3d.PolygonMode;
 import org.atriasoft.gale.resource.ResourceProgram;
-import org.lwjgl.opengl.GL11;
 
 /**
  * Render the mesh as a wireframe overlay (GL_LINE polygon mode) with a small
@@ -53,9 +53,9 @@ public class ComponentRenderMeshWireframe extends ComponentRender {
 			return;
 		}
 		// Push GL state we are about to override.
-		GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_LINE);
-		GL11.glEnable(GL11.GL_POLYGON_OFFSET_LINE);
-		GL11.glPolygonOffset(-1.0f, -1.0f);
+		OpenGL.polygonMode(PolygonMode.LINE);
+		OpenGL.enable(OpenGL.Flag.flag_polygonOffsetLine);
+		OpenGL.polygonOffset(-1.0f, -1.0f);
 
 		this.program.use();
 		this.mesh.bindForRendering();
@@ -67,8 +67,9 @@ public class ComponentRenderMeshWireframe extends ComponentRender {
 		this.program.unUse();
 
 		// Restore previous GL state.
-		GL11.glPolygonOffset(0.0f, 0.0f);
-		GL11.glDisable(GL11.GL_POLYGON_OFFSET_LINE);
-		GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, GL11.GL_FILL);
+		OpenGL.polygonOffset(0.0f, 0.0f);
+		OpenGL.disable(OpenGL.Flag.flag_polygonOffsetLine);
+		OpenGL.updateAllFlags();
+		OpenGL.polygonMode(PolygonMode.FILL);
 	}
 }

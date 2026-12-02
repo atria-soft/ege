@@ -2,12 +2,12 @@ package org.atriasoft.ege.postprocess;
 
 import org.atriasoft.etk.Color;
 import org.atriasoft.etk.math.Vector2f;
+import org.atriasoft.gale.backend3d.BlendFactor;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.backend3d.OpenGL.RenderMode;
 import org.atriasoft.gale.resource.ResourceProgram;
 import org.atriasoft.gale.resource.ResourceVirtualArrayObject;
-import org.lwjgl.opengl.GL11;
 
 /**
  * Additive color overlay that brightens the entity's visible pixels.
@@ -62,7 +62,7 @@ public class AdditiveOverlayEffect implements PostProcessEffect {
 
 		OpenGL.enable(Flag.flag_blend);
 		OpenGL.updateAllFlags();
-		OpenGL.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE); // additive
+		OpenGL.blendFunc(BlendFactor.SRC_ALPHA, BlendFactor.ONE); // additive
 
 		program.use();
 		program.setTexture0(resources.getMaskOverlaySilhouetteTex(), resources.getFboTextureId());

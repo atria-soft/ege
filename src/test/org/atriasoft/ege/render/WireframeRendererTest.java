@@ -32,6 +32,7 @@ import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.PolygonMode;
 import org.atriasoft.gale.render.ProgramReflection;
 import org.atriasoft.gale.render.SetLayout;
+import org.atriasoft.gale.render.TextureKind;
 import org.atriasoft.gale.render.ShaderDialect;
 import org.atriasoft.gale.render.Topology;
 import org.atriasoft.gale.render.UniformType;
@@ -198,6 +199,31 @@ class WireframeRendererTest {
 			assertFalse(view.hasBegun());
 		}
 		assertEquals(0, device.drawCalls());
+	}
+
+	@Test
+	void aProgramWithAnotherSetThanTheLooseUniformsIsReportedAndNeverDrawn() {
+		final NullDevice device = WireframeRendererTest.device(true);
+		final Uri vertex = new Uri("DATA", "palette.vert");
+		final Uri fragment = new Uri("DATA", "palette.frag");
+		final BlockLayout draw = BlockLayout.builder("DrawUniforms").add("in_matrixTransformation", UniformType.MAT4)
+				.add("in_matrixProjection", UniformType.MAT4).add("in_matrixView", UniformType.MAT4).build();
+		// the draw block of set 2 is there, and a sampler in set 1 that nothing here binds
+		device.registerProgram(vertex, fragment, new ProgramReflection(ShaderDialect.LEGACY,
+				List.of(new VertexInput("in_position", 0, UniformType.VEC3), new VertexInput("in_color", 3, UniformType.VEC4)),
+				List.of(new SetLayout(1, List.of(BindingLayout.textures(0, "in_palette", 1, TextureKind.TEXTURE_2D, false, 0))),
+						new SetLayout(2, List.of(BindingLayout.block(0, BindingKind.RING_BLOCK, draw, 16)))),
+				null));
+		final WireframeRenderer lines = new WireframeRenderer(vertex, fragment, false);
+		try (Frame frame = device.beginFrame(); ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+			for (int i = 0; i < 2; i++) {
+				WireframeRendererTest.draw(lines, view, WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true),
+						WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
+			}
+			assertFalse(view.hasBegun(), "reported once, never drawn: no draw reaches the rules of the pass");
+		}
+		assertEquals(0, device.drawCalls());
+		assertEquals(0, device.pipelineCount());
 	}
 
 	@Test

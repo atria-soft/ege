@@ -311,6 +311,13 @@ public final class WireframeRenderer {
 		if (drawSet == null || !drawSet.hasRingBlock()) {
 			throw new RenderException(this.program.label(), "no Draw block (set 2, binding 0): the program has no loose uniform", "");
 		}
+		for (final SetLayout other : this.program.reflection().sets()) {
+			if (other.set() != 2) {
+				// a sampler (palette, shadow maps) lives in another set: nothing here binds it, every draw would be refused
+				throw new RenderException(this.program.label(), "the program has a set " + other.set()
+						+ " (samplers or blocks other than the loose uniforms of set 2): only the loose uniforms are drawn through here", "");
+			}
+		}
 		this.values = UniformData.forBinding(2, drawSet.binding(0));
 		this.projectionRef = this.program.uniform("in_matrixProjection");
 		this.viewRef = this.program.uniform("in_matrixView");

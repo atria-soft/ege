@@ -61,7 +61,7 @@ public class ShadowWindows extends Window {
 		self.scene.getSun().setCurrentAngle(radians);
 		// Keep moon in opposition
 		self.scene.getMoon().setCurrentAngle(radians + (float) Math.PI);
-		self.angleLabel.setPropertyValue(String.format("Angle: %.1f", degrees));
+		self.angleLabel.setText(String.format("Angle: %.1f", degrees));
 	}
 
 	private static void onInclinationChanged(final ShadowWindows self, final Float degrees) {
@@ -69,7 +69,7 @@ public class ShadowWindows extends Window {
 		self.scene.getSun().setOrbitalInclination(radians);
 		// Sync moon inclination
 		self.scene.getMoon().setOrbitalInclination(radians);
-		self.inclinationLabel.setPropertyValue(String.format("Inclination: %.1f", degrees));
+		self.inclinationLabel.setText(String.format("Inclination: %.1f", degrees));
 	}
 
 	private static void onFrustumToggled(final ShadowWindows self, final Boolean value) {
@@ -87,7 +87,7 @@ public class ShadowWindows extends Window {
 	private static void onCascadeCountChanged(final ShadowWindows self, final Float value) {
 		final int count = Math.round(value);
 		self.scene.getEngineShadow().getConfig().setCascadeCount(count);
-		self.cascadeLabel.setPropertyValue("Cascades: " + count);
+		self.cascadeLabel.setText("Cascades: " + count);
 	}
 
 	private static void onPcfCycleClicked(final ShadowWindows self) {
@@ -116,16 +116,16 @@ public class ShadowWindows extends Window {
 
 	private static void onLampIntensityChanged(final ShadowWindows self, final Float value) {
 		self.scene.setLampIntensity(value);
-		self.lampIntensityLabel.setPropertyValue(String.format("Intensity: %.1f", value));
+		self.lampIntensityLabel.setText(String.format("Intensity: %.1f", value));
 	}
 
 	public ShadowWindows() {
-		setPropertyTitle("Shadow Test - Phase 2 CSM (ewol)");
+		setTitle("Shadow Test - Phase 2 CSM (ewol)");
 
 		// Create the 3D scene
 		this.scene = new ShadowScene();
-		this.scene.setPropertyExpand(Vector2b.TRUE);
-		this.scene.setPropertyFill(Vector2b.TRUE);
+		this.scene.setExpand(Vector2b.TRUE);
+		this.scene.setFill(Vector2b.TRUE);
 
 		// Create the control panel
 		final LinearLayout controlPanel = createControlPanel();
@@ -145,8 +145,8 @@ public class ShadowWindows extends Window {
 
 	private LinearLayout createControlPanel() {
 		final LinearLayout panel = new LinearLayout(DisplayMode.VERTICAL);
-		panel.setPropertyExpand(Vector2b.TRUE);
-		panel.setPropertyFill(Vector2b.TRUE);
+		panel.setExpand(Vector2b.TRUE);
+		panel.setFill(Vector2b.TRUE);
 
 		// --- Title ---
 		final Label title = new Label("<b>Shadow Debug Controls</b>");
@@ -158,8 +158,8 @@ public class ShadowWindows extends Window {
 
 		// Pause/Resume button
 		this.pauseButton = Button.create("Pause");
-		this.pauseButton.setPropertyExpand(new Vector2b(true, false));
-		this.pauseButton.setPropertyFill(new Vector2b(true, false));
+		this.pauseButton.setExpand(new Vector2b(true, false));
+		this.pauseButton.setFill(new Vector2b(true, false));
 		this.pauseButton.signalClick.connectAuto(this, ShadowWindows::onPauseClicked);
 		panel.subWidgetAdd(this.pauseButton);
 
@@ -171,8 +171,8 @@ public class ShadowWindows extends Window {
 				.range(0, 360)
 				.value(45.0f)
 				.step(1.0f);
-		this.angleSlider.setPropertyExpand(new Vector2b(true, false));
-		this.angleSlider.setPropertyFill(new Vector2b(true, false));
+		this.angleSlider.setExpand(new Vector2b(true, false));
+		this.angleSlider.setFill(new Vector2b(true, false));
 		this.angleSlider.signalValue.connectAuto(this, ShadowWindows::onAngleChanged);
 		panel.subWidgetAdd(this.angleSlider);
 
@@ -185,8 +185,8 @@ public class ShadowWindows extends Window {
 				.range(0, 90)
 				.value(initialInclinationDeg)
 				.step(1.0f);
-		this.inclinationSlider.setPropertyExpand(new Vector2b(true, false));
-		this.inclinationSlider.setPropertyFill(new Vector2b(true, false));
+		this.inclinationSlider.setExpand(new Vector2b(true, false));
+		this.inclinationSlider.setFill(new Vector2b(true, false));
 		this.inclinationSlider.signalValue.connectAuto(this, ShadowWindows::onInclinationChanged);
 		panel.subWidgetAdd(this.inclinationSlider);
 
@@ -196,23 +196,23 @@ public class ShadowWindows extends Window {
 
 		// Camera frustum wireframe
 		final CheckBox frustumCheck = CheckBox.create("Camera Frustum");
-		frustumCheck.setPropertyExpand(new Vector2b(true, false));
-		frustumCheck.setPropertyFill(new Vector2b(true, false));
+		frustumCheck.setExpand(new Vector2b(true, false));
+		frustumCheck.setFill(new Vector2b(true, false));
 		frustumCheck.signalValue.connectAuto(this, ShadowWindows::onFrustumToggled);
 		panel.subWidgetAdd(frustumCheck);
 
 		// Light AABB wireframe
 		final CheckBox aabbCheck = CheckBox.create("Light AABB");
-		aabbCheck.setPropertyExpand(new Vector2b(true, false));
-		aabbCheck.setPropertyFill(new Vector2b(true, false));
+		aabbCheck.setExpand(new Vector2b(true, false));
+		aabbCheck.setFill(new Vector2b(true, false));
 		aabbCheck.signalValue.connectAuto(this, ShadowWindows::onLightAABBToggled);
 		panel.subWidgetAdd(aabbCheck);
 
 		// Sun direction line
 		final CheckBox sunDirCheck = CheckBox.create("Sun Direction")
 				.checked(true);
-		sunDirCheck.setPropertyExpand(new Vector2b(true, false));
-		sunDirCheck.setPropertyFill(new Vector2b(true, false));
+		sunDirCheck.setExpand(new Vector2b(true, false));
+		sunDirCheck.setFill(new Vector2b(true, false));
 		sunDirCheck.signalValue.connectAuto(this, ShadowWindows::onSunDirectionToggled);
 		panel.subWidgetAdd(sunDirCheck);
 
@@ -228,23 +228,23 @@ public class ShadowWindows extends Window {
 				.range(1, 4)
 				.value(3.0f)
 				.step(1.0f);
-		cascadeSlider.setPropertyExpand(new Vector2b(true, false));
-		cascadeSlider.setPropertyFill(new Vector2b(true, false));
+		cascadeSlider.setExpand(new Vector2b(true, false));
+		cascadeSlider.setFill(new Vector2b(true, false));
 		cascadeSlider.signalValue.connectAuto(this, ShadowWindows::onCascadeCountChanged);
 		panel.subWidgetAdd(cascadeSlider);
 
 		// PCF cycle button
 		this.pcfButton = Button.create("PCF: medium (3x3)");
-		this.pcfButton.setPropertyExpand(new Vector2b(true, false));
-		this.pcfButton.setPropertyFill(new Vector2b(true, false));
+		this.pcfButton.setExpand(new Vector2b(true, false));
+		this.pcfButton.setFill(new Vector2b(true, false));
 		this.pcfButton.signalClick.connectAuto(this, ShadowWindows::onPcfCycleClicked);
 		panel.subWidgetAdd(this.pcfButton);
 
 		// Debug thumbnails checkbox
 		final CheckBox thumbnailsCheck = CheckBox.create("Debug Thumbnails")
 				.checked(true);
-		thumbnailsCheck.setPropertyExpand(new Vector2b(true, false));
-		thumbnailsCheck.setPropertyFill(new Vector2b(true, false));
+		thumbnailsCheck.setExpand(new Vector2b(true, false));
+		thumbnailsCheck.setFill(new Vector2b(true, false));
 		thumbnailsCheck.signalValue.connectAuto(this, ShadowWindows::onThumbnailsToggled);
 		panel.subWidgetAdd(thumbnailsCheck);
 
@@ -254,8 +254,8 @@ public class ShadowWindows extends Window {
 
 		final CheckBox lampsCheck = CheckBox.create("Lamps On")
 				.checked(true);
-		lampsCheck.setPropertyExpand(new Vector2b(true, false));
-		lampsCheck.setPropertyFill(new Vector2b(true, false));
+		lampsCheck.setExpand(new Vector2b(true, false));
+		lampsCheck.setFill(new Vector2b(true, false));
 		lampsCheck.signalValue.connectAuto(this, ShadowWindows::onLampsToggled);
 		panel.subWidgetAdd(lampsCheck);
 
@@ -266,8 +266,8 @@ public class ShadowWindows extends Window {
 				.range(0, 2)
 				.value(1.0f)
 				.step(0.1f);
-		intensitySlider.setPropertyExpand(new Vector2b(true, false));
-		intensitySlider.setPropertyFill(new Vector2b(true, false));
+		intensitySlider.setExpand(new Vector2b(true, false));
+		intensitySlider.setFill(new Vector2b(true, false));
 		intensitySlider.signalValue.connectAuto(this, ShadowWindows::onLampIntensityChanged);
 		panel.subWidgetAdd(intensitySlider);
 
@@ -276,8 +276,8 @@ public class ShadowWindows extends Window {
 		panel.subWidgetAdd(infoSectionLabel);
 
 		this.infoLabel = new Label("Sun: ...");
-		this.infoLabel.setPropertyExpand(new Vector2b(true, false));
-		this.infoLabel.setPropertyFill(new Vector2b(true, false));
+		this.infoLabel.setExpand(new Vector2b(true, false));
+		this.infoLabel.setFill(new Vector2b(true, false));
 		panel.subWidgetAdd(this.infoLabel);
 
 		return panel;
@@ -294,14 +294,14 @@ public class ShadowWindows extends Window {
 			final float inclDeg = (float) (sun.getOrbitalInclination() * 180.0 / Math.PI);
 			final Vector3f sunDir = sun.getDirection();
 			final Vector3f moonDir = moon.getDirection();
-			this.infoLabel.setPropertyValue(String.format(
+			this.infoLabel.setText(String.format(
 					"A:%.0f I:%.0f\nSun h=%.2f %s\nMoon h=%.2f %s",
 					angleDeg, inclDeg,
 					sunDir.y(), sun.isAboveHorizon() ? "above" : "BELOW",
 					moonDir.y(), moon.isAboveHorizon() ? "above" : "BELOW"));
 			// Sync slider position when animating
 			if (!this.sunPaused && this.angleSlider != null) {
-				this.angleSlider.setPropertyValue(angleDeg);
+				this.angleSlider.setValue(angleDeg);
 			}
 		}
 	}

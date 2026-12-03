@@ -25,8 +25,8 @@ final class LabRow extends LinearLayout {
 
 	LabRow() {
 		super(LinearLayout.DisplayMode.HORIZONTAL);
-		setPropertyExpand(new Vector2b(true, false));
-		setPropertyFill(new Vector2b(true, false));
+		setExpand(new Vector2b(true, false));
+		setFill(new Vector2b(true, false));
 	}
 
 	/**
@@ -48,7 +48,7 @@ final class LabRow extends LinearLayout {
 		final boolean[] expand = new boolean[count];
 		for (int i = 0; i < count; i++) {
 			final Widget piece = pieces.get(i);
-			if (piece == null || piece.getPropertyHide()) {
+			if (piece == null || !piece.isVisible()) {
 				continue;
 			}
 			least[i] = piece.getCalculateMinSize().x();

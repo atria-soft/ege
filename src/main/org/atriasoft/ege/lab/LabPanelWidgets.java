@@ -85,18 +85,18 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		this.controls = controls;
 		this.release = release;
 		for (final LinearLayout part : new LinearLayout[] { this.column, this.footer }) {
-			part.setPropertyExpand(new Vector2b(true, false));
-			part.setPropertyFill(new Vector2b(true, false));
+			part.setExpand(new Vector2b(true, false));
+			part.setFill(new Vector2b(true, false));
 			// Away from the scroll bar on the right.
-			part.setPropertyBorderSize(new Dimension2f(new Vector2f(10, 2), Distance.PIXEL));
+			part.setBorderSize(new Dimension2f(new Vector2f(10, 2), Distance.PIXEL));
 		}
-		this.scroll.setPropertyShowHorizontal(false);
-		this.scroll.setPropertyExpand(Vector2b.TRUE);
-		this.scroll.setPropertyFill(Vector2b.TRUE);
-		this.scroll.setPropertyMinSize(new Dimension2f(new Vector2f(0, 100), Distance.PIXEL));
+		this.scroll.setShowHorizontal(false);
+		this.scroll.setExpand(Vector2b.TRUE);
+		this.scroll.setFill(Vector2b.TRUE);
+		this.scroll.setMinSize(new Dimension2f(new Vector2f(0, 100), Distance.PIXEL));
 		this.scroll.setSubWidget(this.column);
-		this.panel.setPropertyExpand(Vector2b.TRUE);
-		this.panel.setPropertyFill(Vector2b.TRUE);
+		this.panel.setExpand(Vector2b.TRUE);
+		this.panel.setFill(Vector2b.TRUE);
 		this.panel.subWidgetAdd(this.scroll);
 		this.panel.subWidgetAdd(this.footer);
 	}
@@ -187,8 +187,8 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	}
 
 	private static void wide(final Widget widget) {
-		widget.setPropertyExpand(new Vector2b(true, false));
-		widget.setPropertyFill(new Vector2b(true, false));
+		widget.setExpand(new Vector2b(true, false));
+		widget.setFill(new Vector2b(true, false));
 	}
 
 	/** A text of the panel, left, shortened when its row is narrow. */
@@ -201,7 +201,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	/** The words of a wide button: centred, shortened when the button is narrow. */
 	private static LabLabel buttonWords(final String text) {
 		final LabLabel words = new LabLabel(text, BUTTON_FONT, false, true, 0.0f);
-		words.setPropertyGravity(Gravity.CENTER);
+		words.setGravity(Gravity.CENTER);
 		wide(words);
 		return words;
 	}
@@ -210,17 +210,17 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	private static Button button(final LabLabel words) {
 		final Button button = new Button();
 		button.setSubWidget(words);
-		button.setPropertyBorderWidth(new DimensionInsets(2));
-		button.setPropertyPadding(new DimensionInsets(1));
+		button.setBorderWidth(new DimensionInsets(2));
+		button.setPadding(new DimensionInsets(1));
 		return button;
 	}
 
 	/** A small button that keeps its width: its words are never shortened (Prev, Next, -, +). */
 	private static Button smallButton(final String text) {
 		final LabLabel words = new LabLabel(text, BUTTON_FONT, false, false, 0.0f);
-		words.setPropertyGravity(Gravity.CENTER);
+		words.setGravity(Gravity.CENTER);
 		final Button button = button(words);
-		button.setPropertyExpand(Vector2b.FALSE);
+		button.setExpand(Vector2b.FALSE);
 		return button;
 	}
 
@@ -238,7 +238,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		final LinearLayout block = new LinearLayout(LinearLayout.DisplayMode.VERTICAL);
 		wide(block);
 		final Spacer gap = new Spacer();
-		gap.setPropertyMinSize(new Dimension2f(new Vector2f(2, 2), Distance.PIXEL));
+		gap.setMinSize(new Dimension2f(new Vector2f(2, 2), Distance.PIXEL));
 		block.subWidgetAdd(gap);
 		final LabLabel title = new LabLabel(text, HEADING_FONT, true, true, 0.0f);
 		wide(title);
@@ -271,7 +271,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	private LabRow toggle(final LabControl.Toggle control, final LabLabel text) {
 		final LabRow row = new LabRow();
 		final CheckMark tick = new CheckMark();
-		tick.setPropertyGravity(Gravity.CENTER);
+		tick.setGravity(Gravity.CENTER);
 		row.subWidgetAdd(tick);
 		row.addShrinking(text, text);
 		// The tick sets the value it shows; a click on the words flips it.
@@ -287,8 +287,8 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		});
 		this.syncs.add(() -> {
 			final boolean on = this.controls.value(control);
-			if (!Objects.equals(tick.getPropertyValue(), on)) {
-				tick.setPropertyValue(on);
+			if (!Objects.equals(tick.isChecked(), on)) {
+				tick.setChecked(on);
 			}
 		});
 		return row;
@@ -330,8 +330,8 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 				select.setItems(items);
 			}
 			final int index = this.controls.selected(control);
-			if (select.getPropertySelectedIndex() != index) {
-				select.setPropertySelectedIndex(index);
+			if (select.getSelectedIndex() != index) {
+				select.setSelectedIndex(index);
 			}
 		});
 		return block;
@@ -354,25 +354,25 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		});
 		row.subWidgetAdd(less);
 		final LabLabel value = new LabLabel("", 0, false, true, VALUE_WIDTH);
-		value.setPropertyGravity(Gravity.CENTER);
+		value.setGravity(Gravity.CENTER);
 		if (control.typed()) {
-			value.setPropertyExpand(new Vector2b(true, false));
+			value.setExpand(new Vector2b(true, false));
 			final Box frame = new Box();
 			frame.setSubWidget(value);
-			frame.setPropertyFill(new Vector2b(true, false));
-			frame.setPropertyColor(Color.WHITE);
-			frame.setPropertyBorderColor(VALUE_FRAME);
-			frame.setPropertyBorderWidth(new DimensionInsets(1));
-			frame.setPropertyMargin(new DimensionInsets(1));
+			frame.setFill(new Vector2b(true, false));
+			frame.setBackground(Color.WHITE);
+			frame.setBorderColor(VALUE_FRAME);
+			frame.setBorderWidth(new DimensionInsets(1));
+			frame.setMargin(new DimensionInsets(1));
 			row.addShrinking(frame, value);
 			final LabField field = new LabField();
-			field.setPropertyPadding(new DimensionInsets(2));
-			field.setPropertyMinSize(new Dimension2f(new Vector2f(VALUE_WIDTH, 10), Distance.PIXEL));
-			field.setPropertyHide(true);
+			field.setPadding(new DimensionInsets(2));
+			field.setMinSize(new Dimension2f(new Vector2f(VALUE_WIDTH, 10), Distance.PIXEL));
+			field.setVisible(false);
 			row.subWidgetAdd(field);
 			value.signalPressed.connectAuto(this, (final LabPanelWidgets self) -> {
-				frame.setPropertyHide(true);
-				field.setPropertyHide(false);
+				frame.setVisible(false);
+				field.setVisible(true);
 				// The value all selected: what is typed replaces it.
 				field.showSelected(self.controls.text(control));
 				field.keepFocus();
@@ -386,9 +386,9 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 				}
 			});
 			this.syncs.add(() -> {
-				if (!field.getPropertyHide() && !field.isFocused()) {
-					field.setPropertyHide(true);
-					frame.setPropertyHide(false);
+				if (field.isVisible() && !field.isFocused()) {
+					field.setVisible(false);
+					frame.setVisible(true);
 				}
 			});
 		} else {
@@ -416,7 +416,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		block.subWidgetAdd(label(control.title() + " (Enter)"));
 		final TextField entry = new TextField();
 		wide(entry);
-		entry.setPropertyPadding(new DimensionInsets(2));
+		entry.setPadding(new DimensionInsets(2));
 		entry.signalEnter.connectAuto(this, (final LabPanelWidgets self, final String typed) -> {
 			self.release.run();
 			// The field shows the text in the letters the fonts draw: left as shown, the text itself is given (no accent
@@ -430,8 +430,8 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 				return;
 			}
 			final String shown = LabText.ascii(this.controls.text(control));
-			if (!shown.equals(entry.getPropertyValue())) {
-				entry.setPropertyValue(shown);
+			if (!shown.equals(entry.getText())) {
+				entry.setText(shown);
 			}
 		});
 		return block;
@@ -473,8 +473,8 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 			final int chosen = this.controls.selected(control);
 			for (int i = 0; i < buttons.size(); i++) {
 				final Color color = i == chosen ? CHOSEN : NOT_CHOSEN;
-				if (!color.equals(buttons.get(i).getPropertyColor())) {
-					buttons.get(i).setPropertyColor(color);
+				if (!color.equals(buttons.get(i).getBackground())) {
+					buttons.get(i).setBackground(color);
 				}
 			}
 		});

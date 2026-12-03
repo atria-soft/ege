@@ -62,8 +62,8 @@ final class LabLabel extends Widget {
 		this.foreground = this.colors != null ? this.colors.request("foreground") : -1;
 		this.background = this.colors != null ? this.colors.request("background") : -1;
 		setMouseLimit(1);
-		setPropertyCanFocus(false);
-		setPropertyGravity(Gravity.LEFT);
+		setFocusable(false);
+		setGravity(Gravity.LEFT);
 	}
 
 	/** A label of the panel that shrinks, in its font. */

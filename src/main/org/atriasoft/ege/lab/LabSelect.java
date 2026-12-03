@@ -15,8 +15,8 @@ final class LabSelect extends Select {
 
 	LabSelect() {
 		final LabLabel label = LabLabel.shrinking("");
-		label.setPropertyExpand(new Vector2b(true, false));
-		label.setPropertyFill(Vector2b.TRUE);
+		label.setExpand(new Vector2b(true, false));
+		label.setFill(Vector2b.TRUE);
 		this.contentSizer.subWidgetReplace(this.displayLabel, label);
 		this.shown = label;
 		updateDisplayLabel();
@@ -27,7 +27,7 @@ final class LabSelect extends Select {
 		if (this.shown == null) {
 			return;
 		}
-		final int index = getPropertySelectedIndex();
+		final int index = getSelectedIndex();
 		this.shown.setText(index >= 0 && index < this.items.size() ? this.items.get(index) : "");
 	}
 }

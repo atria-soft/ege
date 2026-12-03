@@ -43,7 +43,7 @@ public class MeshFileList extends FileList {
 	 * Show the files of a folder.
 	 * @param path the folder
 	 */
-	public void setPropertyPath(final String path) {
+	public void setPath(final String path) {
 		setListing(DirectoryListing.read(Path.of(path)));
 	}
 
@@ -66,7 +66,7 @@ public class MeshFileList extends FileList {
 
 	public static MeshFileList create(final String path) {
 		final MeshFileList list = new MeshFileList();
-		list.setPropertyPath(path);
+		list.setPath(path);
 		return list;
 	}
 }

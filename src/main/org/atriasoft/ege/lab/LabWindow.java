@@ -72,8 +72,8 @@ final class LabWindow extends Window {
 	private boolean closed;
 
 	LabWindow(final Supplier<Lab> factory) {
-		this.view.setPropertyExpand(Vector2b.TRUE);
-		this.view.setPropertyFill(Vector2b.TRUE);
+		this.view.setExpand(Vector2b.TRUE);
+		this.view.setFill(Vector2b.TRUE);
 		Lab made = null;
 		try {
 			made = factory.get();
@@ -81,7 +81,7 @@ final class LabWindow extends Window {
 			this.view.report("opening the lab", e);
 		}
 		this.lab = made != null ? made : new NoLab();
-		setPropertyTitle(LabText.ascii(title(this.lab)));
+		setTitle(LabText.ascii(title(this.lab)));
 		try {
 			this.lab.start(this.view);
 		} catch (final Throwable e) {

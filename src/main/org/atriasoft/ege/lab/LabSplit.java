@@ -39,8 +39,8 @@ final class LabSplit extends MultiContainer {
 		this.width = width;
 		this.remember = remember;
 		this.splitter = new LabSplitter(this);
-		setPropertyExpand(Vector2b.TRUE);
-		setPropertyFill(Vector2b.TRUE);
+		setExpand(Vector2b.TRUE);
+		setFill(Vector2b.TRUE);
 		subWidgetAdd(view);
 		subWidgetAdd(this.splitter);
 		subWidgetAdd(panel);

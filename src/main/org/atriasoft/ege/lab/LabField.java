@@ -19,7 +19,7 @@ final class LabField extends TextField {
 
 	/** Show {@code text} (in the letters the fonts draw) all selected. */
 	void showSelected(final String text) {
-		setPropertyValue(LabText.ascii(text));
+		setText(LabText.ascii(text));
 		// The cursor before the first letter, then moved past the last one with the selection.
 		updateCursorPosition(new Vector2f(-FAR, 0.0f), false);
 		updateCursorPosition(new Vector2f(FAR, 0.0f), true);
@@ -29,7 +29,7 @@ final class LabField extends TextField {
 	public boolean onEventEntry(final EventEntry event) {
 		if (event.type() == KeyKeyboard.CHARACTER && event.status() == KeyStatus.down
 				&& (event.getChar() == '\r' || event.getChar() == '\n')) {
-			this.signalEnter.emit(getPropertyValue());
+			this.signalEnter.emit(getText());
 			return true;
 		}
 		return super.onEventEntry(event);

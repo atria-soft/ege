@@ -103,7 +103,7 @@ public class MainWindows extends Window {
 		LOGGER.info("File > Open");
 		final FileChooser fileChooser = FileChooser.create()
 				.title("Open Project")
-				.validateLabel("Open")
+				.confirmLabel("Open")
 				.filterExtension(".mapFactory");
 		fileChooser.signalValidate.connectAuto(this, MainWindows::onOpenFileSelected);
 		popUpWidgetPush(fileChooser);
@@ -126,7 +126,7 @@ public class MainWindows extends Window {
 		LOGGER.info("File > Save As...");
 		final FileChooser fileChooser = FileChooser.save()
 				.title("Save Project As")
-				.validateLabel("Save")
+				.confirmLabel("Save")
 				.filter("Map projects", "*.mapFactory");
 		fileChooser.signalValidate.connectAuto(this, MainWindows::onSaveAsFileSelected);
 		popUpWidgetPush(fileChooser);
@@ -139,9 +139,9 @@ public class MainWindows extends Window {
 
 	private void updateTitle() {
 		if (this.currentProjectFile != null) {
-			setPropertyTitle("Map Factory - " + this.currentProjectFile.getFileName());
+			setTitle("Map Factory - " + this.currentProjectFile.getFileName());
 		} else {
-			setPropertyTitle("Map Factory (create your dream world)");
+			setTitle("Map Factory (create your dream world)");
 		}
 	}
 
@@ -155,8 +155,8 @@ public class MainWindows extends Window {
 		this.showingEntityList = true;
 		if (this.entityListWidget == null) {
 			this.entityListWidget = new EntityListWidget(this.scene.getMap(), this::onEntitySelectedFromList);
-			this.entityListWidget.setPropertyExpand(Vector2b.TRUE);
-			this.entityListWidget.setPropertyFill(Vector2b.TRUE);
+			this.entityListWidget.setExpand(Vector2b.TRUE);
+			this.entityListWidget.setFill(Vector2b.TRUE);
 		}
 		this.entityListWidget.refresh();
 		this.rightScrollView.setSubWidget(this.entityListWidget);
@@ -168,7 +168,7 @@ public class MainWindows extends Window {
 		if (this.currentToolIndex != selectorIndex) {
 			this.currentToolIndex = selectorIndex;
 			this.scene.setCurrentTool(this.tools.get(selectorIndex));
-			this.toolSelect.setPropertySelectedIndex(selectorIndex);
+			this.toolSelect.setSelectedIndex(selectorIndex);
 			updateToolbarSelection(selectorIndex);
 		}
 		// Select the entity
@@ -203,7 +203,7 @@ public class MainWindows extends Window {
 		this.sizerMenu.subWidgetAdd(toolDisplay);
 
 		// Sync Select dropdown (does not emit signal, no feedback loop)
-		this.toolSelect.setPropertySelectedIndex(index);
+		this.toolSelect.setSelectedIndex(index);
 
 		// Update toolbar button colors
 		updateToolbarSelection(index);
@@ -212,17 +212,17 @@ public class MainWindows extends Window {
 	private void updateToolbarSelection(final int selectedIndex) {
 		for (int i = 0; i < this.toolButtons.size(); i++) {
 			this.toolButtons.get(i)
-					.setPropertyColor(i == selectedIndex ? TOOLBAR_SELECTED_COLOR : TOOLBAR_NORMAL_COLOR);
+					.setBackground(i == selectedIndex ? TOOLBAR_SELECTED_COLOR : TOOLBAR_NORMAL_COLOR);
 		}
 	}
 
 	public MainWindows() {
-		setPropertyTitle("Map Factory (create your dream world)");
+		setTitle("Map Factory (create your dream world)");
 		
 		// Main vertical layout: toolbar on top, split pane below
 		final LinearLayout mainLayout = new LinearLayout(DisplayMode.VERTICAL);
-		mainLayout.setPropertyExpand(Vector2b.TRUE);
-		mainLayout.setPropertyFill(Vector2b.TRUE);
+		mainLayout.setExpand(Vector2b.TRUE);
+		mainLayout.setFill(Vector2b.TRUE);
 		setSubWidget(mainLayout);
 		
 		// Register available tools
@@ -277,29 +277,29 @@ public class MainWindows extends Window {
 
 		// Toolbar (horizontal bar with icon buttons, limited to 50px height)
 		final LinearLayout toolbar = new LinearLayout(DisplayMode.HORIZONTAL);
-		toolbar.setPropertyExpand(new Vector2b(true, false));
-		toolbar.setPropertyFill(new Vector2b(true, false));
-		toolbar.setPropertyLockExpand(new Vector2b(true, true));
-		toolbar.setPropertyMaxSize(new Dimension2f(new Vector2f(0, 50), Distance.PIXEL));
+		toolbar.setExpand(new Vector2b(true, false));
+		toolbar.setFill(new Vector2b(true, false));
+		toolbar.setLockExpand(new Vector2b(true, true));
+		toolbar.setMaxSize(new Dimension2f(new Vector2f(0, 50), Distance.PIXEL));
 		mainLayout.subWidgetAdd(toolbar);
 		
 		final Button btnHeight = Button.create();
-		btnHeight.setPropertyMaxSize(new Dimension2f(new Vector2f(30, 30)));
-		btnHeight.setSubWidget(Icon.create("pencil").size(new Dimension2f(new Vector2f(24, 24))));
+		btnHeight.setMaxSize(new Dimension2f(new Vector2f(30, 30)));
+		btnHeight.setSubWidget(Icon.create("pencil").iconSize(new Dimension2f(new Vector2f(24, 24))));
 		btnHeight.signalClick.connectAuto(this, MainWindows::onToolButton0);
 		toolbar.subWidgetAdd(btnHeight);
 		this.toolButtons.add(btnHeight);
 		
 		final Button btnPlacer = Button.create();
-		btnPlacer.setPropertyMaxSize(new Dimension2f(new Vector2f(30, 30)));
-		btnPlacer.setSubWidget(Icon.create("add").size(new Dimension2f(new Vector2f(24, 24))));
+		btnPlacer.setMaxSize(new Dimension2f(new Vector2f(30, 30)));
+		btnPlacer.setSubWidget(Icon.create("add").iconSize(new Dimension2f(new Vector2f(24, 24))));
 		btnPlacer.signalClick.connectAuto(this, MainWindows::onToolButton1);
 		toolbar.subWidgetAdd(btnPlacer);
 		this.toolButtons.add(btnPlacer);
 		
 		final Button btnSelector = Button.create();
-		btnSelector.setPropertyMaxSize(new Dimension2f(new Vector2f(30, 30)));
-		btnSelector.setSubWidget(Icon.create("search").size(new Dimension2f(new Vector2f(24, 24))));
+		btnSelector.setMaxSize(new Dimension2f(new Vector2f(30, 30)));
+		btnSelector.setSubWidget(Icon.create("search").iconSize(new Dimension2f(new Vector2f(24, 24))));
 		btnSelector.signalClick.connectAuto(this, MainWindows::onToolButton2);
 		toolbar.subWidgetAdd(btnSelector);
 		this.toolButtons.add(btnSelector);
@@ -310,14 +310,14 @@ public class MainWindows extends Window {
 		mainLayout.subWidgetAdd(splitPane);
 		
 		this.scene = new ApplScene();
-		this.scene.setPropertyExpand(Vector2b.TRUE);
-		this.scene.setPropertyFill(Vector2b.TRUE);
+		this.scene.setExpand(Vector2b.TRUE);
+		this.scene.setFill(Vector2b.TRUE);
 		splitPane.setFirstWidget(this.scene);
 		
 		// Right panel: Select on top, ScrollView below
 		final LinearLayout rightPanel = new LinearLayout(DisplayMode.VERTICAL);
-		rightPanel.setPropertyExpand(Vector2b.TRUE);
-		rightPanel.setPropertyFill(Vector2b.TRUE);
+		rightPanel.setExpand(Vector2b.TRUE);
+		rightPanel.setFill(Vector2b.TRUE);
 		splitPane.setSecondWidget(rightPanel);
 		
 		// Tool selector dropdown (synced with toolbar)
@@ -328,14 +328,14 @@ public class MainWindows extends Window {
 		
 		// ScrollView for the tool options (vertical only)
 		this.rightScrollView = new ScrollView();
-		this.rightScrollView.setPropertyExpand(Vector2b.TRUE);
-		this.rightScrollView.setPropertyFill(Vector2b.TRUE);
-		this.rightScrollView.setPropertyShowHorizontal(false);
+		this.rightScrollView.setExpand(Vector2b.TRUE);
+		this.rightScrollView.setFill(Vector2b.TRUE);
+		this.rightScrollView.setShowHorizontal(false);
 		rightPanel.subWidgetAdd(this.rightScrollView);
 
 		this.sizerMenu = new LinearLayout(DisplayMode.VERTICAL);
-		this.sizerMenu.setPropertyExpand(Vector2b.TRUE);
-		this.sizerMenu.setPropertyFill(Vector2b.TRUE);
+		this.sizerMenu.setExpand(Vector2b.TRUE);
+		this.sizerMenu.setFill(Vector2b.TRUE);
 		this.rightScrollView.setSubWidget(this.sizerMenu);
 		
 		// Set default tool

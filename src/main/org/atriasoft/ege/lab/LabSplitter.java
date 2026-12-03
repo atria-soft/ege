@@ -37,7 +37,7 @@ final class LabSplitter extends Widget {
 		this.split = split;
 		// A double click is told (pressDouble).
 		setMouseLimit(2);
-		setPropertyCanFocus(false);
+		setFocusable(false);
 	}
 
 	@Override

@@ -25,6 +25,9 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.gale.context.GaleContext;
+import org.atriasoft.gale.render.Frame;
+import org.atriasoft.gale.render.RenderDevice;
 import org.atriasoft.gale.resource.ResourceProgram;
 import org.atriasoft.gale.resource.ResourceVirtualArrayObject;
 import org.slf4j.Logger;
@@ -45,9 +48,13 @@ import org.slf4j.LoggerFactory;
  * {@link ShadowCaster} registered with {@link #addShadowCaster} (geometry
  * that is no entity mesh).
  * <p>
- * The state the passes change (framebuffers, viewport, depth test, depth
- * clear value, polygon offset, program) is given back to the caller after
- * them, even when a pass fails with an exception.
+ * Each depth pass is a depth-only pass of gale's render API on the depth
+ * texture of its cascade (gale/doc/RENDER_API.md, pilot 1 of R4), recorded
+ * into the frame being drawn: outside a frame no shadow is drawn. The
+ * casters still draw through the OpenGL facade inside it. The state the
+ * passes change (framebuffers, viewport, scissor box, depth test, polygon
+ * offset, program) is given back to the caller after them, even when a pass
+ * fails with an exception.
  * <p>
  * The shadow data (per-cascade depth textures, light-space matrices, split distances)
  * is accessed by {@link org.atriasoft.ege.components.part.ShadowRender}
@@ -67,6 +74,8 @@ public class EngineShadow extends Engine {
 	private boolean initialized = false;
 	/** Whether {@link #release()} ran: nothing is drawn nor made afterwards. */
 	private boolean released = false;
+	/** Warned about shadow maps asked for outside a frame of the render device: once, again after a frame is seen. */
+	private boolean warnedNoFrame = false;
 	
 	// Cascades: [casterIndex][cascadeIndex]
 	private final ShadowCascade[][] cascades = new ShadowCascade[MAX_SHADOW_CASTERS][MAX_CASCADES];
@@ -127,30 +136,53 @@ public class EngineShadow extends Engine {
 	
 	@Override
 	public void render(final long deltaMili, final Camera camera) {
+		// The depth passes are passes of gale's render API, recorded into the frame being drawn.
+		final GaleContext context = Gale.getContext();
+		renderMaps(camera, context == null ? null : context.getRenderDevice(), context == null ? null : context.getFrame());
+	}
+
+	/**
+	 * Draw the shadow maps fitted to {@code camera}: one depth-only pass of the render API per celestial body that casts
+	 * and per cascade, recorded into {@code frame}.
+	 *
+	 * @param camera the camera the cascades follow
+	 * @param device the device of the frame, null outside a frame (no shadow then)
+	 * @param frame  the frame being drawn, null outside a frame (no shadow then)
+	 */
+	void renderMaps(final Camera camera, final RenderDevice device, final Frame frame) {
 		final List<CelestialBody> casters = this.celestialSystem.getActiveShadowCasters();
 		if (casters.isEmpty() || this.released) {
 			this.activeShadowCasterCount = 0;
 			return;
 		}
-		
+		if (device == null || frame == null) {
+			if (!this.warnedNoFrame) {
+				this.warnedNoFrame = true;
+				LOGGER.warn("Shadow maps asked for outside a frame of the render device: drawn without shadow");
+			}
+			this.activeShadowCasterCount = 0;
+			return;
+		}
+		this.warnedNoFrame = false;
+
 		// Lazy init
 		if (!this.initialized) {
 			initAllCascades();
 			this.initialized = true;
 		}
-		
+
 		final int cascadeCount = this.config.getCascadeCount();
 		final int casterCount = Math.min(casters.size(), MAX_SHADOW_CASTERS);
-		
+
 		// Collect mesh+position pairs from all entities
 		final List<MeshPositionPair> meshPairs = collectMeshPairs();
-		
+
 		this.activeCascadeSplitDistances = this.config.getCascadeSplitDistances();
 		boolean allReady = true;
-		// The caller may draw into an off-screen target or a sub-rectangle of the window: its framebuffers,
-		// viewport, depth test, depth clear value, polygon offset and program are captured once and given
-		// back after the last pass.
-		final ShadowMapResources.RenderTarget target = ShadowMapResources.RenderTarget.capture();
+		// The caller may draw into an off-screen target or a sub-rectangle of the window: each pass gives back its
+		// framebuffers, viewport, scissor box and program when it closes; the depth test, the polygon offset and the
+		// program the casters of the facade draw with are captured once and given back after the last pass.
+		final ShadowMapResources.CallerState target = ShadowMapResources.CallerState.capture();
 		// The pass begun and not ended yet: ended in the finally when a draw throws.
 		ShadowMapResources openPass = null;
 		try {
@@ -175,7 +207,7 @@ public class EngineShadow extends Engine {
 
 					// Render depth pass
 					final ShadowMapResources resources = cascade.getResources();
-					if (resources.beginDepthPass(this.config.getShadowMapResolution(), lightSpaceMatrix)) {
+					if (resources.beginDepthPass(frame, device, this.config.getShadowMapResolution(), lightSpaceMatrix)) {
 						openPass = resources;
 						for (final MeshPositionPair pair : meshPairs) {
 							resources.renderMeshDepth(pair);
@@ -351,9 +383,10 @@ public class EngineShadow extends Engine {
 	
 	/**
 	 * Give back what the shadows hold on the GPU, once, from any thread: the
-	 * framebuffer and the depth texture of every cascade (deleted on the
-	 * OpenGL thread), the references to the depth and debug programs and the
-	 * quad of the thumbnails. The engine draws no shadow afterwards: release
+	 * depth texture of every cascade (given to the render device on the
+	 * OpenGL thread, destroyed once the frames in flight are over), the
+	 * references to the depth and debug programs and the quad of the
+	 * thumbnails. The engine draws no shadow afterwards: release
 	 * it when its environment is dropped (a scene closed, a window that
 	 * stays open).
 	 */
@@ -463,7 +496,10 @@ public class EngineShadow extends Engine {
 	}
 	
 	/**
-	 * @return Depth texture ID for the given caster and cascade.
+	 * @return OpenGL name of the depth texture for the given caster and cascade,
+	 *         for the receivers of the facade: it carries the parameters of the
+	 *         comparison sampler ({@code SamplerDesc.SHADOW}); -1 when there is
+	 *         none (a device that is not OpenGL).
 	 *         Flat index = casterIndex * cascadeCount + cascadeIndex.
 	 */
 	public int getShadowTextureId(final int flatIndex) {

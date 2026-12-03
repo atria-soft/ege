@@ -30,9 +30,12 @@ import org.junit.jupiter.api.Test;
 class FacadeRatchetTest {
 	private static final String SOURCE_FOLDER = "src/main";
 	/** Uses of {@code OpenGL.} allowed: debt to remove by lot R4 of gale/doc/RENDER_BACKENDS.md. */
-	private static final int OPENGL_CEILING = 188;
-	/** Uses of {@code GlInterop.} allowed. */
-	private static final int GL_INTEROP_CEILING = 0;
+	private static final int OPENGL_CEILING = 166;
+	/**
+	 * Uses of {@code GlInterop.} allowed: the OpenGL name of each shadow map, read once per texture by
+	 * {@code ShadowMapResources} for every receiver of the facade (pilot 1 of R4, gale/doc/RENDER_API.md section 8).
+	 */
+	private static final int GL_INTEROP_CEILING = 1;
 
 	/** An import statement: the names it brings in are not uses, only the code that follows is. */
 	private static final Pattern IMPORT = Pattern.compile("\\bimport\\s[^;]*;");

@@ -21,12 +21,12 @@ The engine implements cascaded shadow mapping for directional lights (celestial 
 | `EngineShadow` | Orchestrates depth passes, manages cascades, renders debug thumbnails; `release()` gives the shadow maps back (no shadow afterwards) |
 | `ShadowConfig` | Cascade count (1-4), resolution, shadow distance, PCF kernel size, split lambda |
 | `ShadowCascade` | One cascade: computes light-space matrix from camera frustum slice |
-| `ShadowMapResources` | GPU resources: depth FBO, depth texture with hardware shadow comparison |
+| `ShadowMapResources` | GPU resources of one cascade: a depth-only `RenderTarget` of gale's render API (DEPTH24, sampled), its depth-only pass, the depth program; the OpenGL name the receivers bind carries the `SamplerDesc.SHADOW` parameters (hardware comparison) |
 | `ShadowRender` | Binds shadow maps + light-space matrices to shader uniforms during main pass |
 
 ### Rendering pipeline
 
-1. **Depth pass** (`EngineShadow.render()`): for each celestial body × cascade, render all meshes into a depth-only FBO using `depthPass.vert/frag`
+1. **Depth pass** (`EngineShadow.render()`): for each celestial body × cascade, a depth-only pass of gale's render API (`RenderPassDesc`: no colour, depth `CLEAR 1.0` / `STORE`, in the frame being drawn: outside a frame there is no shadow) on the cascade's texture; the casters (entity meshes, `ShadowCaster`s) still draw through the facade inside it, with the facade's depth test, polygon offset and `depthPass.vert/frag` (pilot 1 of R4, `gale/doc/RENDER_API.md` §8: the bias moves into a `PipelineState` and the light-space matrices to [0, 1] with the casters)
 2. **Main pass**: `ShadowRender.bindForRendering()` sends shadow maps (texture units 2+) and matrices to the fragment shader
 3. **Fragment shader**: selects cascade by distance, samples `sampler2DShadow` with PCF, blends between adjacent cascades
 
@@ -36,7 +36,7 @@ The engine implements cascaded shadow mapping for directional lights (celestial 
 - Debug visualization: `src/resources/resources/ege/data/shadow/debugDepth.frag`
 - Built-in lit shaders: `src/main/shaders/static.vert/frag`, `terrain.vert/frag`
 - Sample shaders: `samples/src/resources/resources/shadowTest/data/shadowMaterial.vert/frag`, `basicPalette.vert/frag`
-- Tests: `src/test/org/atriasoft/ege/shadow/TestShadowCascadeMatrix.java`
+- Tests: `src/test/org/atriasoft/ege/shadow/TestShadowCascadeMatrix.java`, `engines/TestEngineShadowPass.java` (the passes on the null device of a headless gale)
 
 ### Shared GLSL (`#include`)
 
@@ -91,8 +91,8 @@ the first sync of the panel: all reported). The info and help boxes stop at the 
 lines`). `LabRenderer` draws with `data/lab/labLit.*` (the CSM code copied from dementia's `surface.frag`) and
 `labLine.*`, casts through a `ShadowCaster`, keeps buffers per part of the content (filled when a part comes,
 deleted when it goes; the overlay refilled when it changes), leaves texture unit 0 active and
-releases everything on the GL thread; `LabView.release()` also releases its `EngineShadow` (`release()`: cascade
-framebuffers, depth textures, programs). A renderer that cannot be made is reported once, never retried. Tests:
+releases everything on the GL thread; `LabView.release()` also releases its `EngineShadow` (`release()`: the depth
+textures of the cascades, through `destroyLater`, and the programs). A renderer that cannot be made is reported once, never retried. Tests:
 `src/test/org/atriasoft/ege/lab/` (headless). See it only through a virtual X server
 (`tools/lab-smoke.sh LAB_SCRIPT OUTDIR "ARGS" STEP...`, which compiles with no display and runs the window in Xvfb;
 `eFlora/tools/lab-smoke.sh` and `eArchi/tools/lab-smoke.sh` wrap it), never on the real display. In the smoke steps
@@ -113,7 +113,7 @@ manager): the width kept across window sizes is checked by `LabPanelSizeTest` on
 
 ### Shadow mapping
 - **Hardware shadow comparison**: Depth textures use `GL_COMPARE_R_TO_TEXTURE` + `GL_LEQUAL`. Shaders must use `sampler2DShadow`, not `sampler2D`. To visualize raw depth (debug thumbnails), temporarily set `GL_TEXTURE_COMPARE_MODE = GL_NONE`.
-- **Polygon offset**: Enabled during depth pass (`glPolygonOffset(1.0, 1.0)`) to prevent shadow acne. Keep values low to avoid visible gap between objects and their shadows.
+- **Polygon offset**: Enabled during depth pass (`glPolygonOffset(1.0, 1.0)`, through the facade, since the casters draw through it) to prevent shadow acne. Keep values low to avoid visible gap between objects and their shadows. Its render API form is `DepthBias(1, 1, 0)` (constant 1, slope 1: the same `glPolygonOffset(1, 1)` on GL), for when the casters move to the API.
 - **Shader bias**: Use adaptive slope-scaled bias `max(0.001 * (1.0 - cosTheta), 0.0002)`. Higher values cause objects to appear floating.
 - **Z range extension**: `ShadowCascade` extends the light-space AABB Z range beyond the frustum to capture shadow casters behind the camera. `maxZ += max(zRange * 2.0, 50.0)` (toward light), `minZ -= max(zRange * 0.5, 10.0)` (away from light).
 - **LookAt matrix**: Use `ShadowCascade.buildLookAtMatrix()`, not `Matrix4f.createMatrixLookAt()` (which is rotation-only and produces incorrect translation for shadow mapping).

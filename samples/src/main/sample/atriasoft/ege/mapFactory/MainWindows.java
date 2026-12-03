@@ -124,10 +124,10 @@ public class MainWindows extends Windows {
 
 	private void onFileSaveAs() {
 		LOGGER.info("File > Save As...");
-		final FileChooser fileChooser = FileChooser.create()
+		final FileChooser fileChooser = FileChooser.save()
 				.title("Save Project As")
 				.validateLabel("Save")
-				.filterExtension(".mapFactory");
+				.filter("Map projects", "*.mapFactory");
 		fileChooser.signalValidate.connectAuto(this, MainWindows::onSaveAsFileSelected);
 		popUpWidgetPush(fileChooser);
 	}

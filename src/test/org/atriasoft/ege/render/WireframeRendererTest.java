@@ -1,11 +1,15 @@
 package org.atriasoft.ege.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 
@@ -33,6 +37,8 @@ import org.atriasoft.gale.render.PolygonMode;
 import org.atriasoft.gale.render.ProgramReflection;
 import org.atriasoft.gale.render.SetLayout;
 import org.atriasoft.gale.render.TextureKind;
+import org.atriasoft.gale.render.UniformData;
+import org.atriasoft.gale.render.UniformRef;
 import org.atriasoft.gale.render.ShaderDialect;
 import org.atriasoft.gale.render.Topology;
 import org.atriasoft.gale.render.UniformType;
@@ -199,6 +205,55 @@ class WireframeRendererTest {
 			assertFalse(view.hasBegun());
 		}
 		assertEquals(0, device.drawCalls());
+	}
+
+	/** The 16 floats of a mat4 a draw wrote in the Draw block, in the block's order (columns). */
+	private static float[] written(final WireframeRenderer renderer, final String name) {
+		final UniformData data = renderer.lastDrawData();
+		final UniformRef ref = renderer.lastPipeline().state().program().uniform(name);
+		final float[] values = new float[16];
+		for (int i = 0; i < 16; i++) {
+			values[i] = data.data().get(ValueLayout.JAVA_FLOAT_UNALIGNED, ref.offset() + 4L * i);
+		}
+		return values;
+	}
+
+	/** A matrix of sixteen different values: a swap or a transposition of any two shows. */
+	private static Matrix4f numbered(final int first) {
+		return new Matrix4f(first, first + 1, first + 2, first + 3, first + 4, first + 5, first + 6, first + 7, first + 8, first + 9, first + 10,
+				first + 11, first + 12, first + 13, first + 14, first + 15);
+	}
+
+	@Test
+	void theCameraTheProjectionInZeroToOneAndTheTransformOfEachChunkAreWritten() {
+		final NullDevice device = WireframeRendererTest.device(true);
+		final WireframeRenderer lines = new WireframeRenderer(WireframeRendererTest.VERTEX, WireframeRendererTest.FRAGMENT, false);
+		// asymmetric: aspect 1.5, near 0.5, far 800; the view and the transforms are numbered matrices
+		final Matrix4f projection = Matrix4f.createMatrixPerspective(1f, 1.5f, 0.5f, 800f);
+		final Matrix4f camera = WireframeRendererTest.numbered(1);
+		final Matrix4f first = WireframeRendererTest.numbered(101);
+		final Matrix4f second = WireframeRendererTest.numbered(201);
+		final Light sun = new Light(Color.WHITE, new Vector3f(0, 100, 0), new Vector3f(1, 0, 0));
+		try (Frame frame = device.beginFrame(); ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+			final GpuBuffer[] streams = WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true);
+			lines.draw(view, streams, WireframeRendererTest.VERTICES, RenderMode.TRIANGLE, projection, camera, first, new Light[] { sun });
+			assertArrayEquals(ClipSpace.zeroToOne(projection).asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixProjection"),
+					"the projection in [0, 1]");
+			assertFalse(Arrays.equals(projection.asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixProjection")),
+					"not the facade's projection in [-1, 1]");
+			assertArrayEquals(camera.asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixView"));
+			assertArrayEquals(first.asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixTransformation"));
+			// the next chunk: its own transform, the same camera and projection
+			lines.draw(view, streams, WireframeRendererTest.VERTICES, RenderMode.TRIANGLE, projection, camera, second, new Light[] { sun });
+			assertArrayEquals(second.asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixTransformation"));
+			assertArrayEquals(camera.asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixView"));
+			assertArrayEquals(ClipSpace.zeroToOne(projection).asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixProjection"));
+		}
+		assertEquals(2, device.drawCalls());
+		// the depth row is the mean of the depth and w rows: the window depth does not move
+		final Matrix4f converted = ClipSpace.zeroToOne(projection);
+		assertEquals(0.5f * (projection.c3() + projection.c4()), converted.c3());
+		assertNotEquals(projection.c3(), converted.c3());
 	}
 
 	@Test

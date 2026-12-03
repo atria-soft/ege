@@ -238,6 +238,11 @@ public final class WireframeRenderer {
 		}
 	}
 
+	/** The Draw block as the last draw wrote it, for the tests. */
+	UniformData lastDrawData() {
+		return this.values;
+	}
+
 	/** The pipeline of the last draw, for the tests. */
 	Pipeline lastPipeline() {
 		return this.pipeline;

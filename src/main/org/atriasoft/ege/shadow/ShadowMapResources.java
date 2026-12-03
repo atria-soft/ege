@@ -65,6 +65,8 @@ public class ShadowMapResources {
 	private int namedGeneration = 0;
 	/** OpenGL name of the depth texture, for the receivers of the facade; -1 when there is none (no target, or no OpenGL). */
 	private int depthTextureId = -1;
+	/** The size whose failure was logged, 0 when the last attempt worked: a size the device refuses is logged once. */
+	private int loggedFailureSize = 0;
 	/** The pass begun by {@link #beginDepthPass} and not ended yet. */
 	private RenderPassEncoder pass;
 
@@ -198,8 +200,13 @@ public class ShadowMapResources {
 			this.pass = frame.encoder().beginPass(new RenderPassDesc(LABEL, List.of(),
 					new DepthAttachment(TextureView.of(this.target.depth()), LoadOp.CLEAR, StoreOp.STORE, 1.0f, null, null),
 					null));
+			this.loggedFailureSize = 0;
 		} catch (final RenderException ex) {
-			LOGGER.error("Failed to make the shadow map target ({}x{})", resolution, resolution, ex);
+			// a size above the limit of the device fails again each cascade of each frame: say it once per size
+			if (this.loggedFailureSize != resolution) {
+				this.loggedFailureSize = resolution;
+				LOGGER.error("Failed to make the shadow map target ({}x{})", resolution, resolution, ex);
+			}
 			dropTarget();
 			return false;
 		}

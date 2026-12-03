@@ -97,6 +97,16 @@ class TestEngineShadowPass {
 				assertTrue(first.get(i).isDestroyed(), "the texture of the old size goes to destroyLater");
 			}
 
+			// a size the device cannot make, or no size at all: no pass, no shadow, nothing thrown
+			final long passesRefused = device.passCount();
+			shadow.setShadowMapResolution(device.capabilities().maxTextureSize() * 2);
+			shadow.renderMaps(camera, device, frame);
+			assertEquals(0, shadow.getActiveShadowCasterCount(), "a map above the size limit: no shadow");
+			shadow.setShadowMapResolution(0);
+			shadow.renderMaps(camera, device, frame);
+			assertEquals(0, shadow.getActiveShadowCasterCount(), "a map of no size: no shadow");
+			assertEquals(passesRefused, device.passCount(), "no pass begun for them");
+
 			// outside a frame of the device: no pass, no shadow
 			final long passesOutside = device.passCount();
 			shadow.renderMaps(camera, null, null);

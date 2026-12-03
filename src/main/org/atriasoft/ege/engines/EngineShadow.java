@@ -237,10 +237,10 @@ public class EngineShadow extends Engine {
 							orbitalInclination, camera, this.cameraFovY, this.cameraAspectRatio,
 							this.config.isStabilized() ? this.config.getShadowMapResolution() : 0);
 
-					// Render depth pass
+					// Render depth pass (ended in the finally when anything throws once it may be open, its set-up included)
 					final ShadowMapResources resources = cascade.getResources();
+					openPass = resources;
 					if (resources.beginDepthPass(frame, device, this.config.getShadowMapResolution(), lightSpaceMatrix)) {
-						openPass = resources;
 						for (final MeshPositionPair pair : meshPairs) {
 							resources.renderMeshDepth(pair);
 						}
@@ -248,10 +248,10 @@ public class EngineShadow extends Engine {
 							resources.renderCasterDepth(shadowCaster);
 						}
 						resources.endDepthPass();
-						openPass = null;
 					} else {
 						allReady = false;
 					}
+					openPass = null;
 
 					// Store results for the main render pass
 					final int flatIndex = casterIdx * cascadeCount + cascadeIdx;
@@ -261,7 +261,7 @@ public class EngineShadow extends Engine {
 			}
 		} finally {
 			if (openPass != null) {
-				// A draw threw in the middle of a pass: its program and its polygon offset go too.
+				// A draw (or the set-up of a pass) threw: the pass closes, its program and its polygon offset go too.
 				openPass.endDepthPass();
 			}
 			target.restore();

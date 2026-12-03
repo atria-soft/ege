@@ -184,12 +184,13 @@ public class ShadowMapResources {
 	 * @param renderDevice     the device of the frame
 	 * @param resolution       Shadow map resolution (width = height)
 	 * @param lightSpaceMatrix The light's view-projection matrix
-	 * @return whether the pass is open: only then draw the meshes and call {@link #endDepthPass()}
+	 * @return whether the pass is open: only then draw the meshes and call {@link #endDepthPass()}; false without
+	 *         program, for a resolution of 0 or less, or for a map the device cannot make (logged)
 	 */
 	public boolean beginDepthPass(final Frame frame, final RenderDevice renderDevice, final int resolution,
 			final Matrix4f lightSpaceMatrix) {
 		this.lightSpaceMatrix = lightSpaceMatrix;
-		if (this.depthProgram == null) {
+		if (this.depthProgram == null || resolution <= 0) {
 			return false;
 		}
 		try {

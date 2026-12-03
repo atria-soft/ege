@@ -10,7 +10,7 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector2i;
 import org.atriasoft.ewol.event.EventInput;
 import org.atriasoft.ewol.resource.ResourceColorFile;
-import org.atriasoft.ewol.widget.WidgetList;
+import org.atriasoft.ewol.widget.AbstractCellList;
 import org.atriasoft.ewol.widget.model.ListRole;
 import org.atriasoft.gale.key.KeyStatus;
 import org.slf4j.Logger;
@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
 
 import sample.atriasoft.ege.mapFactory.model.Map;
 
-public class EntityListWidget extends WidgetList {
+public class EntityListWidget extends AbstractCellList {
 	private static final Logger LOGGER = LoggerFactory.getLogger(EntityListWidget.class);
 
 	private final Map map;

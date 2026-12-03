@@ -54,7 +54,7 @@ public class LoxelApplicationPerso extends GaleApplication {
 	public static List<Vector3f> testPoints = new ArrayList<>();
 	public static List<Vector3f> testPointsBox = new ArrayList<>();
 	public static List<Boolean> testPointsCollide = new ArrayList<>();
-	public static Quaternion testQTransfert;
+	public static Quaternion testQTransfer;
 	public static Vector3f testRpos;
 	private float angleLight = 0;
 	private Quaternion basicRotation = Quaternion.IDENTITY;
@@ -264,7 +264,7 @@ public class LoxelApplicationPerso extends GaleApplication {
 					.createMatrixTranslate(new Vector3f(LoxelApplicationPerso.testRpos.x(),
 							LoxelApplicationPerso.testRpos.y(), LoxelApplicationPerso.testRpos.z()))
 					.multiply(Matrix4f.createMatrixTranslate(new Vector3f(0, 14, 0)))
-					.multiply(LoxelApplicationPerso.testQTransfert.getMatrix4());
+					.multiply(LoxelApplicationPerso.testQTransfer.getMatrix4());
 			this.debugDrawProperty.drawSquare(LoxelApplicationPerso.box2HalfSize, transformation,
 					new Color(0, 1, 0, 0.5f));
 			this.debugDrawProperty.drawSquare(LoxelApplicationPerso.box1HalfSize,

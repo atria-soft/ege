@@ -74,7 +74,7 @@ public class EgeScene extends Widget {
 	}
 
 	public void addGenericGird() {
-		// Simple Gird
+		// Simple Grid
 		final Entity gird = new Entity(this.env);
 		gird.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0, 0))));
 		gird.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));

@@ -1,5 +1,6 @@
 package sample.atriasoft.ege.shadowtest;
 
+import org.atriasoft.ewol.widget.LinearLayout;
 import org.atriasoft.ege.celestial.CelestialBody;
 import org.atriasoft.ege.shadow.ShadowConfig;
 import org.atriasoft.etk.math.Vector2b;
@@ -7,11 +8,10 @@ import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.ewol.widget.Button;
 import org.atriasoft.ewol.widget.CheckBox;
 import org.atriasoft.ewol.widget.Label;
-import org.atriasoft.ewol.widget.Sizer;
-import org.atriasoft.ewol.widget.Sizer.DisplayMode;
+import org.atriasoft.ewol.widget.LinearLayout.DisplayMode;
 import org.atriasoft.ewol.widget.Slider;
 import org.atriasoft.ewol.widget.SplitPane;
-import org.atriasoft.ewol.widget.Windows;
+import org.atriasoft.ewol.widget.Window;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
  * Main window for the shadow test application.
  * Layout: 3D scene on the left, control panel on the right.
  */
-public class ShadowWindows extends Windows {
+public class ShadowWindows extends Window {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ShadowWindows.class);
 
 	private final ShadowScene scene;
@@ -128,7 +128,7 @@ public class ShadowWindows extends Windows {
 		this.scene.setPropertyFill(Vector2b.TRUE);
 
 		// Create the control panel
-		final Sizer controlPanel = createControlPanel();
+		final LinearLayout controlPanel = createControlPanel();
 
 		// SplitPane: 3D scene (left, 78%) + controls (right, 22%)
 		final SplitPane splitPane = SplitPane.horizontal()
@@ -143,8 +143,8 @@ public class ShadowWindows extends Windows {
 		setSubWidget(splitPane);
 	}
 
-	private Sizer createControlPanel() {
-		final Sizer panel = new Sizer(DisplayMode.VERTICAL);
+	private LinearLayout createControlPanel() {
+		final LinearLayout panel = new LinearLayout(DisplayMode.VERTICAL);
 		panel.setPropertyExpand(Vector2b.TRUE);
 		panel.setPropertyFill(Vector2b.TRUE);
 

@@ -56,7 +56,7 @@ public class CollisionTestApplication extends GaleApplication {
 	public static List<Vector3f> testPoints = new ArrayList<>();
 	public static List<Vector3f> testPointsBox = new ArrayList<>();
 	public static List<Boolean> testPointsCollide = new ArrayList<>();
-	public static Quaternion testQTransfert;
+	public static Quaternion testQTransfer;
 	public static Vector3f testRpos;
 	private float angleLight = 0;
 	private Quaternion basicRotation = Quaternion.IDENTITY;
@@ -273,7 +273,7 @@ public class CollisionTestApplication extends GaleApplication {
 					.createMatrixTranslate(new Vector3f(CollisionTestApplication.testRpos.x(),
 							CollisionTestApplication.testRpos.y(), CollisionTestApplication.testRpos.z()))
 					.multiply(Matrix4f.createMatrixTranslate(new Vector3f(0, 14, 0)))
-					.multiply(CollisionTestApplication.testQTransfert.getMatrix4());
+					.multiply(CollisionTestApplication.testQTransfer.getMatrix4());
 			// OK sans la box1 orientation ...
 			//Matrix4f transformation = Matrix4f.createMatrixTranslate(new Vector3f(testRpos.x,testRpos.y,testRpos.z)).multiply(testQTransfert.getMatrix4()).multiply(Matrix4f.createMatrixTranslate(new Vector3f(0,0,14)));
 			//Matrix4f transformation = Matrix4f.createMatrixTranslate(new Vector3f(testRpos.x,testRpos.y,testRpos.z)).multiply(testQTransfert.getMatrix4()).multiply(Matrix4f.createMatrixTranslate(new Vector3f(0,0,14)));

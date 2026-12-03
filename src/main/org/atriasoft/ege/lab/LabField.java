@@ -2,7 +2,7 @@ package org.atriasoft.ege.lab;
 
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.ewol.event.EventEntry;
-import org.atriasoft.ewol.widget.Entry;
+import org.atriasoft.ewol.widget.TextField;
 import org.atriasoft.gale.key.KeyKeyboard;
 import org.atriasoft.gale.key.KeyStatus;
 
@@ -12,7 +12,7 @@ import org.atriasoft.gale.key.KeyStatus;
  * moving in it. Enter gives its whole text ({@code signalEnter}), a part of it
  * selected or not (ewol's field takes the selection away first).
  */
-final class LabField extends Entry {
+final class LabField extends TextField {
 
 	/** Far beyond any field, pixels: the start and the end of its text. */
 	private static final float FAR = 1.0e7f;

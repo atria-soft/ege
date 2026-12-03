@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.atriasoft.ewol.widget.LinearLayout;
 import org.atriasoft.etk.Color;
 import org.atriasoft.etk.Dimension2f;
 import org.atriasoft.etk.Distance;
@@ -14,11 +15,10 @@ import org.atriasoft.ewol.widget.Button;
 import org.atriasoft.ewol.widget.Icon;
 import org.atriasoft.ewol.widget.ScrollView;
 import org.atriasoft.ewol.widget.Select;
-import org.atriasoft.ewol.widget.Sizer;
-import org.atriasoft.ewol.widget.Sizer.DisplayMode;
+import org.atriasoft.ewol.widget.LinearLayout.DisplayMode;
 import org.atriasoft.ewol.widget.SplitPane;
 import org.atriasoft.ewol.widget.Widget;
-import org.atriasoft.ewol.widget.Windows;
+import org.atriasoft.ewol.widget.Window;
 import org.atriasoft.ewol.widget.menu.MenuBar;
 import org.atriasoft.ewol.widget.menu.MenuPopup;
 import org.atriasoft.ewol.widget.meta.FileChooser;
@@ -31,7 +31,7 @@ import sample.atriasoft.ege.mapFactory.tools.ToolMapHeight;
 import sample.atriasoft.ege.mapFactory.tools.ToolObjectPlacer;
 import sample.atriasoft.ege.mapFactory.tools.ToolObjectSelector;
 
-public class MainWindows extends Windows {
+public class MainWindows extends Window {
 	final static private Logger LOGGER = LoggerFactory.getLogger(MainWindows.class);
 
 	private static final Color TOOLBAR_SELECTED_COLOR = new Color(0.3f, 0.5f, 0.8f, 1.0f);
@@ -39,7 +39,7 @@ public class MainWindows extends Windows {
 
 	ApplScene scene;
 	Select toolSelect;
-	Sizer sizerMenu;
+	LinearLayout sizerMenu;
 	ScrollView rightScrollView;
 	List<MapToolInterface> tools = new ArrayList<>();
 	List<Button> toolButtons = new ArrayList<>();
@@ -220,7 +220,7 @@ public class MainWindows extends Windows {
 		setPropertyTitle("Map Factory (create your dream world)");
 		
 		// Main vertical layout: toolbar on top, split pane below
-		final Sizer mainLayout = new Sizer(DisplayMode.VERTICAL);
+		final LinearLayout mainLayout = new LinearLayout(DisplayMode.VERTICAL);
 		mainLayout.setPropertyExpand(Vector2b.TRUE);
 		mainLayout.setPropertyFill(Vector2b.TRUE);
 		setSubWidget(mainLayout);
@@ -276,7 +276,7 @@ public class MainWindows extends Windows {
 		mainLayout.subWidgetAdd(menuBar);
 
 		// Toolbar (horizontal bar with icon buttons, limited to 50px height)
-		final Sizer toolbar = new Sizer(DisplayMode.HORIZONTAL);
+		final LinearLayout toolbar = new LinearLayout(DisplayMode.HORIZONTAL);
 		toolbar.setPropertyExpand(new Vector2b(true, false));
 		toolbar.setPropertyFill(new Vector2b(true, false));
 		toolbar.setPropertyLockExpand(new Vector2b(true, true));
@@ -315,7 +315,7 @@ public class MainWindows extends Windows {
 		splitPane.setFirstWidget(this.scene);
 		
 		// Right panel: Select on top, ScrollView below
-		final Sizer rightPanel = new Sizer(DisplayMode.VERTICAL);
+		final LinearLayout rightPanel = new LinearLayout(DisplayMode.VERTICAL);
 		rightPanel.setPropertyExpand(Vector2b.TRUE);
 		rightPanel.setPropertyFill(Vector2b.TRUE);
 		splitPane.setSecondWidget(rightPanel);
@@ -333,7 +333,7 @@ public class MainWindows extends Windows {
 		this.rightScrollView.setPropertyShowHorizontal(false);
 		rightPanel.subWidgetAdd(this.rightScrollView);
 
-		this.sizerMenu = new Sizer(DisplayMode.VERTICAL);
+		this.sizerMenu = new LinearLayout(DisplayMode.VERTICAL);
 		this.sizerMenu.setPropertyExpand(Vector2b.TRUE);
 		this.sizerMenu.setPropertyFill(Vector2b.TRUE);
 		this.rightScrollView.setSubWidget(this.sizerMenu);

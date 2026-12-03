@@ -7,8 +7,8 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.ewol.event.EventEntry;
 import org.atriasoft.ewol.event.EventInput;
+import org.atriasoft.ewol.widget.Column;
 import org.atriasoft.ewol.widget.Label;
-import org.atriasoft.ewol.widget.Sizer;
 import org.atriasoft.ewol.widget.Slider;
 import org.atriasoft.ewol.widget.Widget;
 import org.atriasoft.gale.key.KeyStatus;
@@ -57,7 +57,7 @@ public class ToolMapHeight implements MapToolInterface {
 
 	@Override
 	public Widget getWidget() {
-		final Sizer mainSizer = Sizer.vertical().expand(true, true).fill(true, true);
+		final Column mainSizer = Column.create().expand(true, true).fill(true, true);
 
 		// Title
 		mainSizer.subWidgetAdd(Label.create("Change height map").expand(true, false).fill(true, false));

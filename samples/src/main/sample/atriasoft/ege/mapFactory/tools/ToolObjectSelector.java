@@ -3,6 +3,7 @@ package sample.atriasoft.ege.mapFactory.tools;
 import java.util.List;
 import java.util.function.Consumer;
 
+import org.atriasoft.ewol.widget.Column;
 import org.atriasoft.ege.Entity;
 import org.atriasoft.ege.components.ComponentMesh;
 import org.atriasoft.ege.components.ComponentPosition;
@@ -19,7 +20,6 @@ import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.ewol.event.EventEntry;
 import org.atriasoft.ewol.event.EventInput;
 import org.atriasoft.ewol.widget.Label;
-import org.atriasoft.ewol.widget.Sizer;
 import org.atriasoft.ewol.widget.Slider;
 import org.atriasoft.ewol.widget.Widget;
 import org.atriasoft.gale.key.KeyKeyboard;
@@ -100,7 +100,7 @@ public class ToolObjectSelector implements MapToolInterface {
 
 	@Override
 	public Widget getWidget() {
-		final Sizer mainSizer = Sizer.vertical().expand(true, true).fill(true, true);
+		final Column mainSizer = Column.create().expand(true, true).fill(true, true);
 
 		// Title
 		mainSizer.subWidgetAdd(Label.create("Object Selection").expand(true, false).fill(true, false));

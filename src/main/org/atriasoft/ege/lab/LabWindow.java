@@ -5,9 +5,9 @@ import java.util.function.Supplier;
 
 import org.atriasoft.etk.math.Vector2b;
 import org.atriasoft.ewol.Ewol;
-import org.atriasoft.ewol.widget.Entry;
+import org.atriasoft.ewol.widget.TextField;
 import org.atriasoft.ewol.widget.Widget;
-import org.atriasoft.ewol.widget.Windows;
+import org.atriasoft.ewol.widget.Window;
 import org.atriasoft.gale.key.KeyKeyboard;
 import org.atriasoft.gale.key.KeySpecial;
 import org.slf4j.Logger;
@@ -38,7 +38,7 @@ import org.slf4j.LoggerFactory;
  * made, a {@link Lab#start} that throws, a control the kit cannot add, a
  * first state that cannot be read are all reported in the info panel.
  */
-final class LabWindow extends Windows {
+final class LabWindow extends Window {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(LabWindow.class);
 
@@ -133,7 +133,7 @@ final class LabWindow extends Windows {
 			// A release always lets a camera key go, a list open or not.
 			this.view.holdKey(type, false);
 		}
-		// AltGr types the symbols of a keyboard (# | @ on a French one): no key held. Windows hands it with Control.
+		// AltGr types the symbols of a keyboard (# | @ on a French one): no key held. Window hands it with Control.
 		final boolean altGr = special != null && special.getAltGr();
 		final boolean ctrl = special != null && special.getCtrl() && !altGr;
 		final boolean other = special != null && (special.getAltLeft() || special.getMeta());
@@ -171,7 +171,7 @@ final class LabWindow extends Windows {
 	/** Whether a text field has the focus (the keys go to it). */
 	static boolean typing() {
 		final Widget focused = Ewol.getContext().getWidgetManager().focusGet();
-		return focused instanceof Entry && focused.isFocused();
+		return focused instanceof TextField && focused.isFocused();
 	}
 
 	/** Stop the lab and give the view back. Idempotent; whatever the lab throws is logged. */

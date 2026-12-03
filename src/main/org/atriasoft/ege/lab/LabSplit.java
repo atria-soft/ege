@@ -3,7 +3,7 @@ package org.atriasoft.ege.lab;
 import org.atriasoft.etk.math.Vector2b;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.ewol.event.EventInput;
-import org.atriasoft.ewol.widget.ContainerN;
+import org.atriasoft.ewol.widget.MultiContainer;
 import org.atriasoft.ewol.widget.Widget;
 import org.atriasoft.gale.key.KeyStatus;
 
@@ -17,7 +17,7 @@ import org.atriasoft.gale.key.KeyStatus;
  * the panel lays its rows out in its new width. The width is remembered when
  * the drag ends and when a double click puts the default back.
  */
-final class LabSplit extends ContainerN {
+final class LabSplit extends MultiContainer {
 
 	private final Widget view;
 	private final LabSplitter splitter;
@@ -76,7 +76,7 @@ final class LabSplit extends ContainerN {
 
 	@Override
 	public void calculateMinMaxSize() {
-		this.subExpend = Vector2b.FALSE;
+		this.childrenGrow = Vector2b.FALSE;
 		float height = 0.0f;
 		for (final Widget piece : this.subWidget) {
 			piece.calculateMinMaxSize();

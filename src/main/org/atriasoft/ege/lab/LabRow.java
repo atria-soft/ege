@@ -6,7 +6,7 @@ import java.util.Map;
 
 import org.atriasoft.etk.math.Vector2b;
 import org.atriasoft.etk.math.Vector2f;
-import org.atriasoft.ewol.widget.Sizer;
+import org.atriasoft.ewol.widget.LinearLayout;
 import org.atriasoft.ewol.widget.Widget;
 
 /**
@@ -18,13 +18,13 @@ import org.atriasoft.ewol.widget.Widget;
  * goes to the pieces that expand. Each piece is as high as the row when it
  * expands upwards, else centred in it.
  */
-final class LabRow extends Sizer {
+final class LabRow extends LinearLayout {
 
 	/** The pieces that shrink, each with the label whose text is shortened. */
 	private final Map<Widget, LabLabel> shrinking = new IdentityHashMap<>();
 
 	LabRow() {
-		super(Sizer.DisplayMode.HORIZONTAL);
+		super(LinearLayout.DisplayMode.HORIZONTAL);
 		setPropertyExpand(new Vector2b(true, false));
 		setPropertyFill(new Vector2b(true, false));
 	}

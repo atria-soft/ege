@@ -13,11 +13,11 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.ewol.Gravity;
 import org.atriasoft.ewol.widget.Box;
 import org.atriasoft.ewol.widget.Button;
-import org.atriasoft.ewol.widget.Entry;
+import org.atriasoft.ewol.widget.CheckMark;
+import org.atriasoft.ewol.widget.LinearLayout;
 import org.atriasoft.ewol.widget.ScrollView;
-import org.atriasoft.ewol.widget.Sizer;
 import org.atriasoft.ewol.widget.Spacer;
-import org.atriasoft.ewol.widget.Tick;
+import org.atriasoft.ewol.widget.TextField;
 import org.atriasoft.ewol.widget.Widget;
 
 /**
@@ -69,9 +69,9 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	private final LabControls controls;
 	/** Gives the focus back to the 3D view. */
 	private final Runnable release;
-	private final Sizer panel = new Sizer(Sizer.DisplayMode.VERTICAL);
-	private final Sizer column = new Sizer(Sizer.DisplayMode.VERTICAL);
-	private final Sizer footer = new Sizer(Sizer.DisplayMode.VERTICAL);
+	private final LinearLayout panel = new LinearLayout(LinearLayout.DisplayMode.VERTICAL);
+	private final LinearLayout column = new LinearLayout(LinearLayout.DisplayMode.VERTICAL);
+	private final LinearLayout footer = new LinearLayout(LinearLayout.DisplayMode.VERTICAL);
 	private final ScrollView scroll = new ScrollView();
 	/** What each control shows of its state, run every frame. */
 	private final List<Runnable> syncs = new ArrayList<>();
@@ -84,7 +84,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	LabPanelWidgets(final LabControls controls, final Runnable release) {
 		this.controls = controls;
 		this.release = release;
-		for (final Sizer part : new Sizer[] { this.column, this.footer }) {
+		for (final LinearLayout part : new LinearLayout[] { this.column, this.footer }) {
 			part.setPropertyExpand(new Vector2b(true, false));
 			part.setPropertyFill(new Vector2b(true, false));
 			// Away from the scroll bar on the right.
@@ -235,7 +235,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 
 	@Override
 	public Widget heading(final String text) {
-		final Sizer block = new Sizer(Sizer.DisplayMode.VERTICAL);
+		final LinearLayout block = new LinearLayout(LinearLayout.DisplayMode.VERTICAL);
 		wide(block);
 		final Spacer gap = new Spacer();
 		gap.setPropertyMinSize(new Dimension2f(new Vector2f(2, 2), Distance.PIXEL));
@@ -270,7 +270,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	/** The row of a check box and its words {@code text}. */
 	private LabRow toggle(final LabControl.Toggle control, final LabLabel text) {
 		final LabRow row = new LabRow();
-		final Tick tick = new Tick();
+		final CheckMark tick = new CheckMark();
 		tick.setPropertyGravity(Gravity.CENTER);
 		row.subWidgetAdd(tick);
 		row.addShrinking(text, text);
@@ -297,7 +297,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	/** The title and the previous and next buttons on one row, the drop-down list alone on the whole row under. */
 	@Override
 	public Widget choice(final LabControl.Choice control) {
-		final Sizer block = new Sizer(Sizer.DisplayMode.VERTICAL);
+		final LinearLayout block = new LinearLayout(LinearLayout.DisplayMode.VERTICAL);
 		wide(block);
 		final LabRow top = new LabRow();
 		final LabLabel title = label(control.title());
@@ -411,10 +411,10 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	 */
 	@Override
 	public Widget text(final LabControl.Text control) {
-		final Sizer block = new Sizer(Sizer.DisplayMode.VERTICAL);
+		final LinearLayout block = new LinearLayout(LinearLayout.DisplayMode.VERTICAL);
 		wide(block);
 		block.subWidgetAdd(label(control.title() + " (Enter)"));
-		final Entry entry = new Entry();
+		final TextField entry = new TextField();
 		wide(entry);
 		entry.setPropertyPadding(new DimensionInsets(2));
 		entry.signalEnter.connectAuto(this, (final LabPanelWidgets self, final String typed) -> {
@@ -440,7 +440,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	/** The title, then the items as buttons, {@link #PALETTE_COLUMNS} on a row, the item chosen lit. */
 	@Override
 	public Widget palette(final LabControl.Palette control) {
-		final Sizer block = new Sizer(Sizer.DisplayMode.VERTICAL);
+		final LinearLayout block = new LinearLayout(LinearLayout.DisplayMode.VERTICAL);
 		wide(block);
 		block.subWidgetAdd(label(control.title()));
 		final List<Button> buttons = new ArrayList<>();

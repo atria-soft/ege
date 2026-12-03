@@ -29,13 +29,18 @@ import org.junit.jupiter.api.Test;
  */
 class FacadeRatchetTest {
 	private static final String SOURCE_FOLDER = "src/main";
-	/** Uses of {@code OpenGL.} allowed: debt to remove by lot R4 of gale/doc/RENDER_BACKENDS.md. */
-	private static final int OPENGL_CEILING = 158;
+	/**
+	 * Uses of {@code OpenGL.} allowed: debt to remove by lot R4 of gale/doc/RENDER_BACKENDS.md. 166 since dementia's view pass
+	 * and ege's are one, in ege: the 8 uses of the facade the pass of a view makes ({@code clearFacadeView}, the blend function
+	 * and flags given back to the facade after the API drew) came from dementia's, which lost them.
+	 */
+	private static final int OPENGL_CEILING = 166;
 	/**
 	 * Uses of {@code GlInterop.} allowed: the OpenGL name of each shadow map, read once per texture by
 	 * {@code ShadowMapResources} for every receiver of the facade (pilot 1 of R4, gale/doc/RENDER_API.md section 8); where
 	 * the facade draws the view, read by {@code ViewPass} when its pass begins under OpenGL (pilot 4: the wireframe of the
-	 * map editors drawn through the render API in the facade's view).
+	 * map editors drawn through the render API in the facade's view; dementia's views use the same class since the two passes
+	 * were merged, so dementia has none of its own).
 	 */
 	private static final int GL_INTEROP_CEILING = 2;
 

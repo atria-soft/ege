@@ -2,6 +2,7 @@ package org.atriasoft.ege.engines;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -97,7 +98,8 @@ class TestEngineShadowPass {
 				assertTrue(first.get(i).isDestroyed(), "the texture of the old size goes to destroyLater");
 			}
 
-			// a size the device cannot make, or no size at all: no pass, no shadow, nothing thrown
+			// a size the device cannot make, or no size at all: no pass, no shadow, nothing thrown (the maps of the cascades go
+			// with the failed attempt: ensureSize destroys the textures before the device refuses)
 			final long passesRefused = device.passCount();
 			shadow.setShadowMapResolution(device.capabilities().maxTextureSize() * 2);
 			shadow.renderMaps(camera, device, frame);
@@ -106,6 +108,9 @@ class TestEngineShadowPass {
 			shadow.renderMaps(camera, device, frame);
 			assertEquals(0, shadow.getActiveShadowCasterCount(), "a map of no size: no shadow");
 			assertEquals(passesRefused, device.passCount(), "no pass begun for them");
+			for (final GpuTexture texture : second) {
+				assertTrue(texture.isDestroyed(), "the refused size took the maps of the cascades");
+			}
 
 			// outside a frame of the device: no pass, no shadow
 			final long passesOutside = device.passCount();
@@ -113,12 +118,24 @@ class TestEngineShadowPass {
 			assertEquals(passesOutside, device.passCount(), "no pass outside a frame");
 			assertEquals(0, shadow.getActiveShadowCasterCount(), "no shadow outside a frame");
 
+			// back to a size the device makes: the maps are drawn again, and release() is what gives them back
+			frame.passes().clear();
+			shadow.setShadowMapResolution(resolution);
+			shadow.renderMaps(camera, device, frame);
+			assertEquals(1, shadow.getActiveShadowCasterCount(), "the maps are made again once the size is right");
+			final List<GpuTexture> third = TestEngineShadowPass.checkDepthPasses(frame.passes(), cascades, resolution);
+			for (int i = 0; i < cascades; i++) {
+				assertNotNull(shadow.getCascade(0, i).getResources().getDepthTexture(), "a map to give back");
+				assertSame(third.get(i), shadow.getCascade(0, i).getResources().getDepthTexture());
+				assertFalse(third.get(i).isDestroyed(), "alive before release()");
+			}
 			shadow.release();
-			for (final GpuTexture texture : second) {
+			for (final GpuTexture texture : third) {
 				assertTrue(texture.isDestroyed(), "release() gives the maps back");
 			}
 			released.addAll(first);
 			released.addAll(second);
+			released.addAll(third);
 		}, context -> {
 			if (context.getFrame().index() < TestEngineShadowPass.FRAMES) {
 				return;

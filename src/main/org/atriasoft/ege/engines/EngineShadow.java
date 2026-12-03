@@ -217,6 +217,7 @@ public class EngineShadow extends Engine {
 		final ShadowMapResources.CallerState target = ShadowMapResources.CallerState.capture();
 		// The pass begun and not ended yet: ended in the finally when a draw throws.
 		ShadowMapResources openPass = null;
+		boolean completed = false;
 		try {
 			for (int casterIdx = 0; casterIdx < casterCount; casterIdx++) {
 				final CelestialBody caster = casters.get(casterIdx);
@@ -259,7 +260,13 @@ public class EngineShadow extends Engine {
 					this.activeShadowTextureIds[flatIndex] = resources.getDepthTextureId();
 				}
 			}
+			completed = true;
 		} finally {
+			if (!completed) {
+				// Something threw: a map may be made again or given to destroyLater already, so the receivers must not
+				// bind the names of the previous frame, whichever cascade was reached.
+				this.activeShadowCasterCount = 0;
+			}
 			if (openPass != null) {
 				// A draw (or the set-up of a pass) threw: the pass closes, its program and its polygon offset go too.
 				openPass.endDepthPass();

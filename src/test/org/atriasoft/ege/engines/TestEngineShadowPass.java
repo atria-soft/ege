@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -183,6 +184,38 @@ class TestEngineShadowPass {
 
 			env.renderShadowMaps("unknown");
 			assertEquals(start + 5 * cascades, device.passCount(), "no camera of that name: nothing drawn");
+			shadow.release();
+			checked[0] = true;
+		});
+		assertNull(failure, () -> "the checks failed: " + failure);
+		assertTrue(checked[0], "the first frame ran its checks");
+	}
+
+	@Test
+	void aDrawThatThrowsLeavesNoShadowForTheReceivers() {
+		final boolean[] checked = { false };
+		final Throwable failure = runHeadless(context -> {
+			if (checked[0]) {
+				return;
+			}
+			final NullDevice device = (NullDevice) context.getRenderDevice();
+			final RecordingFrame frame = new RecordingFrame(context.getFrame());
+			final Environement env = new Environement();
+			env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
+			env.getCelestialSystem().update(0L);
+			final EngineShadow shadow = env.getEngineShadow();
+			final Camera camera = new Camera();
+			shadow.renderMaps(camera, device, frame);
+			assertEquals(1, shadow.getActiveShadowCasterCount(), "the maps are drawn");
+			final ShadowCaster failing = () -> {
+				throw new IllegalStateException("a caster that fails");
+			};
+			shadow.addShadowCaster(failing);
+			assertThrows(IllegalStateException.class, () -> shadow.renderMaps(camera, device, frame));
+			assertEquals(0, shadow.getActiveShadowCasterCount(), "the maps are not complete: the receivers sample none of them");
+			shadow.removeShadowCaster(failing);
+			shadow.renderMaps(camera, device, frame);
+			assertEquals(1, shadow.getActiveShadowCasterCount(), "the next frame draws them again");
 			shadow.release();
 			checked[0] = true;
 		});

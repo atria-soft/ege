@@ -10,14 +10,11 @@ import org.atriasoft.ewol.widget.Select;
  */
 final class LabSelect extends Select {
 
-	/** The size of the font of ewol's drop-down lists. */
-	private static final int FONT = 12;
-
 	/** The item shown ({@code null} while ewol's constructor runs). */
 	private final LabLabel shown;
 
 	LabSelect() {
-		final LabLabel label = new LabLabel("", FONT, false, true, 0.0f);
+		final LabLabel label = LabLabel.shrinking("");
 		label.setPropertyExpand(new Vector2b(true, false));
 		label.setPropertyFill(Vector2b.TRUE);
 		this.contentSizer.subWidgetReplace(this.displayLabel, label);

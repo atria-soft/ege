@@ -60,7 +60,6 @@ public final class LabControls {
 			REFUSED.put(LabKey.of(camera), "it drives the camera");
 		}
 		REFUSED.put(LabKey.of(KeyKeyboard.F12), "it opens the widget inspector of ewol");
-		REFUSED.put(LabKey.of('\t'), "AWT keeps it to move the focus: it never reaches the lab");
 		REFUSED.put(LabKey.of('\u001b'), "it is left to the drop-down lists");
 	}
 
@@ -98,7 +97,7 @@ public final class LabControls {
 
 	/**
 	 * Why {@code key} cannot run a control of a lab, {@code null} when it can (if it is free); Control held or not (a
-	 * Ctrl+Tab never arrives, a Ctrl+arrow drives the camera).
+	 * Ctrl+arrow drives the camera).
 	 */
 	public static String refusal(final LabKey key) {
 		return REFUSED.get(new LabKey(key.type(), key.character()));

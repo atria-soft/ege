@@ -145,8 +145,8 @@ final class LabWindow extends Windows {
 		}
 		if (typing()) {
 			// A text field has the focus: the keys are its own, but the controls with Control (the field types nothing
-			// with Control: Ctrl+S saves); Escape gives the focus back to the view.
-			if (isDown && type == KeyKeyboard.CHARACTER && value != null && value == '\u001b') {
+			// with Control: Ctrl+S saves); Escape or Tab gives the focus back to the view.
+			if (isDown && type == KeyKeyboard.CHARACTER && value != null && (value == '\u001b' || value == '\t')) {
 				this.view.keepFocus();
 				return true;
 			}

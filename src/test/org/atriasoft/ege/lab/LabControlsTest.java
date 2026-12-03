@@ -151,20 +151,18 @@ class LabControlsTest {
 		controls.toggle("Framing", LabKey.of('f'), () -> false, value -> {});
 		controls.stepper("Zoom", LabKey.of(KeyKeyboard.PAGE_DOWN), LabKey.of('z'), () -> "1", () -> {}, () -> {});
 		controls.action("Close", LabKey.of('\u001b'), () -> {});
-		controls.action("Next tab", LabKey.of('\t'), () -> {});
 		controls.action("Inspect", LabKey.of(KeyKeyboard.F12), () -> {});
 		controls.action("Help", LabKey.of(KeyKeyboard.F1), () -> {});
 		assertTrue(problems.shown.get("Key H of 'Again'").contains("already runs 'Proxies'"), problems.shown.toString());
 		assertTrue(problems.shown.get("Key F of 'Framing'").contains("the kit keeps it for 'Frame the model'"));
 		assertTrue(problems.shown.get("Key Page down of 'Zoom'").contains("camera"));
 		assertTrue(problems.shown.get("Key Esc of 'Close'").contains("drop-down"));
-		assertTrue(problems.shown.get("Key Tab of 'Next tab'").contains("never reaches"));
 		assertTrue(problems.shown.get("Key F12 of 'Inspect'").contains("inspector"));
 		assertTrue(problems.shown.get("Key F1 of 'Help'").contains("Key help"));
-		assertEquals(7, problems.shown.size());
+		assertEquals(6, problems.shown.size());
 		// Kept without the key, still clickable; the other key of the stepper kept.
 		final List<LabControl> all = controls.all();
-		assertEquals(8, all.size());
+		assertEquals(7, all.size());
 		assertEquals("Again", all.get(1).title());
 		assertEquals("Framing", all.get(2).title());
 		assertEquals("Zoom [Z]", all.get(3).title());
@@ -177,8 +175,9 @@ class LabControlsTest {
 		controls.declareAsKit(() -> controls.action("Frame the model", LabKey.of('f'), () -> model.rebuilt++));
 		assertTrue(controls.press(KeyKeyboard.CHARACTER, 'F', false));
 		assertEquals(11, model.rebuilt);
-		assertEquals(7, problems.shown.size());
+		assertEquals(6, problems.shown.size());
 		assertNull(LabControls.refusal(LabKey.of('q')));
+		assertNull(LabControls.refusal(LabKey.of('\t')), "Tab reaches the lab since gale e201a37");
 	}
 
 	@Test

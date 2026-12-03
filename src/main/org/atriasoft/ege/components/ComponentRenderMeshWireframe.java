@@ -9,7 +9,6 @@ import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.engines.EngineLight;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.ege.render.WireframeRenderer;
-import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Transform3D;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.loader3d.resources.ResourceStaticMesh;
@@ -38,18 +37,6 @@ public class ComponentRenderMeshWireframe extends ComponentRender {
 	 */
 	public ComponentRenderMeshWireframe(final WireframeRenderer renderer) {
 		this.renderer = Objects.requireNonNull(renderer, "renderer");
-	}
-
-	/**
-	 * An overlay with a renderer of its own: one program per component, never given back. Kept for the callers of the
-	 * facade's version until they share a {@link WireframeRenderer}.
-	 * @param vertexShader the vertex stage of the overlay
-	 * @param fragmentShader the fragment stage of the overlay
-	 * @deprecated share a renderer: {@link #ComponentRenderMeshWireframe(WireframeRenderer)}
-	 */
-	@Deprecated(forRemoval = true)
-	public ComponentRenderMeshWireframe(final Uri vertexShader, final Uri fragmentShader) {
-		this(new WireframeRenderer(vertexShader, fragmentShader, true));
 	}
 
 	@Override

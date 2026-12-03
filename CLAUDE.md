@@ -78,7 +78,7 @@ Page up/down drive the camera. The two last share the rows of F3 and F1 in the f
 Tab reaches the application (gale e201a37 turns AWT's focus traversal keys off): a lab may bind it; in a text field it
 gives the focus back to the view, as Escape does. Escape is left to the drop-down lists,
 F12 is ewol's inspector. `LabWindow.onEventShortCut` sees every key first, whatever widget has the focus; while a
-drop-down list is open (`popUpCount() > 0`) it lets the list have the keys, while a text field (`Entry`) has the
+drop-down list is open (`popUpCount() > 0`) it lets the list have the keys, while a text field (`TextField`) has the
 focus it lets the field have them, but the keys with Control (the field types nothing with them: Ctrl+S still
 saves; Escape gives the focus back to the view; a release still lets a camera key go). A key with Control runs a
 `LabKey.ctrl` control, a key without it a plain one; the left Alt or Meta held runs none; AltGr counts as no key held

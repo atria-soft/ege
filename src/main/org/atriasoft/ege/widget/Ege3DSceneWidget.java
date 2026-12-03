@@ -8,6 +8,7 @@ import org.atriasoft.ege.camera.ProjectionPerspective;
 import org.atriasoft.ege.components.ComponentPosition;
 import org.atriasoft.ege.components.ComponentRenderColoredStaticMesh;
 import org.atriasoft.ege.components.ComponentStaticMesh;
+import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.ege.tools.MeshGenerator;
 import org.atriasoft.esignal.Connection;
 import org.atriasoft.etk.Uri;
@@ -21,12 +22,15 @@ import org.atriasoft.ewol.object.EwolObject;
 import org.atriasoft.ewol.widget.Widget;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
+import org.atriasoft.gale.render.PixelRect;
 
 /**
  * Base ewol widget showing an ege {@link Environement} through a perspective camera.
  * It owns the environment, a default camera, redraws itself on every periodic call and
  * forwards keyboard and pointer events to the environment. Subclasses draw their own
- * overlay in {@link #onDrawScene()}.
+ * overlay in {@link #onDrawScene()}. The view is one pass of gale's render API ({@link ViewPass}), begun at the first
+ * draw through it: the components that draw through the render API ({@code ComponentRenderMeshWireframe}) draw into it,
+ * the facade draws the rest of the view, {@link #onDrawScene()} included, inside it.
  */
 public class Ege3DSceneWidget extends Widget {
 
@@ -127,12 +131,18 @@ public class Ege3DSceneWidget extends Widget {
 
 		// set the basic openGL view port: (Draw in all the windows...)
 		OpenGL.setViewPort(new Vector2f(0, 0), new Vector2f(getSize().x(), getSize().y()));
+		// the shadow maps first: their depth passes stay out of the pass of the view
+		this.env.renderShadowMaps("default");
 
 		// real clear request:
 		OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
 		OpenGL.enable(Flag.flag_depthTest);
-		this.env.render(20, "default");
-		onDrawScene();
+		// One pass of the render API for the view (begun at the first draw through it: the wireframe of the map editors),
+		// the facade draws the rest inside it.
+		try (ViewPass view = ViewPass.open(new PixelRect(0, 0, (int) getSize().x(), (int) getSize().y()))) {
+			this.env.render(20, "default", view);
+			onDrawScene();
+		}
 		OpenGL.disable(Flag.flag_depthTest);
 		OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
 		// Restore context of matrix

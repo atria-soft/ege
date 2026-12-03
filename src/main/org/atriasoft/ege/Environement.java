@@ -19,6 +19,7 @@ import org.atriasoft.ege.engines.EnginePostProcess;
 import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.ege.engines.EngineShadow;
 import org.atriasoft.ege.engines.EngineSkybox;
+import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.ege.skybox.SkyboxConfig;
 import org.atriasoft.ege.celestial.CelestialSystem;
 //import org.atriasoft.ege.resource.Mesh;
@@ -74,6 +75,8 @@ public class Environement {
 	private final CelestialSystem celestialSystem = new CelestialSystem();
 	private EngineShadow engineShadow;
 	private EngineSkybox engineSkybox;
+	/** The pass of the view being drawn by {@link #render(long, String, ViewPass)}, null outside it. */
+	private ViewPass viewPass = null;
 
 	//protected List<Mesh> listMeshToDrawFirst = new ArrayList<Mesh>();
 	public Environement() {
@@ -414,6 +417,14 @@ public class Environement {
 	}
 
 	/**
+	 * The pass of gale's render API of the view being drawn.
+	 * @return the pass given to {@link #render(long, String, ViewPass)} while it draws, null otherwise
+	 */
+	public ViewPass getViewPass() {
+		return this.viewPass;
+	}
+
+	/**
 	 * Draw the shadow maps for the camera {@code cameraName} now, before the view is drawn: the depth passes then
 	 * stay out of the pass the view may open on gale's render API, and the next {@link #render} of that camera does
 	 * not draw them again ({@link EngineShadow#renderAhead}). Optional: {@link #render} draws them otherwise.
@@ -432,6 +443,20 @@ public class Environement {
 	}
 
 	public void render(final long deltaMilli, final String cameraName) {
+		render(deltaMilli, cameraName, null);
+	}
+
+	/**
+	 * Draw the environment through the camera {@code cameraName}, inside the pass of gale's render API of the view: the
+	 * components that draw through the render API draw into it ({@link org.atriasoft.ege.components.part.RenderContext#getViewPass()}), the others through the
+	 * facade, and an engine of the facade that binds a framebuffer ends it first ({@link ViewPass#suspend()}).
+	 *
+	 * @param deltaMilli time since the last render
+	 * @param cameraName name of the camera of the view
+	 * @param view the pass of the view (opened and closed by the code that draws the view), null for none: the components of
+	 *            the render API then draw nothing
+	 */
+	public void render(final long deltaMilli, final String cameraName, final ViewPass view) {
 		//LOGGER.error("Render: {}   time: {}", cameraName, deltaMilli);
 		// get the correct camera:
 		final Camera camera = getCamera(cameraName);
@@ -440,9 +465,14 @@ public class Environement {
 			return;
 		}
 		OpenGL.setCameraMatrix(camera.getConvertionMatrix());
-		for (final Engine it : this.engines) {
-			//LOGGER.trace("    render: {}", it.getType());
-			it.render(deltaMilli, camera);
+		this.viewPass = view;
+		try {
+			for (final Engine it : this.engines) {
+				//LOGGER.trace("    render: {}", it.getType());
+				it.render(deltaMilli, camera);
+			}
+		} finally {
+			this.viewPass = null;
 		}
 		//		for (Engine it: engine) {
 		//			if(it == null) {

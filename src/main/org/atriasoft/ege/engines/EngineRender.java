@@ -47,8 +47,14 @@ public class EngineRender extends Engine {
 			final EngineShadow engineShadow = (EngineShadow) this.env.getEngine(EngineShadow.ENGINE_NAME);
 			this.renderContext = new RenderContext(engineLight, engineShadow);
 		}
-		for (final ComponentRender it : this.components) {
-			it.render(this.renderContext);
+		// the pass of the view being drawn, for the components that draw through gale's render API
+		this.renderContext.setViewPass(this.env.getViewPass());
+		try {
+			for (final ComponentRender it : this.components) {
+				it.render(this.renderContext);
+			}
+		} finally {
+			this.renderContext.setViewPass(null);
 		}
 	}
 

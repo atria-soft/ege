@@ -106,7 +106,7 @@ manager): the width kept across window sizes is checked by `LabPanelSizeTest` on
 
 ## Editor building blocks
 
-- `widget/Ege3DSceneWidget`: ewol widget owning an `Environement` and a default camera, redrawn every periodic call; subclasses draw their overlay in `onDrawScene()` (eMapFactory's `ApplScene`).
+- `widget/Ege3DSceneWidget`: ewol widget owning an `Environement` and a default camera, redrawn every periodic call; subclasses draw their overlay in `onDrawScene()` (eMapFactory's `ApplScene`). Its `onDraw` draws the shadow maps first (`renderShadowMaps`), then the view inside one pass of gale's render API (`render/ViewPass`, the pattern of dementia's: begun at the first draw through it only, so a view without such a draw costs nothing; under OpenGL where the facade draws, read with `GlInterop.currentTarget`). `env.render(delta, camera, view)` hands it to the components (`RenderContext.getViewPass()`); an engine of the facade that binds a framebuffer ends it first (`suspend()`: `EnginePostProcess`), the next draw of the API begins it again. A subclass that overrides `onDraw` calls `super.onDraw()` (both editors do).
 - `ControlCameraTerrainFPS`: free walk over a terrain for map previews (WASD or arrows, right-drag look, eye at a fixed height over a `TerrainHeight` function). Not a `ControlCameraPlayerFPS` variant: that one drives a player entity (components, grabbed pointer), this one drives a bare camera.
 
 ## Common Pitfalls

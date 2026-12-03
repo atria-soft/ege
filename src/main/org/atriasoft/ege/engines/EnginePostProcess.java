@@ -11,6 +11,7 @@ import org.atriasoft.ege.components.ComponentPosition;
 import org.atriasoft.ege.components.ComponentPostProcess;
 import org.atriasoft.ege.postprocess.PostProcessEffect;
 import org.atriasoft.ege.postprocess.PostProcessResources;
+import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
@@ -65,6 +66,12 @@ public class EnginePostProcess extends Engine {
 	public void render(final long deltaMili, final Camera camera) {
 		if (this.components.isEmpty()) {
 			return;
+		}
+		// The silhouettes go to a framebuffer of the facade, which it refuses to bind while a pass of the render API is open:
+		// the pass of the view ends here, the next draw of the API in the view begins it again.
+		final ViewPass view = this.env.getViewPass();
+		if (view != null) {
+			view.suspend();
 		}
 		// Lazy init resources on first render (needs OpenGL context)
 		if (this.resources == null) {

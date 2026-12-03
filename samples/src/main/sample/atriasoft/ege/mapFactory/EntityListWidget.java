@@ -43,6 +43,12 @@ public class EntityListWidget extends WidgetList {
 	}
 
 	@Override
+	protected int getSelectedRow() {
+		// the keyboard starts from the row this list shows as selected (setSelectedEntity moves it)
+		return this.selectedLine;
+	}
+
+	@Override
 	protected Vector2i getMatrixSize() {
 		return new Vector2i(1, this.map.placedEntities.size());
 	}

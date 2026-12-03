@@ -122,6 +122,47 @@ class TestEngineShadowPass {
 		assertFalse(released.isEmpty(), "the first frame ran its checks");
 	}
 
+	@Test
+	void theMapsDrawnAheadOfAViewAreTheOnesOfItsRender() {
+		final boolean[] checked = { false };
+		final Throwable failure = runHeadless(context -> {
+			if (checked[0]) {
+				return;
+			}
+			final NullDevice device = (NullDevice) context.getRenderDevice();
+			final Environement env = new Environement();
+			env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
+			env.getCelestialSystem().update(0L);
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
+			final EngineShadow shadow = env.getEngineShadow();
+			final int cascades = shadow.getCascadeCount();
+			final long start = device.passCount();
+
+			env.renderShadowMaps("default");
+			assertEquals(start + cascades, device.passCount(), "drawn before the view");
+			assertEquals(1, shadow.getActiveShadowCasterCount());
+			shadow.render(20L, camera);
+			assertEquals(start + cascades, device.passCount(), "the render of the view (Environement.render) draws nothing more");
+			assertEquals(1, shadow.getActiveShadowCasterCount(), "and keeps the maps drawn ahead");
+			shadow.render(20L, camera);
+			assertEquals(start + 2 * cascades, device.passCount(), "used once: the next render draws again");
+
+			shadow.renderAhead(camera);
+			shadow.render(20L, new Camera());
+			assertEquals(start + 4 * cascades, device.passCount(), "another camera (an inset view) draws its own");
+			shadow.render(20L, camera);
+			assertEquals(start + 5 * cascades, device.passCount(), "after it, the maps drawn ahead are not taken for the view's");
+
+			env.renderShadowMaps("unknown");
+			assertEquals(start + 5 * cascades, device.passCount(), "no camera of that name: nothing drawn");
+			shadow.release();
+			checked[0] = true;
+		});
+		assertNull(failure, () -> "the checks failed: " + failure);
+		assertTrue(checked[0], "the first frame ran its checks");
+	}
+
 	/** Check the passes of one round: depth only, cleared to 1, stored, each on its own DEPTH24 texture; gives the textures. */
 	private static List<GpuTexture> checkDepthPasses(final List<RenderPassDesc> passes, final int cascades, final int resolution) {
 		assertEquals(cascades, passes.size(), "passes recorded");

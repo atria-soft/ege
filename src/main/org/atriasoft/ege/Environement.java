@@ -413,6 +413,24 @@ public class Environement {
 		this.controls.remove(ref);
 	}
 
+	/**
+	 * Draw the shadow maps for the camera {@code cameraName} now, before the view is drawn: the depth passes then
+	 * stay out of the pass the view may open on gale's render API, and the next {@link #render} of that camera does
+	 * not draw them again ({@link EngineShadow#renderAhead}). Optional: {@link #render} draws them otherwise.
+	 *
+	 * @param cameraName name of the camera of the view about to be drawn
+	 */
+	public void renderShadowMaps(final String cameraName) {
+		final Camera camera = getCamera(cameraName);
+		if (camera == null) {
+			LOGGER.error("renderShadowMaps: Can not get camera named: '{}'", cameraName);
+			return;
+		}
+		if (this.engines.contains(this.engineShadow)) {
+			this.engineShadow.renderAhead(camera);
+		}
+	}
+
 	public void render(final long deltaMilli, final String cameraName) {
 		//LOGGER.error("Render: {}   time: {}", cameraName, deltaMilli);
 		// get the correct camera:

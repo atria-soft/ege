@@ -36,7 +36,10 @@ import org.slf4j.LoggerFactory;
 /**
  * Engine that renders depth passes for Cascaded Shadow Mapping (CSM).
  * <p>
- * This engine runs during the render phase, <b>before</b> {@link EngineRender}.
+ * This engine runs during the render phase, <b>before</b> {@link EngineRender},
+ * or ahead of the view ({@link #renderAhead}, which
+ * {@code Environement.renderShadowMaps} calls) when the view is drawn in a
+ * pass of gale's render API that the depth passes cannot open inside.
  * For each active shadow-casting celestial body, it renders N cascade depth passes
  * (one per cascade level), each covering a progressively larger slice of the
  * camera frustum.
@@ -76,6 +79,8 @@ public class EngineShadow extends Engine {
 	private boolean released = false;
 	/** Warned about shadow maps asked for outside a frame of the render device: once, again after a frame is seen. */
 	private boolean warnedNoFrame = false;
+	/** The camera {@link #renderAhead} drew the maps for, until the {@link #render} of its view; null when none waits. */
+	private Camera drawnAhead = null;
 	
 	// Cascades: [casterIndex][cascadeIndex]
 	private final ShadowCascade[][] cascades = new ShadowCascade[MAX_SHADOW_CASTERS][MAX_CASCADES];
@@ -134,9 +139,36 @@ public class EngineShadow extends Engine {
 		this.celestialSystem.update(deltaMili);
 	}
 	
+	/**
+	 * Draw the shadow maps fitted to {@code camera}, unless {@link #renderAhead} just drew them for that camera: then
+	 * nothing is drawn, the maps drawn ahead are the ones of this view (and are used once: the next call draws again).
+	 */
 	@Override
 	public void render(final long deltaMili, final Camera camera) {
-		// The depth passes are passes of gale's render API, recorded into the frame being drawn.
+		if (camera != null && camera == this.drawnAhead) {
+			this.drawnAhead = null;
+			return;
+		}
+		this.drawnAhead = null;
+		renderNow(camera);
+	}
+
+	/**
+	 * Draw the shadow maps fitted to {@code camera} now, before the view is drawn, so that the depth passes are not inside
+	 * the pass of the view (gale/doc/RENDER_API.md section 8, pilots 1 and 3 of R4: a pass of the render API cannot open
+	 * inside another one). The next {@link #render} for the same camera (from {@code Environement.render}) draws nothing
+	 * and the receivers use these maps; a render for another camera (an inset view) draws as before.
+	 *
+	 * @param camera the camera of the view about to be drawn
+	 */
+	public void renderAhead(final Camera camera) {
+		this.drawnAhead = null;
+		renderNow(camera);
+		this.drawnAhead = camera;
+	}
+
+	/** The depth passes, recorded into the frame being drawn. */
+	private void renderNow(final Camera camera) {
 		final GaleContext context = Gale.getContext();
 		renderMaps(camera, context == null ? null : context.getRenderDevice(), context == null ? null : context.getFrame());
 	}

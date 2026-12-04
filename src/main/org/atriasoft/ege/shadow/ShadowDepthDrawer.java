@@ -1,8 +1,10 @@
 package org.atriasoft.ege.shadow;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
@@ -67,6 +69,8 @@ public final class ShadowDepthDrawer {
 	private UniformRef lightRef;
 	private UniformRef transformRef;
 	private final Map<Key, Pipeline> pipelines = new HashMap<>();
+	/** The layouts and topologies the device refused a pipeline for (each reported once): only their casters are skipped. */
+	private final Set<Key> failedKeys = new HashSet<>();
 	/** The layout of the caster and the layout of the pipeline made from it, by identity (a mesh always gives the same one). */
 	private VertexLayout lastFull;
 	private VertexLayout lastDepth;
@@ -97,7 +101,7 @@ public final class ShadowDepthDrawer {
 			this.unusable = false;
 			return true;
 		} catch (final RuntimeException e) {
-			LOGGER.error("The depth program of the shadows cannot be drawn through the render API: its casters are not drawn", e);
+			LOGGER.warn("The depth program of the shadows cannot be drawn through the render API (a build without the native shaders?): the casters of the render API are not drawn, the meshes of the entities fall back to the facade: {}", e.getMessage());
 			final ShaderProgram made = this.program;
 			release();
 			if (made != null && !made.isDestroyed()) {
@@ -182,12 +186,15 @@ public final class ShadowDepthDrawer {
 		final Key key = new Key(full, topology);
 		Pipeline found = this.pipelines.get(key);
 		if (found == null) {
+			if (this.failedKeys.contains(key)) {
+				return null;
+			}
 			try {
 				found = this.device.pipeline(new PipelineState(this.program, depthLayout, topology, ShadowDepthDrawer.RASTER,
 						DepthState.LESS_WRITE, BlendState.OPAQUE), "ege.shadowDepth");
 			} catch (final RuntimeException e) {
-				LOGGER.error("No pipeline for the depth of the shadows on this device: its casters are not drawn", e);
-				this.unusable = true;
+				LOGGER.error("No pipeline for the depth of the shadows on this device for the layout {} as {}: its casters are not drawn, the others are", full, topology, e);
+				this.failedKeys.add(key);
 				return null;
 			}
 			this.pipelines.put(key, found);
@@ -206,6 +213,7 @@ public final class ShadowDepthDrawer {
 		this.lightRef = null;
 		this.transformRef = null;
 		this.pipelines.clear();
+		this.failedKeys.clear();
 		this.lastFull = null;
 		this.lastDepth = null;
 		this.unusable = false;

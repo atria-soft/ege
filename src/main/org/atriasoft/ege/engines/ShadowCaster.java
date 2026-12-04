@@ -23,6 +23,8 @@ import org.atriasoft.etk.math.Matrix4f;
  * pipeline, the push constants and the draw. {@link #renderShadowDepth()} is
  * then not called.</li>
  * </ul>
+ * A caster of the render API must still implement {@link #renderShadowDepth()}, as an empty method: it is the one abstract
+ * method of the interface, so a lambda can only be a caster of the facade.
  * A pass draws the casters of the render API first, then those of the facade
  * (which cost the facade a state to set, once per pass, only when one comes):
  * the two can be mixed in one engine. The shadow maps do not depend on the

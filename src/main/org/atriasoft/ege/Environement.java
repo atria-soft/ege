@@ -433,6 +433,15 @@ public class Environement {
 	}
 
 	/**
+	 * The passes as they are now, without building them or declaring them again: for what must not change the graph in the middle of
+	 * a frame (the shadow maps read the pool).
+	 * @return the passes, null when none was built yet
+	 */
+	public ScenePasses currentPasses() {
+		return this.passes;
+	}
+
+	/**
 	 * The passes of the views of this environment: what each engine declared ({@link Engine#declare}), built at the first use and
 	 * again when the list of engines changed.
 	 * @return the passes

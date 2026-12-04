@@ -67,6 +67,8 @@ public class ShadowMapResources {
 	private RenderPassEncoder pass;
 	/** What the casters of the render API draw with in the open pass, null when the program cannot be drawn on the device. */
 	private ShadowDepthDraw draw;
+	/** The drawer has no program here, on a device the facade draws on: the meshes of the entities go through the facade. */
+	private boolean meshesThroughFacade;
 	/** Whether the state of the facade is set for its casters in the open pass. */
 	private boolean facadeBegun;
 
@@ -125,10 +127,39 @@ public class ShadowMapResources {
 	 * @param pair The mesh+position pair to render
 	 */
 	public void renderMeshDepth(final MeshPositionPair pair) {
-		if (this.draw == null || pair == null) {
+		if (pair == null) {
+			return;
+		}
+		if (this.draw == null) {
+			if (this.meshesThroughFacade) {
+				// no native depth program (a build without the shaders): the mesh draws as it did before R4.3b
+				beginFacadeDraws();
+				renderFacadeCasterDepth(new FacadeMesh(pair));
+			}
 			return;
 		}
 		this.draw.draw(pair.position.getTransform().getOpenGLMatrix(), pair.mesh.drawInfo());
+	}
+
+	/** A mesh of an entity drawn through the facade, when the depth program of the render API cannot be had. */
+	private static final class FacadeMesh implements ShadowCaster {
+		private final MeshPositionPair pair;
+
+		FacadeMesh(final MeshPositionPair pair) {
+			this.pair = pair;
+		}
+
+		@Override
+		public Matrix4f getShadowTransform() {
+			return this.pair.position.getTransform().getOpenGLMatrix();
+		}
+
+		@Override
+		public void renderShadowDepth() {
+			this.pair.mesh.bindForRendering();
+			this.pair.mesh.render();
+			this.pair.mesh.unBindForRendering();
+		}
 	}
 
 	/**
@@ -212,6 +243,7 @@ public class ShadowMapResources {
 		this.pass = frame.encoder().beginPass(new RenderPassDesc(LABEL, List.of(),
 				new DepthAttachment(TextureView.of(depthTarget.depth()), LoadOp.CLEAR, StoreOp.STORE, 1.0f, null, null), null));
 		this.draw = drawer.ready(renderDevice) ? new ShadowDepthDraw(drawer, this.pass, ClipSpace.zeroToOne(lightSpaceMatrix)) : null;
+		this.meshesThroughFacade = this.draw == null && renderDevice instanceof GlDevice;
 		this.facadeBegun = false;
 		return true;
 	}

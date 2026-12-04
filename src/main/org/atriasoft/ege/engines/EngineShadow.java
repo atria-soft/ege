@@ -98,6 +98,8 @@ public class EngineShadow extends Engine {
 	private boolean released = false;
 	/** Warned about shadow maps asked for outside a frame of the render device: once, again after a frame is seen. */
 	private boolean warnedNoFrame = false;
+	/** Warned about shadow maps asked for before the passes of the environment exist: once, again after a frame that had them. */
+	private boolean warnedNoPasses = false;
 	/** The camera {@link #renderAhead} drew the maps for, until the {@link #render} of its view; null when none waits. */
 	private Camera drawnAhead = null;
 	/** The depth program and the pipelines of the casters of the render API, shared by the passes of the cascades. */
@@ -306,8 +308,20 @@ public class EngineShadow extends Engine {
 		this.activeCascadeSplitDistances = this.config.getCascadeSplitDistances();
 		// The targets of the maps are the fixed targets of the pool of the scene passes: made at the first pass, resized by a
 		// new resolution (the old texture goes to destroyLater), made again on another device. The renderAhead of the
-		// scene passes made them already; a direct call (an inset view, a test) makes them here.
-		final TargetPool targets = this.env.passes().pool();
+		// scene passes made them already; a direct call (an inset view, a test) makes them here, in the pool of the passes as they
+		// are (never built here: see Environement#currentPasses).
+		final ScenePasses current = this.env.currentPasses();
+		if (current == null) {
+			// never rebuild the graph in the middle of a frame (insets, editors): the passes are built by the first render of a view
+			if (!this.warnedNoPasses) {
+				this.warnedNoPasses = true;
+				LOGGER.warn("Shadow maps asked for before the passes of the environment were built: drawn without shadow");
+			}
+			this.activeShadowCasterCount = 0;
+			return;
+		}
+		this.warnedNoPasses = false;
+		final TargetPool targets = current.pool();
 		this.pool = targets;
 		final int resolution = this.config.getShadowMapResolution();
 		// the casters of the render API first, then those of the facade

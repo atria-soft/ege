@@ -1,7 +1,8 @@
 #version 450
 
 // Native twin of debugDepth.frag (lot R4.3f of gale/doc/RENDER_R4.md): the depth of a shadow map as grey levels. The map is read
-// by a sampler that does not compare (NEAREST_CLAMP) instead of the texture's comparing parameters switched off for the draw;
+// by a sampler that does not compare (LINEAR_CLAMP on OpenGL, or when the device filters the depth format linearly, else
+// NEAREST_CLAMP; see DepthThumbnailDrawer.sampler) instead of the texture's comparing parameters switched off for the draw;
 // the arithmetic is the legacy one.
 layout(set = 1, binding = 0) uniform sampler2D in_depthTexture;
 

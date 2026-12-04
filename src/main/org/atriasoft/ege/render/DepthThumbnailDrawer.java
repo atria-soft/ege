@@ -68,6 +68,8 @@ public final class DepthThumbnailDrawer {
 	};
 	//@formatter:on
 
+	/** The last viewport this drawer set on a pass, for the tests. */
+	private PixelRect lastViewport;
 	private RenderDevice device;
 	private boolean unusable;
 	private ShaderProgram program;
@@ -103,6 +105,7 @@ public final class DepthThumbnailDrawer {
 		final RenderPassEncoder encoder = pass.encoder();
 		encoder.setPipeline(this.pipeline);
 		encoder.setViewport(rect);
+		this.lastViewport = rect;
 		encoder.setVertexBuffer(0, this.quad, 0);
 		encoder.bindSet(1, set);
 		encoder.draw(6, 0);
@@ -116,23 +119,36 @@ public final class DepthThumbnailDrawer {
 	public void finish(final ViewPass pass) {
 		if (pass != null && !pass.isEmpty() && pass.hasBegun()) {
 			pass.encoder().setViewport(pass.viewport());
+			this.lastViewport = pass.viewport();
 		}
 	}
 
 	private ResourceSet mapSet(final GpuTexture map) {
 		return this.cache.get(this.device, this.mapSet, List.of(map),
-				() -> List.of(new ResourceBinding.Textures(this.mapBinding, List.of(map), this.device.sampler(sampler()))));
+				() -> List.of(new ResourceBinding.Textures(this.mapBinding, List.of(map), this.device.sampler(sampler(map)))));
 	}
 
 	/**
-	 * The sampler of the maps. The facade read them linearly (the texture's own filter, only the compare mode switched off for
+	 * The sampler of a map. The facade read the maps linearly (the texture's own filter, only the compare mode switched off for
 	 * the draw), so on OpenGL, where it is exact, the thumbnails are linear as well: that is what keeps them at 0 px of the
-	 * facade's. A depth format is not guaranteed to be read linearly elsewhere (Vulkan: an optional format feature), so any other
-	 * device reads them with {@link SamplerDesc#NEAREST_CLAMP}, which every device honours.
-	 * @return the sampler of the device
+	 * facade's. Elsewhere a depth format is read linearly only when the device says it can (Vulkan: an optional format feature,
+	 * {@code DeviceCapabilities.linearFilterFormats()}); otherwise {@link SamplerDesc#NEAREST_CLAMP}, which every device honours.
+	 * @param map the depth texture
+	 * @return the sampler description
 	 */
-	private SamplerDesc sampler() {
-		return this.device instanceof GlDevice ? SamplerDesc.LINEAR_CLAMP : SamplerDesc.NEAREST_CLAMP;
+	SamplerDesc sampler(final GpuTexture map) {
+		if (this.device instanceof GlDevice || this.device.capabilities().linearFilterFormats().contains(map.desc().format())) {
+			return SamplerDesc.LINEAR_CLAMP;
+		}
+		return SamplerDesc.NEAREST_CLAMP;
+	}
+
+	/**
+	 * The last viewport set on a pass by {@link #draw} or {@link #finish}, for the tests.
+	 * @return the rectangle, null before the first
+	 */
+	PixelRect lastViewport() {
+		return this.lastViewport;
 	}
 
 	/**

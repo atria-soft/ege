@@ -14,6 +14,8 @@ import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.render.BlendState;
 import org.atriasoft.gale.render.CompareFunc;
 import org.atriasoft.gale.render.CullMode;
+import org.atriasoft.gale.render.DeviceCapabilities;
+import org.atriasoft.gale.render.SamplerDesc;
 import org.atriasoft.gale.render.DepthState;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.GpuTexture;
@@ -93,6 +95,51 @@ class DepthThumbnailDrawerTest {
 		assertEquals(CullMode.NONE, state.raster().cull());
 		assertEquals(2, state.vertexLayout().attributes().size(), "a position and a texture coordinate");
 		drawer.release();
+	}
+
+	@Test
+	void theViewportIsTheRectangleOfTheThumbnailAndTheViewsOnceFinished() {
+		final NullDevice device = new NullDevice();
+		final DepthThumbnailDrawer drawer = new DepthThumbnailDrawer();
+		final GpuTexture map = DepthThumbnailDrawerTest.map(device, "map");
+		final PixelRect view = new PixelRect(0, 0, 960, 540);
+		final PixelRect thumbnail = new PixelRect(350, 10, 600, 400);
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, view)) {
+			assertNull(drawer.lastViewport());
+			assertTrue(drawer.draw(pass, map, thumbnail));
+			assertEquals(thumbnail, drawer.lastViewport(), "the viewport of the pass is the rectangle");
+			drawer.finish(pass);
+			assertEquals(view, drawer.lastViewport(), "given back to the view");
+		}
+		drawer.release();
+	}
+
+	@Test
+	void aDeviceThatFiltersTheDepthFormatLinearlyReadsTheMapLinearlyAndAnyOtherNearest() {
+		// the null device filters colour formats only: a depth map is read nearest
+		final NullDevice plain = new NullDevice();
+		final DepthThumbnailDrawer nearest = new DepthThumbnailDrawer();
+		try (Frame frame = plain.beginFrame(); ViewPass pass = ViewPass.open(plain, frame, new PixelRect(0, 0, 320, 200))) {
+			assertTrue(nearest.draw(pass, DepthThumbnailDrawerTest.map(plain, "map"), new PixelRect(0, 0, 100, 100)));
+			assertEquals(SamplerDesc.NEAREST_CLAMP, nearest.sampler(DepthThumbnailDrawerTest.map(plain, "again")));
+		}
+		nearest.release();
+		// a device that says it filters DEPTH32F linearly
+		final DeviceCapabilities caps = NullDevice.defaultCapabilities();
+		final java.util.Set<TextureFormat> withDepth = EnumSet.copyOf(caps.linearFilterFormats());
+		withDepth.add(TextureFormat.DEPTH32F);
+		final NullDevice filtering = new NullDevice(new DeviceCapabilities(caps.backend(), caps.apiVersion(), caps.deviceName(),
+				caps.framesInFlight(), caps.maxTextureSize(), caps.maxSamples(), caps.maxPushConstantBytes(), caps.maxUniformBlockBytes(),
+				caps.uniformOffsetAlignment(), caps.maxSamplersPerStage(), caps.wireframe(), caps.wideLines(), caps.depthBiasClamp(),
+				caps.maxAnisotropy(), caps.colorTargetFormats(), caps.depthFormats(), caps.depthResolves(), caps.sampleCounts(),
+				caps.blendableFormats(), caps.blitSourceFormats(), caps.blitTargetFormats(), withDepth));
+		final DepthThumbnailDrawer linear = new DepthThumbnailDrawer();
+		try (Frame frame = filtering.beginFrame(); ViewPass pass = ViewPass.open(filtering, frame, new PixelRect(0, 0, 320, 200))) {
+			final GpuTexture map = DepthThumbnailDrawerTest.map(filtering, "map");
+			assertTrue(linear.draw(pass, map, new PixelRect(0, 0, 100, 100)));
+			assertEquals(SamplerDesc.LINEAR_CLAMP, linear.sampler(map));
+		}
+		linear.release();
 	}
 
 	@Test

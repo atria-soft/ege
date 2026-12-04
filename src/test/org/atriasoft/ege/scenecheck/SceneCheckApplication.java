@@ -22,6 +22,7 @@ import org.atriasoft.gale.render.PixelData;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.RenderDevice;
 import org.atriasoft.gale.render.TextureFormat;
+import org.atriasoft.gale.render.WindowTarget;
 
 /**
  * A gale application without ewol that draws one fixed scene of ege ({@link SceneCheckScene}) through the passes of its
@@ -80,6 +81,10 @@ public final class SceneCheckApplication extends GaleApplication {
 				final RenderDevice device = context.getRenderDevice();
 				this.vulkan = "vulkan".equals(device.capabilities().backend());
 				System.out.println("scene-check-run: " + (this.vulkan ? "VK_DEVICE=" : "GL_RENDERER=") + device.capabilities().deviceName());
+				// the samples of the window the scene is drawn in: tools/scene-check.sh requires the ones it asked for (a picture of
+				// 4 samples that is the one of 1 sample would pass a comparison of the two)
+				final WindowTarget target = frame.window();
+				System.out.println("scene-check-run: SAMPLES=" + (target == null ? "none" : String.valueOf(target.samples())));
 				System.out.flush();
 			}
 			drawScene();

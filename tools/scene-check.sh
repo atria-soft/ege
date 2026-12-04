@@ -22,8 +22,9 @@
 # Xvfb has 1), under -Dgale.debug=true (the validation layer with its synchronization validation: 0 message required, from the
 # instance to its destruction) then without (the same picture required, to the pixel), compared with the OpenGL reference
 # within VULKAN_TOLERANCE; then with the default 4 samples, debug and not, compared with the 1-sample picture within
-# VULKAN_4_SAMPLES. The pictures go to OUTDIR/vulkan-s1-true, -s1-false, -s4-true, -s4-false. Only compare: the references
-# are OpenGL's. A scene whose log has no VK_DEVICE=...llvmpipe line (lavapipe's name) fails.
+# VULKAN_4_SAMPLES (at most and at least: a picture of 4 samples that is the one of 1 sample fails, and so does a log that
+# does not say 4 samples). The pictures go to OUTDIR/vulkan-s1-true, -s1-false, -s4-true, -s4-false. Only compare: the
+# references are OpenGL's. A scene whose log has no VK_DEVICE=...llvmpipe line (lavapipe's name) fails.
 # A pixel differs when one of its channels (red, green, blue, alpha) differs by more than SCENE_FUZZ % of the range of a
 # channel; each counts once, however far apart. Not compare -metric AE: ImageMagick 7 weighs each pixel by its difference
 # there (20 pixels one level apart give 0.026), which hid such pixels until 2026-12-04. The diff image is the reference
@@ -85,7 +86,44 @@ differ() {
 	echo "$count $levels"
 }
 
-# selftest: differ on synthetic pictures; 0 when every count is right.
+# tolerance SCENE RULE...: "PIXELS LEVELS LEAST" of the rule of SCENE (SCENE:PIXELS:LEVELS:LEAST), "0 0 0" without one
+tolerance() {
+	local scene=$1 rule fields
+	shift
+	for rule in "$@"; do
+		if [ "${rule%%:*}" = "$scene" ]; then
+			IFS=: read -r -a fields <<< "$rule"
+			echo "${fields[1]} ${fields[2]} ${fields[3]:-0}"
+			return
+		fi
+	done
+	echo "0 0 0"
+}
+
+# within NAME REFERENCE CURRENT PIXELS LEVELS [LEAST]: compares two pictures (fuzz 0); 0 when at most PIXELS pixels differ by at
+# most LEVELS levels, and at least LEAST pixels differ (0 without it). Prints PASS or FAIL, the diff image beside CURRENT on
+# failure.
+within() {
+	local name=$1 reference=$2 current=$3 pixels=$4 levels=$5 least=${6:-0} result count largest diff
+	diff="${current%.png}-diff.png"
+	rm -f "$diff"
+	if ! result=$(FUZZ=0 differ "$reference" "$current" "$diff"); then
+		echo "FAIL     $name ($result)"
+		return 1
+	fi
+	read -r count largest <<< "$result"
+	local bounds="at most $pixels"
+	[ "$least" -eq 0 ] || bounds="at least $least and at most $pixels"
+	if [ "$count" -le "$pixels" ] && [ "$count" -ge "$least" ] && [ "$largest" -le "$levels" ]; then
+		echo "PASS     $name ($count pixels differ, $bounds; largest difference $largest levels, at most $levels)"
+		rm -f "$diff"
+		return 0
+	fi
+	echo "FAIL     $name ($count pixels differ, $bounds; largest difference $largest levels, at most $levels): $diff"
+	return 1
+}
+
+# selftest: differ and within on synthetic pictures; 0 when every count is right.
 selftest() {
 	local dir failed=0 points=() i
 	dir=$(mktemp -d) || return 2
@@ -144,6 +182,25 @@ selftest() {
 	selftest_case "1500000 pixels 1 level apart" 0 wide.png wide1.png "1500000 1"
 	selftest_case "pictures of two sizes" 0 base.png narrow.png cannot
 	selftest_case "a missing picture" 0 base.png missing.png cannot
+	# selftest_status NAME EXPECTED COMMAND...: EXPECTED is the status (0 or 1) of the command, whose output is shown
+	selftest_status() {
+		local name=$1 expected=$2 got status
+		shift 2
+		got=$("$@")
+		status=$?
+		if [ "$status" -eq "$expected" ]; then
+			echo "ok    $name: $got"
+		else
+			echo "FAIL  $name: status $status, expected $expected: $got"
+			failed=1
+		fi
+	}
+	# within: at most and at least
+	selftest_status "within, 20 pixels 1 level apart, at most 30, at least 5" 0 within t "$dir/base.png" "$dir/red1.png" 30 1 5
+	selftest_status "within, the same, at least 25" 1 within t "$dir/base.png" "$dir/red1.png" 30 1 25
+	selftest_status "within, the same picture, at least 5 (4 samples that look like 1)" 1 within t "$dir/base.png" "$dir/base.png" 30 1 5
+	selftest_status "within, the same picture, no least" 0 within t "$dir/base.png" "$dir/base.png" 30 1
+	selftest_status "within, 20 pixels, at most 10" 1 within t "$dir/base.png" "$dir/red1.png" 10 1
 	# the diff image: red where the pixels differ, the faded reference elsewhere
 	FUZZ=0
 	differ "$dir/base.png" "$dir/red1.png" "$dir/diff.png" > /dev/null
@@ -185,7 +242,10 @@ esac
 #   whose ties fall the other way in an off-screen target, row 0 at the bottom, under Vulkan's top-left rule);
 # - 4 samples against 1: the edges of the geometry, resolved over 4 samples (up to 142 levels).
 VULKAN_TOLERANCE=(materials:341:10 skybox:843:4 postprocess:291:10 debug:2279:221)
-VULKAN_4_SAMPLES=(materials:1335:142 skybox:1071:70 postprocess:971:73 debug:11058:202)
+# SCENE:MOST PIXELS:MOST LEVELS:LEAST PIXELS: the most carries a headroom of about 5 %, the least is half the measured count (a
+# window that did not get its 4 samples draws the 1-sample picture, 0 pixel apart). Measured 1335 / 142 levels (materials),
+# 1071 / 70 (skybox), 971 / 73 (postprocess), 11058 / 202 (debug).
+VULKAN_4_SAMPLES=(materials:1400:147:667 skybox:1130:75:535 postprocess:1020:78:485 debug:11620:207:5529)
 [ ${#SCENES[@]} -gt 0 ] || read -r -a SCENES <<< "$KNOWN_SCENES"
 for scene in "${SCENES[@]}"; do
 	if ! [[ "$scene" =~ ^[a-z]+$ ]] || [[ " $KNOWN_SCENES " != *" $scene "* ]]; then
@@ -324,43 +384,9 @@ draw() {
 	return 0
 }
 
-# tolerance SCENE RULE...: "PIXELS LEVELS" of the rule of SCENE (SCENE:PIXELS:LEVELS), "0 0" without one
-tolerance() {
-	local scene=$1 rule
-	shift
-	for rule in "$@"; do
-		if [ "${rule%%:*}" = "$scene" ]; then
-			rule=${rule#*:}
-			echo "${rule%%:*} ${rule#*:}"
-			return
-		fi
-	done
-	echo "0 0"
-}
-
-# within NAME REFERENCE CURRENT PIXELS LEVELS: compares two pictures (fuzz 0); 0 when at most PIXELS pixels differ by at most
-# LEVELS levels. Prints PASS or FAIL, the diff image beside CURRENT on failure.
-within() {
-	local name=$1 reference=$2 current=$3 pixels=$4 levels=$5 result count largest diff
-	diff="${current%.png}-diff.png"
-	rm -f "$diff"
-	if ! result=$(FUZZ=0 differ "$reference" "$current" "$diff"); then
-		echo "FAIL     $name ($result)"
-		return 1
-	fi
-	read -r count largest <<< "$result"
-	if [ "$count" -le "$pixels" ] && [ "$largest" -le "$levels" ]; then
-		echo "PASS     $name ($count pixels differ, at most $pixels; largest difference $largest levels, at most $levels)"
-		rm -f "$diff"
-		return 0
-	fi
-	echo "FAIL     $name ($count pixels differ, at most $pixels; largest difference $largest levels, at most $levels): $diff"
-	return 1
-}
-
 # vulkan_scene SCENE: the scene on lavapipe, 1 then 4 samples, debug and not; 0 when every check passed.
 vulkan_scene() {
-	local scene=$1 samples debug dir log status=0 pixels levels
+	local scene=$1 samples debug dir log status=0 pixels levels least
 	for samples in 1 4; do
 		for debug in true false; do
 			dir="$OUT/vulkan-s$samples-$debug"
@@ -369,6 +395,12 @@ vulkan_scene() {
 			if ! draw "$scene" "$dir/$scene.png" "$log" -Dgale.debug="$debug" -Dgale.backend=vulkan -Dgale.window=headless \
 				-Dgale.vk.device=cpu -Dgale.vk.windowSamples="$samples" -Dgale.vk.pipelineCache=off; then
 				echo "FAIL     $scene on Vulkan, $samples sample(s), debug $debug ($REASON)"
+				status=1
+				continue
+			fi
+			# the window has the samples asked for: a device that gave 1 where 4 were asked would draw the 1-sample picture
+			if ! grep -qx "scene-check-run: SAMPLES=$samples" "$log"; then
+				echo "FAIL     $scene on Vulkan, $samples sample(s): the window does not say $samples samples ($(grep -m1 '^scene-check-run: SAMPLES=' "$log" || echo "no SAMPLES line"), see $log)"
 				status=1
 				continue
 			fi
@@ -384,8 +416,8 @@ vulkan_scene() {
 				read -r pixels levels <<< "$(tolerance "$scene" "${VULKAN_TOLERANCE[@]}")"
 				within "$scene on Vulkan, 1 sample, debug $debug, against OpenGL" "$REF_DIR/$scene.png" "$dir/$scene.png" "$pixels" "$levels" || status=1
 			else
-				read -r pixels levels <<< "$(tolerance "$scene" "${VULKAN_4_SAMPLES[@]}")"
-				within "$scene on Vulkan, 4 samples, debug $debug, against 1 sample" "$OUT/vulkan-s1-$debug/$scene.png" "$dir/$scene.png" "$pixels" "$levels" || status=1
+				read -r pixels levels least <<< "$(tolerance "$scene" "${VULKAN_4_SAMPLES[@]}")"
+				within "$scene on Vulkan, 4 samples, debug $debug, against 1 sample" "$OUT/vulkan-s1-$debug/$scene.png" "$dir/$scene.png" "$pixels" "$levels" "$least" || status=1
 			fi
 		done
 		# the validation layer changes no pixel

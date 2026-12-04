@@ -9,6 +9,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import javax.imageio.ImageIO;
 
+import org.atriasoft.ege.Environement;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.gale.GaleApplication;
@@ -18,16 +20,21 @@ import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.PixelData;
 import org.atriasoft.gale.render.PixelRect;
+import org.atriasoft.gale.render.RenderDevice;
 import org.atriasoft.gale.render.TextureFormat;
 
 /**
- * A gale application without ewol that draws one fixed scene of ege ({@link SceneCheckScene}) through {@code Environement} the
- * way a caller of ege does today (the facade's matrix stack for the projection, the shadow maps drawn before the view, one
- * {@link ViewPass} for the view), a few frames, and captures the window at the last one (gale/doc/RENDER_R4.md section 5.1).
- * It writes the picture as a PNG; {@code tools/scene-check.sh} records and compares them.
+ * A gale application without ewol that draws one fixed scene of ege ({@link SceneCheckScene}) through the passes of its
+ * {@code Environement} as {@code Ege3DSceneWidget} does (a {@link SceneView} with its own projection and rectangle, the passes
+ * ahead of the view, one {@link ViewPass} for the view, the passes after it), a few frames, and captures the window at the last
+ * one (gale/doc/RENDER_R4.md sections 5.1 and 3.9). Where the facade runs (OpenGL) it also gets the projection, the viewport and
+ * the clear of the view, as a caller of the facade gives them; elsewhere (Vulkan) the pass of the view clears it. It writes the
+ * picture as a PNG; {@code tools/scene-check.sh} records and compares them.
  */
 public final class SceneCheckApplication extends GaleApplication {
 	private static final int FRAMES = 3;
+	/** The time given to the engines at each draw, in milliseconds. */
+	private static final long DELTA_MILLI = 20;
 
 	private final String sceneName;
 	private SceneCheckScene scene;
@@ -38,6 +45,10 @@ public final class SceneCheckApplication extends GaleApplication {
 	private boolean ready;
 	private int drawn;
 	private RuntimeException failure;
+	/** Whether the scene is drawn on a Vulkan device. */
+	private boolean vulkan;
+	/** Whether the picture was written, once the application ended; null before. */
+	private Boolean passed;
 
 	SceneCheckApplication(final String sceneName, final Path output) {
 		this.sceneName = sceneName;
@@ -65,8 +76,10 @@ public final class SceneCheckApplication extends GaleApplication {
 				throw new IllegalStateException("onDraw without a frame of the device");
 			}
 			if (this.drawn == 0) {
-				// the picture is only reproducible on the software OpenGL of Mesa: tools/scene-check.sh reads this line
-				System.out.println("scene-check-run: GL_RENDERER=" + context.getRenderDevice().capabilities().deviceName());
+				// the picture is only reproducible on the software renderers of Mesa (llvmpipe, lavapipe): tools/scene-check.sh reads this line
+				final RenderDevice device = context.getRenderDevice();
+				this.vulkan = "vulkan".equals(device.capabilities().backend());
+				System.out.println("scene-check-run: " + (this.vulkan ? "VK_DEVICE=" : "GL_RENDERER=") + device.capabilities().deviceName());
 				System.out.flush();
 			}
 			drawScene();
@@ -88,21 +101,51 @@ public final class SceneCheckApplication extends GaleApplication {
 	private void drawScene() {
 		final int width = this.width;
 		final int height = this.height;
-		OpenGL.push();
-		OpenGL.setMatrix(this.scene.projection());
-		OpenGL.setViewPort(new Vector2f(0, 0), new Vector2f(width, height));
-		// the shadow maps first: their depth passes stay out of the pass of the view
-		this.scene.environment().renderShadowMaps(SceneCheckScene.CAMERA);
-		OpenGL.clearColor(this.scene.background());
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_colorBuffer);
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-		OpenGL.enable(Flag.flag_depthTest);
-		try (ViewPass view = ViewPass.open(new PixelRect(0, 0, width, height))) {
-			this.scene.environment().render(20, SceneCheckScene.CAMERA, view);
-			this.scene.drawCaller();
+		final Environement env = this.scene.environment();
+		final PixelRect rect = new PixelRect(0, 0, width, height);
+		final SceneView view = new SceneView(SceneCheckScene.CAMERA, env.getCamera(SceneCheckScene.CAMERA), this.scene.projection(), rect);
+		@SuppressWarnings("deprecation")
+		final boolean facade = SceneView.facadeUsable();
+		if (facade) {
+			// what a caller of the facade gives it: the projection, the viewport
+			OpenGL.push();
+			OpenGL.setMatrix(view.projection());
+			OpenGL.setViewPort(new Vector2f(0, 0), new Vector2f(width, height));
 		}
-		OpenGL.disable(Flag.flag_depthTest);
-		OpenGL.pop();
+		// the passes ahead of the view first: their depth passes stay out of the pass of the view
+		env.renderAhead(view);
+		if (facade) {
+			OpenGL.clearColor(this.scene.background());
+			OpenGL.clear(OpenGL.ClearFlag.clearFlag_colorBuffer);
+			OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
+			OpenGL.enable(Flag.flag_depthTest);
+		}
+		// without the facade the pass of the view clears it (colour and depth) as it opens
+		try (ViewPass pass = facade ? ViewPass.open(rect) : ViewPass.open(rect, this.scene.background())) {
+			env.render(SceneCheckApplication.DELTA_MILLI, view, pass);
+			this.scene.drawCaller();
+			env.renderAfter(SceneCheckApplication.DELTA_MILLI, view, pass);
+		}
+		if (facade) {
+			OpenGL.disable(Flag.flag_depthTest);
+			OpenGL.pop();
+		}
+	}
+
+	/**
+	 * Whether the scene was drawn on a Vulkan device.
+	 * @return false before the first frame
+	 */
+	boolean vulkan() {
+		return this.vulkan;
+	}
+
+	/**
+	 * Whether the picture was written.
+	 * @return null when the application did not end
+	 */
+	Boolean passed() {
+		return this.passed;
 	}
 
 	@Override
@@ -128,9 +171,13 @@ public final class SceneCheckApplication extends GaleApplication {
 				passed = false;
 			}
 		}
-		System.out.println(passed ? "scene-check-run: PASS" : "scene-check-run: FAIL");
-		System.out.flush();
-		Runtime.getRuntime().halt(passed ? 0 : 1);
+		this.passed = passed;
+		if (SceneCheckRun.HEADLESS) {
+			// no window: Gale.run returns once the device is closed, the run gives the verdict with its validation messages
+			return;
+		}
+		// an AWT window ends the process itself and Gale.run returned at once: the verdict is given here
+		SceneCheckRun.verdict(passed);
 	}
 
 	/** The picture as an opaque PNG: the alpha of the window is not part of the scene. */

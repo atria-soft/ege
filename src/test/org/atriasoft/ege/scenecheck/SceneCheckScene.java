@@ -54,6 +54,8 @@ import org.atriasoft.loader3d.resources.ResourceMesh;
  * <li>{@code debug}: the thumbnails of the shadow maps, the grid ({@code wireColor}), a line of the debug drawer and a tower as
  * lines ({@link ComponentRenderMeshWireframe}: the render API drawing inside the pass of the view, among the facade's draws).</li>
  * </ul>
+ * The native run is the only one a Vulkan device draws ({@code tools/scene-check.sh --backend vulkan}): it loads no legacy
+ * program.
  */
 final class SceneCheckScene {
 	/** The scenes, in the order they are recorded. */
@@ -216,8 +218,9 @@ final class SceneCheckScene {
 			final Entity wire = new Entity(this.env);
 			wire.addComponent(new ComponentPosition(new Transform3D(new Vector3f(-1.5f, 0, 6.0f))));
 			wire.addComponent(new ComponentMesh(new Uri("DATA", "tower.emf")));
+			final String wireProgram = SceneCheckScene.NATIVE ? "wireCheckNative" : "wireCheck";
 			wire.addComponent(new ComponentRenderMeshWireframe(
-					new WireframeRenderer(new Uri("DATA", "wireCheck.vert"), new Uri("DATA", "wireCheck.frag"), false)));
+					new WireframeRenderer(new Uri("DATA", wireProgram + ".vert"), new Uri("DATA", wireProgram + ".frag"), false)));
 			this.env.addEntity(wire);
 		}
 		default -> throw new IllegalArgumentException("unknown scene " + this.name + ", scenes: " + SceneCheckScene.NAMES);

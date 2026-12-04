@@ -8,12 +8,22 @@
 #   tools/scene-check.sh compare [SCENE...]   draws each scene into OUTDIR and compares it with its reference: PASS or FAIL
 #                                             per scene, a diff image on failure
 #   tools/scene-check.sh selftest             checks the count of different pixels on synthetic pictures (ImageMagick alone)
+#   tools/scene-check.sh compare --backend vulkan [SCENE...]
+#                                             draws each scene on the Vulkan device of lavapipe, without a window and without
+#                                             X, and compares it with its OpenGL reference within the tolerance of the scene
 #
 # Scenes (without SCENE, all): materials skybox postprocess debug. They are drawn in a window of 640x360 (960x540 for debug) in their own virtual
 # X server (Xvfb, picked with -displayfd: safe in parallel) with the software OpenGL of Mesa (llvmpipe): the same pictures on
-# every machine. Programs: the legacy ones of the samples of ege (src/testResources/resources/sceneCheck). The Vulkan mode
-# (--backend vulkan, headless, lavapipe, one tolerance per scene) comes with lot R4.3h of the doc.
+# every machine. Programs: the legacy ones of the samples of ege (src/testResources/resources/sceneCheck).
 # A scene that is not drawn by llvmpipe (the GL_RENDERER line of its log) fails: the references are its pixels.
+# --backend vulkan (lot R4.3h, gale/doc/RENDER_R4.md section 3.9): the native programs (a Vulkan device loads no legacy one),
+# -Dgale.backend=vulkan -Dgale.window=headless on lavapipe only (VK_DRIVER_FILES, implicit layers off: never a real GPU, as
+# gale's tools/render-api-check.sh --backend vulkan), with the window of 1 sample (-Dgale.vk.windowSamples=1: the GL window of
+# Xvfb has 1), under -Dgale.debug=true (the validation layer with its synchronization validation: 0 message required, from the
+# instance to its destruction) then without (the same picture required, to the pixel), compared with the OpenGL reference
+# within VULKAN_TOLERANCE; then with the default 4 samples, debug and not, compared with the 1-sample picture within
+# VULKAN_4_SAMPLES. The pictures go to OUTDIR/vulkan-s1-true, -s1-false, -s4-true, -s4-false. Only compare: the references
+# are OpenGL's. A scene whose log has no VK_DEVICE=...llvmpipe line (lavapipe's name) fails.
 # A pixel differs when one of its channels (red, green, blue, alpha) differs by more than SCENE_FUZZ % of the range of a
 # channel; each counts once, however far apart. Not compare -metric AE: ImageMagick 7 weighs each pixel by its difference
 # there (20 pixels one level apart give 0.026), which hid such pixels until 2026-12-04. The diff image is the reference
@@ -29,7 +39,9 @@
 #   SCENE_MAX_PIXELS=N  number of different pixels a scene may have and still pass (default 0)
 #   SCENE_TIMEOUT=S   seconds a scene may take before it is killed (default 120)
 #   SCENE_SHADERS=D   the dialect of the programs of the scenes: legacy (default, the ones the samples use) or native (their
-#                     #version 450 twins, src/testResources/resources/sceneCheck/data/*Native.*): the same references, 0 pixel
+#                     #version 450 twins, src/testResources/resources/sceneCheck/data/*Native.*): the same references, 0 pixel;
+#                     native only with --backend vulkan
+#   GALE_VK_ICD=FILE  the lavapipe ICD file (default /usr/share/vulkan/icd.d/lvp_icd.json), --backend vulkan
 # Heavy: run it as `lourd -c tools/scene-check.sh compare`, its output in a file.
 set -u
 
@@ -37,7 +49,7 @@ MODE=${1:-}
 case "$MODE" in
 	record | compare | selftest) shift ;;
 	*)
-		sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,47p' "$0" | sed 's/^# \{0,1\}//'
 		exit 2
 		;;
 esac
@@ -157,7 +169,23 @@ while [ $# -gt 0 ]; do
 		*) SCENES+=("$1"); shift ;;
 	esac
 done
-[ "$BACKEND" = gl ] || { echo "scene-check: only --backend gl for now (the Vulkan mode is lot R4.3h)" >&2; exit 2; }
+case "$BACKEND" in
+	gl) ;;
+	vulkan) [ "$MODE" = compare ] || { echo "scene-check: --backend vulkan only compares (the references are OpenGL's)" >&2; exit 2; } ;;
+	*) echo "scene-check: unknown backend '$BACKEND' (gl or vulkan)" >&2; exit 2 ;;
+esac
+# The tolerances of the Vulkan pictures (lavapipe), measured in lot R4.3h (gale/doc/RENDER_R4.md section 8.10), as
+# SCENE:PIXELS:LEVELS (at most PIXELS pixels differ, by at most LEVELS levels of 8 bits in a channel, fuzz 0):
+# - against the OpenGL reference (llvmpipe), 1 sample each: texels filtered one level apart by the two drivers (most of the
+#   pixels of every scene, 1 level, scattered); the texels at the edges of the faces of the cube map (skybox, 755 of its 843
+#   pixels in the sky band: GL never enables the seamless cube filtering, Vulkan always filters across the faces; 1 to 4
+#   levels); lines whose centre falls on a pixel boundary (debug: the near line of the grid one row up, a few pixels of the
+#   wireframes, up to 221 levels: line rasterization rules differ, and the window of Vulkan is drawn with a negative
+#   viewport); and four bands of shadow edge (debug, up to 10 levels: texels at the edges of the casters in the shadow map,
+#   whose ties fall the other way in an off-screen target, row 0 at the bottom, under Vulkan's top-left rule);
+# - 4 samples against 1: the edges of the geometry, resolved over 4 samples (up to 142 levels).
+VULKAN_TOLERANCE=(materials:341:10 skybox:843:4 postprocess:291:10 debug:2279:221)
+VULKAN_4_SAMPLES=(materials:1335:142 skybox:1071:70 postprocess:971:73 debug:11058:202)
 [ ${#SCENES[@]} -gt 0 ] || read -r -a SCENES <<< "$KNOWN_SCENES"
 for scene in "${SCENES[@]}"; do
 	if ! [[ "$scene" =~ ^[a-z]+$ ]] || [[ " $KNOWN_SCENES " != *" $scene "* ]]; then
@@ -165,7 +193,17 @@ for scene in "${SCENES[@]}"; do
 		exit 2
 	fi
 done
-command -v Xvfb > /dev/null || { echo "scene-check: 'Xvfb' is not installed" >&2; exit 2; }
+if [ "$BACKEND" = gl ]; then
+	command -v Xvfb > /dev/null || { echo "scene-check: 'Xvfb' is not installed" >&2; exit 2; }
+else
+	ldconfig -p 2> /dev/null | grep -q 'libvulkan\.so\.1' || [ -e /usr/lib/libvulkan.so.1 ] || [ -e /usr/lib64/libvulkan.so.1 ] \
+		|| { echo "scene-check: libvulkan.so.1 is missing (package vulkan-icd-loader)" >&2; exit 2; }
+	LAVAPIPE=${GALE_VK_ICD:-/usr/share/vulkan/icd.d/lvp_icd.json}
+	[ -f "$LAVAPIPE" ] || { echo "scene-check: $LAVAPIPE is missing (package vulkan-swrast)" >&2; exit 2; }
+	[[ "$(basename "$LAVAPIPE")" == lvp_icd* ]] || { echo "scene-check: $LAVAPIPE is not lavapipe's ICD: never a real GPU" >&2; exit 2; }
+	[ -f /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json ] \
+		|| { echo "scene-check: the validation layer is missing (package vulkan-validation-layers)" >&2; exit 2; }
+fi
 
 cd "$(dirname "$0")/.." || exit 2
 [ -n "${JAVA_HOME:-}" ] || . ../.island/manifest/java-home.sh
@@ -179,6 +217,11 @@ case "$SHADERS" in
 	legacy | native) ;;
 	*) echo "scene-check: SCENE_SHADERS is legacy or native, not '$SHADERS'" >&2; exit 2 ;;
 esac
+if [ "$BACKEND" = vulkan ]; then
+	# a Vulkan device loads native programs only
+	[ -z "${SCENE_SHADERS:-}" ] || [ "$SHADERS" = native ] || { echo "scene-check: --backend vulkan draws the native programs only" >&2; exit 2; }
+	SHADERS=native
+fi
 REF_DIR=${REF_DIR:-tools/scene-check}
 OUT=${OUTDIR:-target/scene-check}
 mkdir -p "$REF_DIR" "$OUT"
@@ -194,10 +237,8 @@ if [ ! -f target/cp-test.txt ] || [ pom.xml -nt target/cp-test.txt ]; then
 		-Dmdep.includeScope=test || { echo "scene-check: the classpath could not be written" >&2; exit 2; }
 fi
 
-# Xvfb picks a free display itself and writes its number: safe for parallel runs.
-DISPLAY_FILE=$(mktemp)
-Xvfb -displayfd 3 -screen 0 "1280x720x24" -ac +extension GLX +render -noreset 3> "$DISPLAY_FILE" 2> "$OUT/xvfb.log" &
-XVFB_PID=$!
+XVFB_PID=
+DISPLAY_FILE=
 RUN_PID=
 cleanup() {
 	trap - EXIT INT TERM HUP
@@ -206,26 +247,41 @@ cleanup() {
 		sleep 1
 		kill -9 -- "-$RUN_PID" 2> /dev/null
 	fi
-	kill "$XVFB_PID" 2> /dev/null
-	rm -f "$DISPLAY_FILE"
+	[ -z "$XVFB_PID" ] || kill "$XVFB_PID" 2> /dev/null
+	[ -z "$DISPLAY_FILE" ] || rm -f "$DISPLAY_FILE"
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-for _ in $(seq 50); do
-	[ -s "$DISPLAY_FILE" ] && break
-	sleep 0.1
-done
-[ -s "$DISPLAY_FILE" ] || { echo "scene-check: Xvfb did not start (see $OUT/xvfb.log)" >&2; exit 2; }
-export DISPLAY=":$(cat "$DISPLAY_FILE")"
-unset WAYLAND_DISPLAY
-# The same pictures on every machine: the software OpenGL of Mesa, never the graphics card.
-export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LP_NUM_THREADS=${LP_NUM_THREADS:-4}
+if [ "$BACKEND" = gl ]; then
+	# Xvfb picks a free display itself and writes its number: safe for parallel runs.
+	DISPLAY_FILE=$(mktemp)
+	Xvfb -displayfd 3 -screen 0 "1280x720x24" -ac +extension GLX +render -noreset 3> "$DISPLAY_FILE" 2> "$OUT/xvfb.log" &
+	XVFB_PID=$!
+	for _ in $(seq 50); do
+		[ -s "$DISPLAY_FILE" ] && break
+		sleep 0.1
+	done
+	[ -s "$DISPLAY_FILE" ] || { echo "scene-check: Xvfb did not start (see $OUT/xvfb.log)" >&2; exit 2; }
+	export DISPLAY=":$(cat "$DISPLAY_FILE")"
+	unset WAYLAND_DISPLAY
+	# The same pictures on every machine: the software OpenGL of Mesa, never the graphics card.
+	export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LP_NUM_THREADS=${LP_NUM_THREADS:-4}
+	BACKEND_OPTIONS=()
+else
+	# lavapipe only, no X server: the window is the device's own image (as gale's tools/render-api-check.sh --backend vulkan)
+	unset DISPLAY WAYLAND_DISPLAY VK_ICD_FILENAMES VK_ADD_DRIVER_FILES VK_INSTANCE_LAYERS VK_LOADER_LAYERS_ENABLE GALE_VK_ALLOW_GPU
+	export VK_DRIVER_FILES="$LAVAPIPE"
+	export VK_LOADER_LAYERS_DISABLE='~implicit~'
+	export VK_KHRONOS_VALIDATION_VALIDATE_SYNC=true
+	export LP_NUM_THREADS=${LP_NUM_THREADS:-4}
+fi
 
-# draw SCENE FILE: draws the scene into FILE; 0 when it did.
+# draw SCENE FILE [LOG [JAVA OPTION...]]: draws the scene into FILE; 0 when it did.
 draw() {
-	local scene=$1 file=$2 log="$OUT/$1.log"
+	local scene=$1 file=$2 log=${3:-"$OUT/$1.log"}
+	shift 3 2> /dev/null || shift $#
 	rm -f "$file"
-	setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED -Dscenecheck.shaders="$SHADERS" \
+	setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED -Dscenecheck.shaders="$SHADERS" "$@" \
 		-cp "target/test-classes:target/classes:$(cat target/cp-test.txt)" \
 		org.atriasoft.ege.scenecheck.SceneCheckRun "$scene" "$file" > "$log" 2>&1 &
 	RUN_PID=$!
@@ -241,9 +297,12 @@ draw() {
 		echo "  no picture was written (see $log)" >&2
 		return 1
 	fi
-	# the pictures are the ones of llvmpipe: a graphics card (or another driver) draws other pixels
-	if ! grep -q "^scene-check-run: GL_RENDERER=.*llvmpipe" "$log"; then
-		echo "  the scene was not drawn by llvmpipe: $(grep -m1 '^scene-check-run: GL_RENDERER=' "$log" || echo 'no GL_RENDERER line') (see $log)" >&2
+	# the pictures are the ones of llvmpipe (OpenGL) and lavapipe (Vulkan, whose device is named llvmpipe too): a graphics
+	# card (or another driver) draws other pixels
+	local line=GL_RENDERER
+	[ "$BACKEND" = gl ] || line=VK_DEVICE
+	if ! grep -q "^scene-check-run: $line=.*llvmpipe" "$log"; then
+		echo "  the scene was not drawn by llvmpipe: $(grep -m1 "^scene-check-run: $line=" "$log" || echo "no $line line") (see $log)" >&2
 		return 1
 	fi
 	if grep -q "Exception\|Error:\|ERROR" "$log"; then
@@ -254,8 +313,87 @@ draw() {
 	return 0
 }
 
+# tolerance SCENE RULE...: "PIXELS LEVELS" of the rule of SCENE (SCENE:PIXELS:LEVELS), "0 0" without one
+tolerance() {
+	local scene=$1 rule
+	shift
+	for rule in "$@"; do
+		if [ "${rule%%:*}" = "$scene" ]; then
+			rule=${rule#*:}
+			echo "${rule%%:*} ${rule#*:}"
+			return
+		fi
+	done
+	echo "0 0"
+}
+
+# within NAME REFERENCE CURRENT PIXELS LEVELS: compares two pictures (fuzz 0); 0 when at most PIXELS pixels differ by at most
+# LEVELS levels. Prints PASS or FAIL, the diff image beside CURRENT on failure.
+within() {
+	local name=$1 reference=$2 current=$3 pixels=$4 levels=$5 result count largest diff
+	diff="${current%.png}-diff.png"
+	rm -f "$diff"
+	if ! result=$(FUZZ=0 differ "$reference" "$current" "$diff"); then
+		echo "FAIL     $name ($result)"
+		return 1
+	fi
+	read -r count largest <<< "$result"
+	if [ "$count" -le "$pixels" ] && [ "$largest" -le "$levels" ]; then
+		echo "PASS     $name ($count pixels differ, at most $pixels; largest difference $largest levels, at most $levels)"
+		rm -f "$diff"
+		return 0
+	fi
+	echo "FAIL     $name ($count pixels differ, at most $pixels; largest difference $largest levels, at most $levels): $diff"
+	return 1
+}
+
+# vulkan_scene SCENE: the scene on lavapipe, 1 then 4 samples, debug and not; 0 when every check passed.
+vulkan_scene() {
+	local scene=$1 samples debug dir log status=0 pixels levels
+	for samples in 1 4; do
+		for debug in true false; do
+			dir="$OUT/vulkan-s$samples-$debug"
+			mkdir -p "$dir"
+			log="$dir/$scene.log"
+			if ! draw "$scene" "$dir/$scene.png" "$log" -Dgale.debug="$debug" -Dgale.backend=vulkan -Dgale.window=headless \
+				-Dgale.vk.device=cpu -Dgale.vk.windowSamples="$samples" -Dgale.vk.pipelineCache=off; then
+				echo "FAIL     $scene on Vulkan, $samples sample(s), debug $debug (not drawn)"
+				status=1
+				continue
+			fi
+			if [ "$debug" = true ]; then
+				# the validation layer was on, and said nothing from the instance to its destruction
+				if ! grep -q "validation layer on" "$log" || ! grep -q "^validation: 0 message" "$log"; then
+					echo "FAIL     $scene on Vulkan, $samples sample(s): validation messages, or no validation layer (see $log)"
+					status=1
+					continue
+				fi
+			fi
+			if [ "$samples" = 1 ]; then
+				read -r pixels levels <<< "$(tolerance "$scene" "${VULKAN_TOLERANCE[@]}")"
+				within "$scene on Vulkan, 1 sample, debug $debug, against OpenGL" "$REF_DIR/$scene.png" "$dir/$scene.png" "$pixels" "$levels" || status=1
+			else
+				read -r pixels levels <<< "$(tolerance "$scene" "${VULKAN_4_SAMPLES[@]}")"
+				within "$scene on Vulkan, 4 samples, debug $debug, against 1 sample" "$OUT/vulkan-s1-$debug/$scene.png" "$dir/$scene.png" "$pixels" "$levels" || status=1
+			fi
+		done
+		# the validation layer changes no pixel
+		within "$scene on Vulkan, $samples sample(s), debug and not" "$OUT/vulkan-s$samples-true/$scene.png" "$OUT/vulkan-s$samples-false/$scene.png" 0 0 || status=1
+	done
+	return $status
+}
+
 failed=0
 for scene in "${SCENES[@]}"; do
+	if [ "$BACKEND" = vulkan ]; then
+		if [ ! -s "$REF_DIR/$scene.png" ]; then
+			echo "FAIL     $scene (no reference: tools/scene-check.sh record $scene, on OpenGL)"
+			failed=1
+			continue
+		fi
+		vulkan_scene "$scene" || failed=1
+		continue
+	fi
 	if [ "$MODE" = record ]; then
 		# Drawn twice aside: the committed reference stays until two equal pictures exist.
 		first="$OUT/recorded-$scene-1.png"

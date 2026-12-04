@@ -4,7 +4,6 @@ import java.util.List;
 
 import org.atriasoft.ege.engines.EngineShadow.MeshPositionPair;
 import org.atriasoft.ege.engines.ShadowCaster;
-import org.atriasoft.ege.render.ClipSpace;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.gale.backend3d.GlState;
@@ -35,7 +34,8 @@ import org.slf4j.LoggerFactory;
  * The pass is a pass of the render API (gale/doc/RENDER_API.md, pilot 1 of R4): depth only, cleared to 1, stored. What
  * casts draws in it, first through the render API ({@link ShadowDepthDraw}: the meshes of the entities, and the
  * {@link ShadowCaster}s that draw through it; a pipeline per vertex layout with a depth bias of 1 and 1, the light matrix
- * with a depth in [0, 1] as push constants), then, when a caster still draws through the OpenGL facade (dementia,
+ * as it is, depth in [-1, 1], as push constants: the depth program converts the depth to [0, 1] after the product, the
+ * way the facade's viewport transform does, so the maps are the facade's to the bit), then, when a caster still draws through the OpenGL facade (dementia,
  * eMapRender, the lab: they move in lots R4.4, R4.5 and R4.3g), through the facade with its depth test, its polygon offset
  * (1, 1: the same bias) and its program, set only when such a caster comes ({@link #beginFacadeDraws}). The receivers
  * sample the map through the facade too, by its OpenGL name ({@link #getDepthTextureId()}), which carries the parameters
@@ -242,7 +242,7 @@ public class ShadowMapResources {
 		}
 		this.pass = frame.encoder().beginPass(new RenderPassDesc(LABEL, List.of(),
 				new DepthAttachment(TextureView.of(depthTarget.depth()), LoadOp.CLEAR, StoreOp.STORE, 1.0f, null, null), null));
-		this.draw = drawer.ready(renderDevice) ? new ShadowDepthDraw(drawer, this.pass, ClipSpace.zeroToOne(lightSpaceMatrix)) : null;
+		this.draw = drawer.ready(renderDevice) ? new ShadowDepthDraw(drawer, this.pass, lightSpaceMatrix) : null;
 		this.meshesThroughFacade = this.draw == null && renderDevice instanceof GlDevice;
 		this.facadeBegun = false;
 		return true;

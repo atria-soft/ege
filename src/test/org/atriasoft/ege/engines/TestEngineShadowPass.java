@@ -267,8 +267,9 @@ class TestEngineShadowPass {
 	 * The casters of the render API (lot R4.3b): the mesh of an entity and a {@link ShadowCaster} that draws through
 	 * {@link ShadowDepthDraw} are recorded into the pass of each cascade, with the pipelines of the depth program (one per
 	 * vertex layout and topology, a depth bias of 1 and 1, no culling, depth test LESS with write, no colour), the light
-	 * matrix with a depth in [0, 1] and the transformation as push constants; the receivers keep the matrix in [-1, 1]. A
-	 * caster of the facade in the same pass comes after them.
+	 * matrix of the receivers, depth in [-1, 1] (the depth program converts it after the product, as the facade's viewport
+	 * transform does: a matrix converted on the CPU rounds otherwise), and the transformation as push constants. A caster
+	 * of the facade in the same pass comes after them.
 	 */
 	@Test
 	void theCastersOfTheRenderApiAreRecordedWithTheDepthBiasAndThePushConstantsBeforeThoseOfTheFacade() {
@@ -337,18 +338,18 @@ class TestEngineShadowPass {
 			assertSame(pipelines.get(0), pipelines.get(2), "the mesh of the entity uses the same pipeline in each cascade");
 			assertNotSame(pipelines.get(0), pipelines.get(1), "another layout and topology, another pipeline");
 
-			// the push constants: the light matrix of the cascade with a depth in [0, 1], then the transformation
+			// the push constants: the light matrix of the cascade as the receivers have it, depth in [-1, 1], then the transformation
 			final ApiCaster api = (ApiCaster) scene[1];
 			final List<byte[]> pushes = frame.pushes();
 			assertEquals(2 * cascades, pushes.size());
 			for (int cascade = 0; cascade < cascades; cascade++) {
 				final Matrix4f receivers = shadow.getLightSpaceMatrix(cascade);
-				assertNotEquals(ClipSpace.zeroToOne(receivers), receivers, "the receivers keep their matrix in [-1, 1]");
+				assertNotEquals(ClipSpace.zeroToOne(receivers), receivers, "a conversion to [0, 1] on the CPU would show in the bytes");
 				final ShaderProgramRefs refs = new ShaderProgramRefs(pipelines.get(2 * cascade).state());
-				assertArrayEquals(refs.expected(ClipSpace.zeroToOne(receivers), new Transform3D(new Vector3f(1.0f, 2.0f, 3.0f)).getOpenGLMatrix()),
-						pushes.get(2 * cascade), "the entity: the light matrix in [0, 1], its place");
-				assertArrayEquals(refs.expected(ClipSpace.zeroToOne(receivers), api.transform),
-						pushes.get(2 * cascade + 1), "the caster: the light matrix in [0, 1], its transformation");
+				assertArrayEquals(refs.expected(receivers, new Transform3D(new Vector3f(1.0f, 2.0f, 3.0f)).getOpenGLMatrix()),
+						pushes.get(2 * cascade), "the entity: the light matrix in [-1, 1], its place");
+				assertArrayEquals(refs.expected(receivers, api.transform),
+						pushes.get(2 * cascade + 1), "the caster: the light matrix in [-1, 1], its transformation");
 				// the offsets, with bytes written by hand (little endian floats): the transformation is the second matrix, at 64,
 				// column after column; the translation (-4, 0.5, 7) is the fourth column, floats 12 to 14 of it, and its w is 1
 				final byte[] caster = pushes.get(2 * cascade + 1);

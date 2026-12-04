@@ -116,7 +116,7 @@ public final class ShadowDepthDrawer {
 	/**
 	 * Record the depth of one mesh: the pipeline of its layout, the position stream, the push constants and the draw.
 	 * @param encoder the open pass of a shadow map
-	 * @param lightSpace the matrix of the light with a depth in [0, 1]
+	 * @param lightSpace the matrix of the light with a depth in [-1, 1] (the depth program converts it to [0, 1])
 	 * @param transform the place of the mesh in the world
 	 * @param layout the layout of the streams
 	 * @param streams the buffer of each binding of the layout, null for a stream the mesh does not have

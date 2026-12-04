@@ -14,7 +14,7 @@ import org.atriasoft.loader3d.resources.MeshDraw;
  * What a {@link org.atriasoft.ege.engines.ShadowCaster} that draws through gale's render API gets for the depth pass of one
  * cascade (lot R4.3b of gale/doc/RENDER_R4.md): the open pass, with the depth program of the shadows. The caster gives the
  * vertices it casts and where they are; the pipeline, the push constants (the light matrix of the cascade, with a depth in
- * [0, 1], and the transformation) and the draw are recorded here, in the order of the calls. The depth bias, the depth test
+ * [-1, 1] that the depth program converts to [0, 1], and the transformation) and the draw are recorded here, in the order of the calls. The depth bias, the depth test
  * and the culling are those of the facade's depth passes.
  * <p>
  * Valid during the {@code renderShadowDepth(ShadowDepthDraw)} call it is given to: never keep it. Rendering thread only.

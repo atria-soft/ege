@@ -3,6 +3,7 @@ package org.atriasoft.ege.components.part;
 import org.atriasoft.ege.engines.EngineLight;
 import org.atriasoft.ege.engines.EngineShadow;
 import org.atriasoft.ege.render.SceneDraw;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ViewPass;
 
 /**
@@ -21,6 +22,8 @@ public class RenderContext {
 	private ViewPass viewPass = null;
 	/** What the components share to draw through the render API, null when the view cannot be drawn that way. */
 	private SceneDraw scene = null;
+	/** The view being drawn (camera, projection), null outside the draws of a view. */
+	private SceneView sceneView = null;
 
 	public RenderContext(final EngineLight engineLight, final EngineShadow engineShadow) {
 		this.engineLight = engineLight;
@@ -67,5 +70,23 @@ public class RenderContext {
 	 */
 	public void setScene(final SceneDraw scene) {
 		this.scene = scene;
+	}
+
+	/**
+	 * The view being drawn: its camera and its projection (in [-1, 1]), for a component that draws through the render API
+	 * without the drawers of {@link #getScene()} ({@code ComponentRenderMeshWireframe}).
+	 * @return the view, null outside the draws of a view; its projection is null when there is none to draw with (a legacy
+	 *         overload where the facade cannot run)
+	 */
+	public SceneView getSceneView() {
+		return this.sceneView;
+	}
+
+	/**
+	 * Set the view being drawn (by {@link org.atriasoft.ege.engines.EngineRender}).
+	 * @param sceneView the view, null for none
+	 */
+	public void setSceneView(final SceneView sceneView) {
+		this.sceneView = sceneView;
 	}
 }

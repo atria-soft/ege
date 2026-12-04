@@ -9,7 +9,6 @@ import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.components.ComponentPhysics;
 import org.atriasoft.ege.render.ScenePasses;
-import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ShapeRenderer;
 import org.atriasoft.ege.render.Step;
 import org.atriasoft.ephysics.engine.DynamicsWorld;
@@ -101,7 +100,7 @@ public class EnginePhysics extends Engine {
 		if (this.components.isEmpty()) {
 			return;
 		}
-		this.shapes.begin(this.env.getViewPass(), SceneView.fromFacade(ENGINE_NAME, camera).projection(), camera.getConvertionMatrix());
+		this.shapes.begin(this.env.getViewPass(), this.env.viewOf(ENGINE_NAME, camera).projection(), camera.getConvertionMatrix());
 		try {
 			for (final ComponentPhysics it : this.components) {
 				it.renderDebug(this.shapes);

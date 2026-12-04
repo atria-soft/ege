@@ -46,8 +46,8 @@ public record SceneView(String name, Camera camera, Matrix4f projection, PixelRe
 	 */
 	@Deprecated
 	public static SceneView fromFacade(final String name, final Camera camera) {
-		// under an API the facade cannot run on, its stack throws: the view has no projection and nothing draws through it
-		// (what the callers give as the projection is lot R4.3h's)
+		// under an API the facade cannot run on, its stack throws: the view has no projection and nothing draws through it (the
+		// callers give theirs there: Environement.render(delta, SceneView, pass), lot R4.3h)
 		return new SceneView(name, camera, facadeUsable() ? OpenGL.getMatrix() : null, null);
 	}
 

@@ -7,10 +7,10 @@ import org.atriasoft.ege.Light;
 import org.atriasoft.ege.components.part.PositionningInterface;
 import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.engines.EngineLight;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.ege.render.WireframeRenderer;
 import org.atriasoft.etk.math.Transform3D;
-import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.loader3d.resources.ResourceStaticMesh;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +27,8 @@ public class ComponentRenderMeshWireframe extends ComponentRender {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ComponentRenderMeshWireframe.class);
 	/** Warned about a wireframe drawn by a view that opened no pass of the render API (once per run). */
 	private static volatile boolean warnedNoView;
+	/** Warned about a wireframe drawn by a view without a projection (once per run). */
+	private static volatile boolean warnedNoProjection;
 	private final WireframeRenderer renderer;
 	private ComponentMesh mesh = null;
 	private PositionningInterface position = null;
@@ -71,11 +73,19 @@ public class ComponentRenderMeshWireframe extends ComponentRender {
 			}
 			return;
 		}
+		// the view the environment draws: its projection (the caller's, or the facade's for a legacy overload) and its camera
+		final SceneView scene = context.getSceneView();
+		if (scene == null || scene.projection() == null) {
+			if (!ComponentRenderMeshWireframe.warnedNoProjection) {
+				ComponentRenderMeshWireframe.warnedNoProjection = true;
+				LOGGER.warn("A wireframe is drawn by a view without a projection (a legacy overload where the facade cannot run): not drawn");
+			}
+			return;
+		}
 		final Transform3D transform = this.position.getTransform();
 		final EngineLight engineLight = context.getEngineLight();
 		final Light[] lights = engineLight != null ? engineLight.getNearest(transform.getPosition()) : null;
-		// the matrices of the view are the facade's (the projection set by the widget, the camera by Environement.render)
-		this.renderer.draw(view, staticMesh.getVertexArray(), staticMesh.getMode(), OpenGL.getMatrix(), OpenGL.getCameraMatrix(),
+		this.renderer.draw(view, staticMesh.getVertexArray(), staticMesh.getMode(), scene.projection(), scene.camera().getConvertionMatrix(),
 				transform.getOpenGLMatrix(), lights);
 	}
 }

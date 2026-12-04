@@ -37,7 +37,9 @@ import org.slf4j.LoggerFactory;
  * {@code skyboxNative}, depth {@code LEQUAL}) into the pass of the view, as the first draw of the view
  * ({@link Step#BACKGROUND}). The facade (the legacy program {@code skybox}) draws it only when the render API cannot: no pass of
  * the view is open, or a build without the native shaders (one warning). Under an API where the facade cannot run
- * ({@code FacadeMode.isUsable()} false, Vulkan) there is no such fallback: the sky is not drawn, one warning.
+ * ({@code FacadeMode.isUsable()} false, Vulkan) the cube map is made through the render device and the sky drawn with the
+ * projection of the view given to {@code Environement.render(delta, SceneView, pass)} (lot R4.3h); there is no fallback: a sky
+ * the render API cannot draw is not drawn, one warning.
  * <p>
  * Must be inserted in the engine list AFTER {@link EngineShadow} (so shadow
  * maps are ready) and BEFORE {@link EngineRender} (so the skybox is drawn
@@ -74,7 +76,6 @@ public class EngineSkybox extends Engine {
 	private boolean cubeInitialized = false;
 	/** Warned about a sky that cannot be drawn on an API where the facade does not run: once, again after it was drawn. */
 	private boolean warnedNoFacade = false;
-	private boolean warnedNoCube = false;
 	/** Rotation of the sky around the Y axis, in radians, in [0, 2 PI). */
 	private float rotationAngle = 0.0f;
 
@@ -123,14 +124,8 @@ public class EngineSkybox extends Engine {
 	 */
 	private synchronized ResourceTextureCubeMap prepareCubeMap() {
 		if (this.config != null && !this.cubeMapLoaded) {
-			if (!SceneView.facadeUsable()) {
-				// gale's cube map reads OpenGL.hasContext() when it is made, which throws under another API (lot R4.3h)
-				if (!this.warnedNoCube) {
-					this.warnedNoCube = true;
-					LOGGER.warn("The cube map of the sky cannot be made where the facade cannot run: no sky");
-				}
-				return null;
-			}
+			// made through the render API whatever the backend: where the facade cannot run (Vulkan) gale sends it at the next
+			// update of its resources, the frames before draw no sky
 			this.cubeMap = loadCubeMap(this.config);
 			this.cubeMapLoaded = true;
 		}
@@ -191,9 +186,9 @@ public class EngineSkybox extends Engine {
 			return;
 		}
 		final ViewPass pass = this.env == null ? null : this.env.getViewPass();
-		// the projection is the one the caller gave the facade (ewol's widgets, dementia): in [-1, 1], converted by the drawer;
-		// none where the facade cannot run (lot R4.3h gives the view its own)
-		final Matrix4f projection = SceneView.fromFacade(ENGINE_NAME, camera).projection();
+		// the projection of the view the environment draws, else the one the caller gave the facade (the legacy overloads, an
+		// engine called directly): in [-1, 1], converted by the drawer; none where the facade cannot run and no view gives one
+		final Matrix4f projection = (this.env == null ? SceneView.fromFacade(ENGINE_NAME, camera) : this.env.viewOf(ENGINE_NAME, camera)).projection();
 		if (projection != null && this.drawer.usable(pass)) {
 			this.warnedNoFacade = false;
 			this.drawer.draw(pass, cube, projection, turned(camera.getConvertionMatrix()));

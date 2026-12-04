@@ -89,15 +89,18 @@ public class EngineRender extends Engine {
 		// the pass of the view being drawn, for the components that draw through gale's render API
 		final ViewPass pass = this.env.getViewPass();
 		this.renderContext.setViewPass(pass);
-		// the projection is the one the caller gave the facade (ewol's widgets, dementia): in [-1, 1], converted by the drawers
-		final SceneView view = SceneView.fromFacade(ENGINE_NAME, camera);
+		// the view the environment draws (its projection, in [-1, 1], converted by the drawers), else the facade's (the legacy
+		// overloads, an engine called directly: dementia's insets)
+		final SceneView view = this.env.viewOf(ENGINE_NAME, camera);
 		this.sceneDraw.begin(pass, view, this.renderContext.getEngineShadow());
 		this.renderContext.setScene(this.sceneDraw);
+		this.renderContext.setSceneView(view);
 		try {
 			for (final ComponentRender it : this.components) {
 				it.render(this.renderContext);
 			}
 		} finally {
+			this.renderContext.setSceneView(null);
 			this.renderContext.setScene(null);
 			this.sceneDraw.end();
 			this.renderContext.setViewPass(null);

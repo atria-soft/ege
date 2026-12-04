@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.atriasoft.ege.engines.EngineShadow.MeshPositionPair;
 import org.atriasoft.ege.engines.ShadowCaster;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.gale.backend3d.GlState;
@@ -51,6 +52,8 @@ public class ShadowMapResources {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ShadowMapResources.class);
 	/** Label of the passes, for the debug tools. */
 	private static final String LABEL = "ege.shadowMap";
+	/** Warned about a caster of the facade skipped where the facade cannot run (once per run). */
+	private static volatile boolean warnedNoFacade;
 
 	// Depth-pass shader of the casters of the facade
 	private ResourceProgram depthProgram;
@@ -80,9 +83,14 @@ public class ShadowMapResources {
 
 	/**
 	 * Initialize the depth-pass shader program of the casters of the facade.
-	 * Must be called once before rendering (requires OpenGL context).
+	 * Must be called once before rendering (requires OpenGL context). Nothing where the facade cannot run (Vulkan): no caster
+	 * of the facade can draw there ({@link #beginFacadeDraws()} skips them).
 	 */
+	@SuppressWarnings("deprecation")
 	public void init() {
+		if (!SceneView.facadeUsable()) {
+			return;
+		}
 		this.depthProgram = ResourceProgram.create(
 				new Uri("DATA", "shadow/depthPass.vert", "ege"),
 				new Uri("DATA", "shadow/depthPass.frag", "ege"));
@@ -183,8 +191,16 @@ public class ShadowMapResources {
 	 * touched by a pass that has no caster of its own. The state is given back by {@link #endDepthPass()} and, for the
 	 * caller, by {@link CallerState#restore()}.
 	 */
+	@SuppressWarnings("deprecation")
 	public void beginFacadeDraws() {
-		if (this.pass == null || this.facadeBegun || this.depthProgram == null) {
+		if (this.pass == null || this.facadeBegun) {
+			return;
+		}
+		if (this.depthProgram == null) {
+			if (!SceneView.facadeUsable() && !ShadowMapResources.warnedNoFacade) {
+				ShadowMapResources.warnedNoFacade = true;
+				LOGGER.warn("The casters that draw through the facade cast no shadow where the facade cannot run: draw them through the render API (ShadowCaster.drawsThroughRenderApi)");
+			}
 			return;
 		}
 		this.facadeBegun = true;
@@ -322,23 +338,28 @@ public class ShadowMapResources {
 	 * and given back once after, so that the shadow maps never leave the
 	 * caller drawing with the state of a depth pass. It is the state gale
 	 * tracks ({@link OpenGL#captureState()}), nothing is read back from
-	 * OpenGL.
+	 * OpenGL. Nothing where the facade cannot run (Vulkan): no caster of the
+	 * facade draws there, the passes of the render API carry their state.
 	 */
 	public static final class CallerState {
+		/** The state of the facade, null where it cannot run. */
 		private final GlState state;
 
 		private CallerState(final GlState state) {
 			this.state = state;
 		}
 
-		/** The state of the facade now. */
+		/** The state of the facade now (nothing where it cannot run). */
+		@SuppressWarnings("deprecation")
 		public static CallerState capture() {
-			return new CallerState(OpenGL.captureState());
+			return new CallerState(SceneView.facadeUsable() ? OpenGL.captureState() : null);
 		}
 
 		/** Set the captured depth test, polygon offset, program, framebuffers and viewport again. */
 		public void restore() {
-			OpenGL.restoreState(this.state);
+			if (this.state != null) {
+				OpenGL.restoreState(this.state);
+			}
 		}
 	}
 }

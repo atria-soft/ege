@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.engines.EngineAI;
@@ -79,6 +80,8 @@ public class Environement {
 	private EngineSkybox engineSkybox;
 	/** The pass of the view being drawn by {@link #render(long, String, ViewPass)}, null outside it. */
 	private ViewPass viewPass = null;
+	/** The view being drawn by {@link #render(long, SceneView, ViewPass)} (or a legacy overload), null outside it. */
+	private SceneView sceneView = null;
 	/** The passes of the views, declared by the engines (see {@link #passes()}). */
 	private ScenePasses passes = null;
 	/** The engines the passes were declared from: a change of the list declares them again. */
@@ -433,6 +436,32 @@ public class Environement {
 	}
 
 	/**
+	 * The view {@link #render} or {@link #renderAfter} is drawing now.
+	 * @return the view given to them (a legacy overload gives one without projection), null outside them
+	 */
+	public SceneView getSceneView() {
+		return this.sceneView;
+	}
+
+	/**
+	 * The view an engine draws for {@code camera}: the one {@link #render(long, SceneView, ViewPass)} is drawing, when it is of
+	 * that camera and has a projection; otherwise the view of the facade's matrix stack (the legacy overloads, and an engine a
+	 * caller calls directly inside its own pass, as dementia's insets do: {@link SceneView#fromFacade}, OpenGL only, without
+	 * projection where the facade cannot run).
+	 * @param name the name of the view when it is the facade's
+	 * @param camera the camera the engine draws for
+	 * @return the view, whose projection is null when there is none to draw with
+	 */
+	@SuppressWarnings("deprecation")
+	public SceneView viewOf(final String name, final Camera camera) {
+		final SceneView view = this.sceneView;
+		if (view != null && view.camera() == camera && view.projection() != null) {
+			return view;
+		}
+		return SceneView.fromFacade(name, camera);
+	}
+
+	/**
 	 * The passes as they are now, without building them or declaring them again: for what must not change the graph in the middle of
 	 * a frame (the shadow maps read the pool).
 	 * @return the passes, null when none was built yet
@@ -498,7 +527,18 @@ public class Environement {
 			LOGGER.error("renderAhead: Can not get camera named: '{}'", cameraName);
 			return;
 		}
-		passes().renderAhead(SceneView.legacy(cameraName, camera), 0);
+		renderAhead(SceneView.legacy(cameraName, camera));
+	}
+
+	/**
+	 * The passes that run ahead of {@code view} (the shadow maps, the silhouettes of the post-process), before the view is drawn
+	 * by {@link #render(long, SceneView, ViewPass)}: as {@link #renderAhead(String)}, the projection and the rectangle being the
+	 * view's, not the facade's.
+	 *
+	 * @param view the view about to be drawn: its name (the key of its targets), camera, projection and rectangle
+	 */
+	public void renderAhead(final SceneView view) {
+		passes().renderAhead(Objects.requireNonNull(view, "view"), 0);
 	}
 
 	/**
@@ -525,21 +565,59 @@ public class Environement {
 	 *            thread ({@link ViewPass#current()}), if any: the components of the render API draw nothing without one
 	 */
 	public void render(final long deltaMilli, final String cameraName, final ViewPass view) {
-		//LOGGER.error("Render: {}   time: {}", cameraName, deltaMilli);
 		// get the correct camera:
 		final Camera camera = getCamera(cameraName);
 		if (camera == null) {
 			LOGGER.error("Render: Can not get camera named: '{}'", cameraName);
 			return;
 		}
-		OpenGL.setCameraMatrix(camera.getConvertionMatrix());
-		final ViewPass pass = view != null ? view : ViewPass.current();
+		renderView(deltaMilli, SceneView.legacy(cameraName, camera), view);
+	}
+
+	/**
+	 * Draw the environment for {@code view}, inside the pass of gale's render API of the view, as
+	 * {@link #render(long, String, ViewPass)} does, with the projection of the view instead of the facade's matrix stack: the
+	 * engines take the view given (its camera, its projection in [-1, 1], its rectangle), which runs where the facade cannot
+	 * (Vulkan). Under a facade that runs (OpenGL, null) the camera and the projection of the view are also put into its matrix
+	 * stack (the top of it: the caller pushes and pops around the view), for the legacy components and the facade's fallbacks
+	 * (the GL bridge, until lots R4.4 to R4.6).
+	 *
+	 * @param deltaMilli time since the last render
+	 * @param view the view: its name, camera, projection and rectangle
+	 * @param pass the pass of the view (opened and closed by the code that draws the view), null for the pass open on this
+	 *            thread ({@link ViewPass#current()}), if any: the components of the render API draw nothing without one
+	 */
+	public void render(final long deltaMilli, final SceneView view, final ViewPass pass) {
+		renderView(deltaMilli, Objects.requireNonNull(view, "view"), pass);
+	}
+
+	private void renderView(final long deltaMilli, final SceneView view, final ViewPass given) {
+		Environement.bridgeToFacade(view);
+		final ViewPass pass = given != null ? given : ViewPass.current();
 		this.viewPass = pass;
+		this.sceneView = view;
 		try {
-			passes().renderView(SceneView.legacy(cameraName, camera), pass, deltaMilli);
+			passes().renderView(view, pass, deltaMilli);
 		} finally {
 			this.viewPass = null;
+			this.sceneView = null;
 		}
+	}
+
+	/**
+	 * The GL bridge: under a facade that runs (OpenGL, null), the camera of the view and its projection, when it has one, go to
+	 * the facade's matrix stack, where the legacy components ({@code TransformRender}) and the facade's fallbacks read them.
+	 * Nothing where the facade cannot run (Vulkan). Goes with the facade (lots R4.4 to R4.6).
+	 */
+	@SuppressWarnings("deprecation")
+	private static void bridgeToFacade(final SceneView view) {
+		if (!SceneView.facadeUsable()) {
+			return;
+		}
+		if (view.projection() != null) {
+			OpenGL.setMatrix(view.projection());
+		}
+		OpenGL.setCameraMatrix(view.camera().getConvertionMatrix());
 	}
 
 	/**
@@ -558,12 +636,30 @@ public class Environement {
 			LOGGER.error("renderAfter: Can not get camera named: '{}'", cameraName);
 			return;
 		}
-		final ViewPass pass = view != null ? view : ViewPass.current();
+		renderAfterView(deltaMilli, SceneView.legacy(cameraName, camera), view);
+	}
+
+	/**
+	 * Run the passes that read the finished {@code view} ({@code Phase.AFTER}), as {@link #renderAfter(long, String, ViewPass)},
+	 * for the view given to {@link #render(long, SceneView, ViewPass)}.
+	 *
+	 * @param deltaMilli time since the last render
+	 * @param view the view
+	 * @param pass the pass of the view, null for the pass open on this thread ({@link ViewPass#current()})
+	 */
+	public void renderAfter(final long deltaMilli, final SceneView view, final ViewPass pass) {
+		renderAfterView(deltaMilli, Objects.requireNonNull(view, "view"), pass);
+	}
+
+	private void renderAfterView(final long deltaMilli, final SceneView view, final ViewPass given) {
+		final ViewPass pass = given != null ? given : ViewPass.current();
 		this.viewPass = pass;
+		this.sceneView = view;
 		try {
-			passes().renderAfter(SceneView.legacy(cameraName, camera), pass, deltaMilli);
+			passes().renderAfter(view, pass, deltaMilli);
 		} finally {
 			this.viewPass = null;
+			this.sceneView = null;
 		}
 	}
 

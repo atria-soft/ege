@@ -18,6 +18,7 @@ import javax.imageio.ImageIO;
 import org.atriasoft.ege.Ege;
 import org.atriasoft.ege.Engine;
 import org.atriasoft.ege.Component;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ScenePasses;
 import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
@@ -50,8 +51,9 @@ import ch.qos.logback.core.read.ListAppender;
 /**
  * The sky on gale's render API (lot R4.3d), in a headless gale on the null device: the cube map is asked for ahead of the view
  * (the {@code skybox.prepare} pass) and the sky is one indexed draw of the cube, the first of the pass of the view; a frame
- * whose cube is not sent yet draws nothing and asks again; where the facade cannot run (Vulkan) a sky the render API cannot draw is
- * not drawn, with one warning, and the facade is never called.
+ * whose cube is not sent yet draws nothing and asks again; where the facade cannot run (Vulkan) the cube is made through the
+ * render device and the sky drawn with the projection of the view given (lot R4.3h), a sky the render API cannot draw is not
+ * drawn, with one warning, and the facade is never called.
  */
 class TestEngineSkyboxPass {
 	/** Frames drawn: enough for the cube map to be sent and for the checks to run several times. */
@@ -118,8 +120,6 @@ class TestEngineSkyboxPass {
 					env[0].setSkybox(config);
 				}
 				final NullDevice device = (NullDevice) context.getRenderDevice();
-				// the cube map is asked for ahead of the view, under OpenGL (gale's ResourceTextureCubeMap still reads the facade's
-				// context when it is made: lot R4.3h of the doc)
 				env[0].renderAhead("default");
 				final long drawsBefore = device.drawCalls();
 				final RenderApi before = FacadeMode.set(RenderApi.VULKAN);
@@ -140,21 +140,22 @@ class TestEngineSkyboxPass {
 	}
 
 	@Test
-	void underVulkanTheCubeIsNotMadeAndTheOtherStepsStillRunWithOneWarning(@TempDir final Path folder) throws IOException {
+	void underVulkanTheCubeIsMadeThroughTheDeviceAndTheSkyDrawnWithTheProjectionOfTheView(@TempDir final Path folder) throws IOException {
 		final SkyboxConfig config = TestEngineSkyboxPass.sky(folder);
-		final Logger logger = (Logger) LoggerFactory.getLogger(EngineSkybox.class);
+		final Logger logger = (Logger) LoggerFactory.getLogger("org.atriasoft.ege");
 		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
 		appender.start();
 		logger.addAppender(appender);
 		final Environement[] env = { null };
 		final int[] otherStep = { 0 };
+		final List<Long> draws = new ArrayList<>();
 		final Throwable failure;
 		try {
 			failure = TestEngineSkyboxPass.runHeadless(context -> {
+				final NullDevice device = (NullDevice) context.getRenderDevice();
 				if (env[0] == null) {
 					env[0] = new Environement();
 					env[0].addCamera("default", new Camera());
-					// the cube map was never made under OpenGL: gale's ResourceTextureCubeMap would throw under Vulkan
 					env[0].setSkybox(config);
 					env[0].addEngine(new Engine(env[0]) {
 						@Override
@@ -188,22 +189,33 @@ class TestEngineSkyboxPass {
 						}
 					});
 				}
-				// only around the check: gale's own loop still uses the facade between the frames
+				final PixelRect rect = new PixelRect(0, 0, 64, 64);
+				final SceneView view = new SceneView("default", env[0].getCamera("default"),
+						Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f), rect);
+				final long drawsBefore = device.drawCalls();
+				// only around the frame of the scene: gale's own loop still uses the facade between the frames (the cube asked
+				// for here is sent by the update of its resources, through the device)
 				final RenderApi before = FacadeMode.set(RenderApi.VULKAN);
 				try {
-					env[0].renderAhead("default");
+					env[0].renderAhead(view);
+					try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
+						env[0].render(20, view, pass);
+					}
 				} finally {
 					FacadeMode.set(before);
 				}
+				draws.add(device.drawCalls() - drawsBefore);
 			});
 		} finally {
 			logger.detachAppender(appender);
 		}
 		assertNull(failure);
 		assertTrue(otherStep[0] >= FRAMES - 1, "the other AHEAD step ran in each frame: " + otherStep[0]);
-		final long warnings = appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count();
-		assertEquals(1L, warnings, "one warning, not one per frame");
-		assertEquals(0L, appender.list.stream().filter(event -> event.getLevel() == Level.ERROR).count(), "no step failed");
+		final int last = draws.size() - 1;
+		assertEquals(1L, draws.get(last), "the sky is drawn through the render API: " + draws);
+		assertEquals(1L, draws.get(last - 1), "every frame: " + draws);
+		assertEquals(0L, appender.list.stream().filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)).count(),
+				() -> "no warning, no step failed: " + appender.list);
 	}
 
 	/** A headless gale on the null device: {@code checks} run in each frame, {@link #FRAMES} of them. */

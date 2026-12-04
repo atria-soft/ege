@@ -1,6 +1,7 @@
 package org.atriasoft.ege;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -23,14 +24,19 @@ import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.ege.engines.EngineSkybox;
 import org.atriasoft.ege.render.Phase;
 import org.atriasoft.ege.render.ScenePass;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ScenePasses;
 import org.atriasoft.ege.render.ViewPass;
+import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.GaleApplication;
+import org.atriasoft.gale.backend3d.FacadeMode;
+import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.context.WindowContext;
 import org.atriasoft.gale.render.PixelRect;
+import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.nil.NullBackendProvider;
 import org.atriasoft.gale.window.headless.HeadlessWindow;
 import org.junit.jupiter.api.Test;
@@ -38,6 +44,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The engines of an {@link Environement} wrapped as legacy steps of its {@code ScenePasses} (lot R4.3a): the order they draw in
  * is the one they had, the engine added later is declared too, and the pass of the view is the one given, else the one open.
+ * The view given to {@link Environement#render(long, SceneView, ViewPass)} (lot R4.3h) reaches the engines and the components,
+ * and goes to the facade only where it runs.
  */
 class EnvironementPassesTest {
 	private static final int FRAMES = 2;
@@ -308,6 +316,110 @@ class EnvironementPassesTest {
 		if (leaked[0] != null) {
 			leaked[0].close();
 		}
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
+	/** An engine that notes the view the environment draws, and the one it gives for its camera and for another one. */
+	private static final class ViewSpy extends Engine {
+		final Camera other = new Camera();
+		final List<SceneView> drawn = new ArrayList<>();
+		final List<SceneView> ofCamera = new ArrayList<>();
+		final List<SceneView> ofOther = new ArrayList<>();
+
+		ViewSpy(final Environement env) {
+			super(env);
+		}
+
+		@Override
+		public void componentRemove(final Component ref) {
+		}
+
+		@Override
+		public void componentAdd(final Component ref) {
+		}
+
+		@Override
+		public void update(final long deltaMili) {
+		}
+
+		@Override
+		public void render(final long deltaMili, final Camera camera) {
+			this.drawn.add(this.env.getSceneView());
+			this.ofCamera.add(this.env.viewOf("spy", camera));
+			this.ofOther.add(this.env.viewOf("spy", this.other));
+		}
+
+		@Override
+		public void renderDebug(final long deltaMili, final Camera camera) {
+		}
+
+		@Override
+		public String getType() {
+			return "view-spy";
+		}
+	}
+
+	/** A component that notes the view its engine gives it. */
+	private static final class ViewNotingComponent extends ComponentRender {
+		final List<SceneView> views = new ArrayList<>();
+
+		@Override
+		public void render(final RenderContext context) {
+			this.views.add(context.getSceneView());
+		}
+	}
+
+	@Test
+	void theViewGivenReachesTheEnginesAndTheComponentsAndTheFacadeOnlyWhereItRuns() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
+			final ViewSpy spy = new ViewSpy(env);
+			env.addEngine(spy);
+			final ViewNotingComponent component = new ViewNotingComponent();
+			final Entity entity = new Entity(env);
+			entity.addComponent(component);
+			env.addEntity(entity);
+			final PixelRect rect = new PixelRect(0, 0, 64, 64);
+			final Matrix4f projection = Matrix4f.createMatrixPerspective(1.2f, 1.0f, 0.5f, 400f);
+			final SceneView view = new SceneView("main", camera, projection, rect);
+			try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
+				// where the facade runs: the view goes to the engines, its projection and its camera to the facade too
+				env.render(1, view, pass);
+				assertSame(view, spy.drawn.get(0), "the view being drawn");
+				assertSame(view, spy.ofCamera.get(0), "the view of the camera drawn is the one given");
+				assertEquals(projection, spy.ofOther.get(0).projection(), "another camera: the facade's projection, the view's");
+				assertSame(view, component.views.get(0), "the components get it through their context");
+				assertEquals(projection, OpenGL.getMatrix(), "the legacy draws of the view see its projection");
+				assertEquals(camera.getConvertionMatrix(), OpenGL.getCameraMatrix(), "and its camera");
+				assertNull(env.getSceneView(), "none outside the call");
+				// where the facade cannot run (Vulkan): the same view, the facade never called (it would throw)
+				final Matrix4f other = Matrix4f.createMatrixPerspective(0.8f, 1.0f, 1.0f, 100f);
+				final SceneView vulkan = new SceneView("main", camera, other, rect);
+				final RenderApi before = FacadeMode.set(RenderApi.VULKAN);
+				try {
+					env.renderAhead(vulkan);
+					env.render(1, vulkan, pass);
+					env.renderAfter(1, vulkan, pass);
+				} finally {
+					FacadeMode.set(before);
+				}
+				assertSame(vulkan, spy.drawn.get(1));
+				assertSame(vulkan, spy.ofCamera.get(1));
+				assertNull(spy.ofOther.get(1).projection(), "another camera: no projection, the facade cannot give one");
+				assertSame(vulkan, component.views.get(1));
+				assertEquals(projection, OpenGL.getMatrix(), "the facade was not given the view's projection");
+				// a legacy overload: the view has no projection, the engines and the components read the facade's, as before
+				env.render(1, "default", pass);
+				final SceneView legacy = spy.drawn.get(2);
+				assertNotNull(legacy);
+				assertSame(camera, legacy.camera());
+				assertNull(legacy.projection());
+				assertEquals(projection, spy.ofCamera.get(2).projection(), "the facade's projection");
+				assertEquals(projection, component.views.get(2).projection(), "the facade's projection");
+			}
+		});
 		assertNull(failure, () -> String.valueOf(failure));
 	}
 

@@ -88,6 +88,21 @@ class DrawBinderTest {
 	}
 
 	@Test
+	void aNativeProgramWhoseSetZeroIsNotTheViewSetIsRefusedByName() {
+		final NullDevice device = new NullDevice();
+		// a set 0 of its own: a View block with fewer members than gale:view_scene.glsl's, and no shadow maps
+		final BlockLayout view = BlockLayout.builder("View").add("in_matrixProjection", UniformType.MAT4).add("in_matrixView", UniformType.MAT4).build();
+		final ProgramReflection other = new ProgramReflection(ShaderDialect.NATIVE, List.of(),
+				List.of(new SetLayout(0, List.of(BindingLayout.block(0, BindingKind.RING_BLOCK, view, 0)))), null);
+		final ShaderProgram program = device.createProgram("ownView", other);
+		final IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> new DrawBinder(program, new ViewSet0().block()));
+		assertTrue(refused.getMessage().contains("ownView") && refused.getMessage().contains("ViewScene.set0()"), refused.getMessage());
+		// the view set as gale gives it, and a program without a set 0, are accepted
+		assertNotNull(new DrawBinder(device.createProgram("native", DrawBinderTest.nativeProgram()), new ViewSet0().block()));
+		assertNotNull(new DrawBinder(device.createProgram("legacy", DrawBinderTest.legacyProgram()), null));
+	}
+
+	@Test
 	void aNativeProgramsNamesFindTheirSetAndTheirOffset() {
 		final NullDevice device = new NullDevice();
 		final ShaderProgram program = device.createProgram("native", DrawBinderTest.nativeProgram());

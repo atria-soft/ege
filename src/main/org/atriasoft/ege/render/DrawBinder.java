@@ -14,6 +14,7 @@ import org.atriasoft.gale.render.SetLayout;
 import org.atriasoft.gale.render.ShaderProgram;
 import org.atriasoft.gale.render.UniformData;
 import org.atriasoft.gale.render.UniformRef;
+import org.atriasoft.gale.render.shader.ViewScene;
 
 /**
  * The one writer of the uniforms of ege's drawers (gale/doc/RENDER_R4.md section 3.3): it resolves each name once through the
@@ -43,13 +44,18 @@ public final class DrawBinder {
 	 * A binder for a program.
 	 * @param program the program, on the device of the view
 	 * @param view the View block of set 0 ({@link ViewSet0#block()}) when the program has a set 0, null otherwise
-	 * @throws IllegalArgumentException when the program has a set 0 and no block was given, a Draw set that is not a single ring
-	 *             block, or sets this binder does not write
+	 * @throws IllegalArgumentException when the program has a set 0 that is not the view set of {@code gale:view_scene.glsl}
+	 *             ({@link ViewScene#set0()}), or a set 0 and no block was given, a Draw set that is not a single ring block, or
+	 *             sets this binder does not write
 	 */
 	public DrawBinder(final ShaderProgram program, final UniformData view) {
 		this.program = program;
 		final ProgramReflection reflection = program.reflection();
 		final SetLayout viewSet = reflection.set(0);
+		if (viewSet != null && !viewSet.equals(ViewScene.set0())) {
+			throw new IllegalArgumentException(program.label() + ": its set 0 is not the view set of gale:view_scene.glsl (ViewScene.set0()), which"
+					+ " ViewSet0 writes (include gale:view_scene.glsl as it is)");
+		}
 		if (viewSet != null && viewSet.hasRingBlock() && view == null) {
 			throw new IllegalArgumentException(program.label() + " has a set 0 (the view): its block is needed");
 		}

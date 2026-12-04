@@ -126,6 +126,7 @@ public class EngineShadow extends Engine {
 	
 	// Debug thumbnail rendering
 	private boolean debugThumbnailEnabled = false;
+	private boolean warnedThumbnails = false;
 	private final DepthThumbnailDrawer thumbnails = new DepthThumbnailDrawer();
 	
 	public EngineShadow(final Environement env, final CelestialSystem celestialSystem) {
@@ -424,11 +425,13 @@ public class EngineShadow extends Engine {
 		}
 		final ViewPass pass = this.env.getViewPass();
 		if (!this.thumbnails.usable(pass)) {
-			if (pass == null || !pass.isEmpty()) {
+			if ((pass == null || !pass.isEmpty()) && !this.warnedThumbnails) {
+				this.warnedThumbnails = true;
 				LOGGER.warn("The thumbnails of the shadow maps need the pass of a view with pixels and the native shaders: not drawn");
 			}
 			return;
 		}
+		this.warnedThumbnails = false;
 		final int cascadeCount = this.config.getCascadeCount();
 		final int totalMaps = this.activeShadowCasterCount * cascadeCount;
 		final int thumbnailSize = 600;

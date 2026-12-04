@@ -8,14 +8,18 @@ import org.atriasoft.ege.Engine;
 import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.skybox.SkyboxConfig;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ScenePasses;
+import org.atriasoft.ege.render.SkyboxDrawer;
 import org.atriasoft.ege.render.Step;
+import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.ewol.resource.OwnedResources;
 import org.atriasoft.gale.backend3d.CompareFunc;
 import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.gale.render.GpuTexture;
 import org.atriasoft.gale.resource.ResourceProgram;
 import org.atriasoft.gale.resource.ResourceTextureCubeMap;
 import org.atriasoft.gale.resource.ResourceVirtualArrayObject;
@@ -29,6 +33,12 @@ import org.slf4j.LoggerFactory;
  * translation from the view matrix so the skybox stays at infinity, and writes
  * depth = 1.0 via the xyww trick so all scene geometry renders in front.
  * <p>
+ * The sky is drawn through gale's render API (lot R4.3d of gale/doc/RENDER_R4.md: {@link SkyboxDrawer}, the native program
+ * {@code skyboxNative}, depth {@code LEQUAL}) into the pass of the view, as the first draw of the view
+ * ({@link Step#BACKGROUND}). The facade (the legacy program {@code skybox}) draws it only when the render API cannot: no pass of
+ * the view is open, or a build without the native shaders (one warning). Under an API where the facade cannot run
+ * ({@code FacadeMode.isUsable()} false, Vulkan) there is no such fallback: the sky is not drawn, one warning.
+ * <p>
  * Must be inserted in the engine list AFTER {@link EngineShadow} (so shadow
  * maps are ready) and BEFORE {@link EngineRender} (so the skybox is drawn
  * first and scene geometry overwrites it).
@@ -36,41 +46,6 @@ import org.slf4j.LoggerFactory;
 public class EngineSkybox extends Engine {
 	public static final String ENGINE_NAME = "skybox";
 	private static final Logger LOGGER = LoggerFactory.getLogger(EngineSkybox.class);
-
-	// Unit cube: 8 vertices, 36 indices (viewed from inside, CCW winding)
-	//@formatter:off
-	private static final float[] CUBE_VERTICES = {
-		-1,  1, -1,  // 0: left  top    back
-		 1,  1, -1,  // 1: right top    back
-		 1, -1, -1,  // 2: right bottom back
-		-1, -1, -1,  // 3: left  bottom back
-		-1,  1,  1,  // 4: left  top    front
-		 1,  1,  1,  // 5: right top    front
-		 1, -1,  1,  // 6: right bottom front
-		-1, -1,  1,  // 7: left  bottom front
-	};
-
-	private static final int[] CUBE_INDICES = {
-		// -Z face (back, viewed from inside → CCW)
-		0, 2, 1,
-		0, 3, 2,
-		// +Z face (front, viewed from inside → CCW)
-		4, 5, 6,
-		4, 6, 7,
-		// -X face (left, viewed from inside → CCW)
-		0, 4, 7,
-		0, 7, 3,
-		// +X face (right, viewed from inside → CCW)
-		1, 2, 6,
-		1, 6, 5,
-		// +Y face (top, viewed from inside → CCW)
-		0, 1, 5,
-		0, 5, 4,
-		// -Y face (bottom, viewed from inside → CCW)
-		3, 7, 6,
-		3, 6, 2,
-	};
-	//@formatter:on
 
 	private static final Uri VERTEX_SHADER = new Uri("DATA", "skybox.vert", "ege");
 	private static final Uri FRAGMENT_SHADER = new Uri("DATA", "skybox.frag", "ege");
@@ -88,13 +63,17 @@ public class EngineSkybox extends Engine {
 	 * the load of the new one: a sky set again is kept by gale, with its texture.
 	 */
 	private final List<ResourceTextureCubeMap> cubeMapsToRelease = new ArrayList<>();
-	// The cube and its shader do not depend on the configuration: created once, kept across sky changes.
+	/** The sky through the render API: the program, the cube, the pipeline and the set of the cube map of the device of the view. */
+	private final SkyboxDrawer drawer = new SkyboxDrawer();
+	// The facade's cube and its legacy shader, made at the first draw that has to go through the facade (the fallback)
+	// and kept across sky changes: a sky drawn through the render API makes none of them.
 	private ResourceVirtualArrayObject cubeVao;
 	private ResourceProgram program;
 	private int uniformProjection;
 	private int uniformView;
-	private int uniformCubeMap;
 	private boolean cubeInitialized = false;
+	/** Warned about a sky that cannot be drawn on an API where the facade does not run: once, again after it was drawn. */
+	private boolean warnedNoFacade = false;
 	/** Rotation of the sky around the Y axis, in radians, in [0, 2 PI). */
 	private float rotationAngle = 0.0f;
 
@@ -180,14 +159,13 @@ public class EngineSkybox extends Engine {
 		LOGGER.debug("Initializing skybox resources");
 		// Create cube VAO with indexed geometry
 		this.cubeVao = this.resources.own(
-				ResourceVirtualArrayObject.create(CUBE_VERTICES, null, null, null, CUBE_INDICES));
+				ResourceVirtualArrayObject.create(SkyboxDrawer.cubeVertices(), null, null, null, SkyboxDrawer.cubeIndices()));
 		this.cubeVao.updateContext();
 		// Create shader program
 		this.program = this.resources.own(ResourceProgram.create(VERTEX_SHADER, FRAGMENT_SHADER));
 		if (this.program != null) {
 			this.uniformProjection = this.program.getUniform("in_matrixProjection");
 			this.uniformView = this.program.getUniform("in_matrixView");
-			this.uniformCubeMap = this.program.getUniform("cubeMap");
 		}
 	}
 
@@ -197,6 +175,47 @@ public class EngineSkybox extends Engine {
 		if (sky == null) {
 			return;
 		}
+		final ViewPass pass = this.env == null ? null : this.env.getViewPass();
+		// the projection is the one the caller gave the facade (ewol's widgets, dementia): in [-1, 1], converted by the drawer;
+		// none where the facade cannot run (lot R4.3h gives the view its own)
+		final Matrix4f projection = SceneView.fromFacade(ENGINE_NAME, camera).projection();
+		if (projection != null && this.drawer.usable(pass)) {
+			this.warnedNoFacade = false;
+			// a cube not sent yet is not drawn this frame, and asked again at the next one
+			final GpuTexture cube = sky.getTexture();
+			if (cube == null) {
+				LOGGER.debug("The cube map of the sky is not sent yet: no sky this frame");
+				return;
+			}
+			this.drawer.draw(pass, cube, projection, turned(camera.getConvertionMatrix()));
+			return;
+		}
+		if (!SceneView.facadeUsable()) {
+			if (!this.warnedNoFacade) {
+				this.warnedNoFacade = true;
+				LOGGER.warn("The sky cannot be drawn through the render API (no pass of the view, no projection or no native shader) and the facade cannot run here: no sky");
+			}
+			return;
+		}
+		this.warnedNoFacade = false;
+		renderThroughFacade(sky, projection, camera.getConvertionMatrix());
+	}
+
+	/** The view of the sky: {@code view} turned by the rotation of the sky (the shader only keeps the rotation part of it). */
+	private Matrix4f turned(final Matrix4f view) {
+		final float angle = getRotationAngle();
+		if (angle == 0.0f) {
+			return view;
+		}
+		// Turn the cube itself: the shader only keeps the rotation part of the view.
+		return view.multiply(Matrix4f.createMatrixRotate(ROTATION_AXIS, angle));
+	}
+
+	/**
+	 * The facade's draw, kept as the fallback of the render API (deprecated: it goes with lot R4.6): the legacy program and the
+	 * cube of the facade, made at the first use, the projection the caller gave the facade and the view of the camera.
+	 */
+	private void renderThroughFacade(final ResourceTextureCubeMap sky, final Matrix4f projectionMatrix, final Matrix4f cameraMatrix) {
 		initCube();
 		if (this.program == null || this.cubeVao == null) {
 			return;
@@ -206,19 +225,11 @@ public class EngineSkybox extends Engine {
 
 		this.program.use();
 
-		final Matrix4f projectionMatrix = OpenGL.getMatrix();
-		Matrix4f viewMatrix = OpenGL.getCameraMatrix();
-		final float angle = getRotationAngle();
-		if (angle != 0.0f) {
-			// Turn the cube itself: the shader only keeps the rotation part of the view.
-			viewMatrix = viewMatrix.multiply(Matrix4f.createMatrixRotate(ROTATION_AXIS, angle));
-		}
 		this.program.uniformMatrix(this.uniformProjection, projectionMatrix);
-		this.program.uniformMatrix(this.uniformView, viewMatrix);
+		this.program.uniformMatrix(this.uniformView, turned(cameraMatrix));
 
-		// Bind cubemap texture to unit 0
+		// Bind cubemap texture to unit 0: the sampler uniform is 0 until set otherwise
 		sky.bindForRendering(0);
-		this.program.uniformInt(this.uniformCubeMap, 0);
 
 		// Draw cube
 		this.cubeVao.bindForRendering();
@@ -236,7 +247,18 @@ public class EngineSkybox extends Engine {
 	/** The sky is the background of the view: drawn first, as it was. */
 	@Override
 	public void declare(final ScenePasses.Builder builder) {
+		// the cube map is asked for ahead of the view (it is sent to the device there, outside any pass, and a frame that has not
+		// got it yet asks again), the sky is drawn as the first draw of the view
+		builder.ahead("skybox.prepare", context -> prepareCubeMap());
 		declareLegacy(builder, Step.BACKGROUND);
+	}
+
+	/**
+	 * Give what the sky holds on the device back ({@code destroyLater}: the program, the cube, the set); the next frame that draws
+	 * a sky makes them again. The cube map and the objects of the facade stay (they are released with the engine).
+	 */
+	public void release() {
+		this.drawer.release();
 	}
 
 	@Override

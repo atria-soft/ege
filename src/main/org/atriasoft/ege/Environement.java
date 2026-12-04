@@ -473,6 +473,9 @@ public class Environement {
 		if (render instanceof final EngineRender engineRender) {
 			engineRender.release();
 		}
+		if (this.engineSkybox != null) {
+			this.engineSkybox.release();
+		}
 	}
 
 	/**

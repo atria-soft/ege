@@ -17,10 +17,10 @@ import java.util.function.Consumer;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.components.ComponentRender;
 import org.atriasoft.ege.components.part.RenderContext;
+import org.atriasoft.ege.engines.EnginePhysics;
+import org.atriasoft.ege.engines.EnginePostProcess;
 import org.atriasoft.ege.engines.EngineRender;
-import org.atriasoft.ege.components.ComponentRender;
-import org.atriasoft.ege.components.part.RenderContext;
-import org.atriasoft.ege.engines.EngineRender;
+import org.atriasoft.ege.engines.EngineSkybox;
 import org.atriasoft.ege.render.Phase;
 import org.atriasoft.ege.render.ScenePass;
 import org.atriasoft.ege.render.ScenePasses;
@@ -104,6 +104,78 @@ class EnvironementPassesTest {
 		assertNull(failure, () -> String.valueOf(failure));
 	}
 
+	/** The engines of ege that draw, each noting the call of its own {@code render} before it does what it does. */
+	private static final class NotingSkybox extends EngineSkybox {
+		private final List<String> calls;
+
+		NotingSkybox(final Environement env, final List<String> calls) {
+			super(env);
+			this.calls = calls;
+		}
+
+		@Override
+		public void render(final long deltaMili, final Camera camera) {
+			this.calls.add("skybox");
+			super.render(deltaMili, camera);
+		}
+	}
+
+	private static final class NotingRender extends EngineRender {
+		private final List<String> calls;
+
+		NotingRender(final Environement env, final List<String> calls) {
+			super(env);
+			this.calls = calls;
+		}
+
+		@Override
+		public void render(final long deltaMili, final Camera camera) {
+			this.calls.add("render");
+			super.render(deltaMili, camera);
+		}
+	}
+
+	private static final class NotingPostProcess extends EnginePostProcess {
+		private final List<String> calls;
+
+		NotingPostProcess(final Environement env, final List<String> calls) {
+			super(env);
+			this.calls = calls;
+		}
+
+		@Override
+		public void render(final long deltaMili, final Camera camera) {
+			this.calls.add("postprocess");
+			super.render(deltaMili, camera);
+		}
+	}
+
+	private static final class NotingPhysics extends EnginePhysics {
+		private final List<String> calls;
+
+		NotingPhysics(final Environement env, final List<String> calls) {
+			super(env);
+			this.calls = calls;
+		}
+
+		@Override
+		public void render(final long deltaMili, final Camera camera) {
+			this.calls.add("physics");
+			super.render(deltaMili, camera);
+		}
+	}
+
+	/** Puts the engines of ege that draw back, in the order they were declared in, each noting the call of its render. */
+	private static void noteTheEnginesOfEge(final Environement env, final List<String> calls) {
+		for (final String type : List.of(EngineSkybox.ENGINE_NAME, EngineRender.ENGINE_NAME, EnginePostProcess.ENGINE_NAME, EnginePhysics.ENGINE_NAME)) {
+			env.rmEngine(type);
+		}
+		env.addEngine(new NotingSkybox(env, calls));
+		env.addEngine(new NotingRender(env, calls));
+		env.addEngine(new NotingPostProcess(env, calls));
+		env.addEngine(new NotingPhysics(env, calls));
+	}
+
 	@Test
 	void anEngineAddedLaterIsDeclaredAndDrawsAfterThePassesOfEge() {
 		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
@@ -111,17 +183,35 @@ class EnvironementPassesTest {
 			final Camera camera = new Camera();
 			env.addCamera("default", camera);
 			final List<String> calls = new ArrayList<>();
+			EnvironementPassesTest.noteTheEnginesOfEge(env, calls);
 			final ScenePasses before = env.passes();
 			assertSame(before, env.passes(), "built once while the engines stay the same");
 			final Spy spy = new Spy(env, calls);
 			env.addEngine(spy);
 			assertNotSame(before, env.passes(), "the engines changed: declared again");
 			env.render(33, "default", null);
-			assertEquals(List.of("spy"), calls);
+			assertEquals(List.of("skybox", "render", "postprocess", "physics", "spy"), calls,
+					"the real order of the render calls: the sky, the components, the effects, the debug drawing, then the engine added later");
 			assertSame(camera, spy.cameras.get(0), "the engine gets the camera it always got");
 			assertEquals(33, spy.deltas.get(0));
 			env.render(20, "unknown", null);
-			assertEquals(1, calls.size(), "an unknown camera draws nothing");
+			assertEquals(5, calls.size(), "an unknown camera draws nothing");
+		});
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
+	@Test
+	void theStepsDecideTheOrderOfTheCallsAndTheDeclarationOrderIsKeptInsideAStep() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			env.addCamera("default", new Camera());
+			final List<String> calls = new ArrayList<>();
+			// the engine of a caller first in the list, the engines of ege after it: its step (OVERLAY, by default) still comes after
+			// the sky and the components, and before the effects that were declared after it
+			env.addEngine(new Spy(env, calls));
+			EnvironementPassesTest.noteTheEnginesOfEge(env, calls);
+			env.render(1, "default", null);
+			assertEquals(List.of("skybox", "render", "spy", "postprocess", "physics"), calls, "by step, then by declaration among the OVERLAY ones");
 		});
 		assertNull(failure, () -> String.valueOf(failure));
 	}

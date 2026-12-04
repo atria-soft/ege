@@ -17,7 +17,7 @@ struct Light {
 
 const int MAX_LIGHT_NUMBER = 8;
 // Constants, uniforms, computeBias and selectCascade of the cascaded shadows (ege's shadow/csm.glsl)
-#include "shadow/csm.glsl"
+#include "ege:shadow/csm.glsl"
 
 in vec2 io_textureCoords;
 in vec3 io_surfaceNormal;

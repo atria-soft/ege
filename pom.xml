@@ -146,6 +146,31 @@
 							</arguments>
 						</configuration>
 					</execution>
+					<!-- The native shaders of the scene check (src/testResources): built into target/test-classes after the compilation of
+						the tests, as the module's own are. Their includes (gale:, ege:) come from the compile classpath. -->
+					<execution>
+						<id>shader-build-test</id>
+						<phase>test-compile</phase>
+						<goals>
+							<goal>exec</goal>
+						</goals>
+						<configuration>
+							<executable>${java.home}/bin/java</executable>
+							<classpathScope>compile</classpathScope>
+							<arguments>
+								<argument>-Xmx256m</argument>
+								<argument>-Dgale.glslc=${gale.glslc}</argument>
+								<argument>-Dgale.spirvcross=${gale.spirvcross}</argument>
+								<argument>-classpath</argument>
+								<classpath />
+								<argument>org.atriasoft.gale.render.shader.ShaderBuild</argument>
+								<argument>--sources</argument>
+								<argument>${project.basedir}/src/testResources</argument>
+								<argument>--out</argument>
+								<argument>${project.build.testOutputDirectory}</argument>
+							</arguments>
+						</configuration>
+					</execution>
 				</executions>
 			</plugin>
 			<!-- Create the source bundle -->

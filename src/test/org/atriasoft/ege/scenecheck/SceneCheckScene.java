@@ -43,7 +43,8 @@ import org.atriasoft.loader3d.resources.ResourceMesh;
  * The fixed scenes of the scene check (gale/doc/RENDER_R4.md section 5.1): an {@link Environement} with its camera, built
  * the same way on every run (no random number, no clock: the sun is where its first direction puts it). They use the
  * programs the samples of ege use, kept in the test resources ({@code resources/sceneCheck/data}): the legacy dialect first,
- * the path the callers of ege take today.
+ * the path the callers of ege take today, then their native twins ({@code -Dscenecheck.shaders=native}, the scene-check.sh
+ * variable {@code SCENE_SHADERS}), which draw the same pictures.
  * <ul>
  * <li>{@code materials}: a ground and cubes with textured materials ({@link ComponentRenderTexturedMaterialsStaticMesh}), a
  * tree with a palette ({@link ComponentRenderMeshPalette}), a street lamp, a sun with 3 cascades and a 3x3 PCF;</li>
@@ -59,6 +60,8 @@ final class SceneCheckScene {
 	static final String CAMERA = "default";
 	private static final float SUN_DISTANCE = 1000.0f;
 	private static final float FOV = 3.14f * 0.5f;
+	/** The dialect of the programs: the legacy ones the samples use, or their native twins ({@code -Dscenecheck.shaders=native}). */
+	private static final boolean NATIVE = "native".equals(System.getProperty("scenecheck.shaders"));
 
 	private final String name;
 	private final Environement env = new Environement();
@@ -94,6 +97,42 @@ final class SceneCheckScene {
 		return "debug".equals(name) ? 540 : 360;
 	}
 
+	/**
+	 * A program of the scenes: the legacy stages, and the native twins the run draws with when it is a native run (the legacy
+	 * stages are then the facade's fallback, made only if the twins cannot be drawn).
+	 * @param name the name of the program in the data folder ({@code shadowMaterial}, {@code basicPalette})
+	 */
+	private record Program(String name) {
+		Uri legacyVertex() {
+			return new Uri("DATA", this.name + ".vert");
+		}
+
+		Uri legacyFragment() {
+			return new Uri("DATA", this.name + ".frag");
+		}
+
+		Uri nativeVertex() {
+			return new Uri("DATA", this.name + "Native.vert");
+		}
+
+		Uri nativeFragment() {
+			return new Uri("DATA", this.name + "Native.frag");
+		}
+	}
+
+	private static ComponentRenderTexturedMaterialsStaticMesh materials(final Program program) {
+		return SceneCheckScene.NATIVE
+				? new ComponentRenderTexturedMaterialsStaticMesh(program.legacyVertex(), program.legacyFragment(), program.nativeVertex(),
+						program.nativeFragment())
+				: new ComponentRenderTexturedMaterialsStaticMesh(program.legacyVertex(), program.legacyFragment());
+	}
+
+	private static ComponentRenderMeshPalette palette(final Program program) {
+		return SceneCheckScene.NATIVE
+				? new ComponentRenderMeshPalette(program.legacyVertex(), program.legacyFragment(), program.nativeVertex(), program.nativeFragment())
+				: new ComponentRenderMeshPalette(program.legacyVertex(), program.legacyFragment());
+	}
+
 	Environement environment() {
 		return this.env;
 	}
@@ -127,16 +166,14 @@ final class SceneCheckScene {
 		camera.setPitch((float) Math.PI * 0.3f);
 		camera.setPosition(new Vector3f(0, 10, 12));
 		sunAndShadows();
-		final Uri shadowVert = new Uri("DATA", "shadowMaterial.vert");
-		final Uri shadowFrag = new Uri("DATA", "shadowMaterial.frag");
-		final Uri paletteVert = new Uri("DATA", "basicPalette.vert");
-		final Uri paletteFrag = new Uri("DATA", "basicPalette.frag");
+		final Program shadow = new Program("shadowMaterial");
+		final Program palette = new Program("basicPalette");
 		switch (this.name) {
 		case "materials" -> {
-			ground(shadowVert, shadowFrag);
-			cubes(shadowVert, shadowFrag);
-			palette(new Vector3f(-5, 0, 0), "tree2.emf", paletteVert, paletteFrag);
-			lamp(new Vector3f(5, 0, -2), paletteVert, paletteFrag);
+			ground(shadow);
+			cubes(shadow);
+			palette(new Vector3f(-5, 0, 0), "tree2.emf", palette);
+			lamp(new Vector3f(5, 0, -2), palette);
 		}
 		case "skybox" -> {
 			this.env.setSkybox(new SkyboxConfig(new Uri("DATA", "skybox/right.png"), new Uri("DATA", "skybox/left.png"),
@@ -144,26 +181,32 @@ final class SceneCheckScene {
 					new Uri("DATA", "skybox/back.png")));
 			camera.setPitch((float) Math.PI * 0.12f);
 			camera.setPosition(new Vector3f(0, 3, 9));
-			ground(shadowVert, shadowFrag);
-			cubes(shadowVert, shadowFrag);
+			ground(shadow);
+			cubes(shadow);
 		}
 		case "postprocess" -> {
-			ground(shadowVert, shadowFrag);
-			final Entity outlined = tower(new Vector3f(-1.2f, 0, 0), paletteVert, paletteFrag);
+			ground(shadow);
+			final Entity outlined = tower(new Vector3f(-1.2f, 0, 0), palette);
 			outlined.addComponent(new ComponentPostProcess().addEffect(new OutlineEffect(6.0f, Color.BLACK)));
-			final Entity tinted = tower(new Vector3f(0.8f, 0, 0.6f), paletteVert, paletteFrag);
+			final Entity tinted = tower(new Vector3f(0.8f, 0, 0.6f), palette);
 			tinted.addComponent(new ComponentPostProcess().addEffect(new TintOverlayEffect(new Color(1.0f, 0.2f, 0.2f, 0.45f))));
 		}
 		case "debug" -> {
 			// the scene sits in the left of the view, the thumbnails take the right
 			camera.setPosition(new Vector3f(4.5f, 10, 12));
-			ground(shadowVert, shadowFrag);
-			cubes(shadowVert, shadowFrag);
+			ground(shadow);
+			cubes(shadow);
 			final Entity grid = new Entity(this.env);
 			grid.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0.02f, 0))));
 			grid.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));
-			grid.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColor.vert", "ege"),
-					new Uri("DATA", "wireColor.frag", "ege")));
+			if (SceneCheckScene.NATIVE) {
+				grid.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColor.vert", "ege"),
+						new Uri("DATA", "wireColor.frag", "ege"), new Uri("DATA", "wireColorNative.vert", "ege"),
+						new Uri("DATA", "wireColorNative.frag", "ege")));
+			} else {
+				grid.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColor.vert", "ege"),
+						new Uri("DATA", "wireColor.frag", "ege")));
+			}
 			this.env.addEntity(grid);
 			// a mesh as lines through the render API, into the pass of the view (the path of the editors' wireframe)
 			final Entity wire = new Entity(this.env);
@@ -197,52 +240,52 @@ final class SceneCheckScene {
 		this.env.addEntity(sunEntity);
 	}
 
-	private void ground(final Uri vertex, final Uri fragment) {
+	private void ground(final Program program) {
 		final Entity ground = new Entity(this.env);
 		ground.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, -0.01f, 0))));
 		ground.addComponent(new ComponentStaticMesh(new Uri("DATA", "ground.obj")));
 		ground.addComponent(new ComponentTexture(new Uri("DATA", "ground.png")));
 		ground.addComponent(new ComponentMaterial(new Material()));
-		ground.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(vertex, fragment));
+		ground.addComponent(SceneCheckScene.materials(program));
 		this.env.addEntity(ground);
 	}
 
-	private void cubes(final Uri vertex, final Uri fragment) {
-		cube(new Vector3f(0, 0.5f, 0), vertex, fragment);
-		cube(new Vector3f(3, 0.5f, 2), vertex, fragment);
-		cube(new Vector3f(-2, 0.5f, 3), vertex, fragment);
-		cube(new Vector3f(-3, 1.0f, -2), vertex, fragment);
-		cube(new Vector3f(0, 1.5f, 4), vertex, fragment);
+	private void cubes(final Program program) {
+		cube(new Vector3f(0, 0.5f, 0), program);
+		cube(new Vector3f(3, 0.5f, 2), program);
+		cube(new Vector3f(-2, 0.5f, 3), program);
+		cube(new Vector3f(-3, 1.0f, -2), program);
+		cube(new Vector3f(0, 1.5f, 4), program);
 	}
 
-	private void cube(final Vector3f position, final Uri vertex, final Uri fragment) {
+	private void cube(final Vector3f position, final Program program) {
 		final Entity cube = new Entity(this.env);
 		cube.addComponent(new ComponentPosition(new Transform3D(position)));
 		cube.addComponent(new ComponentStaticMesh(new Uri("DATA", "cube-one.obj")));
 		cube.addComponent(new ComponentTexture(new Uri("DATA", "cube.png")));
 		cube.addComponent(new ComponentMaterial(new Material()));
-		cube.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(vertex, fragment));
+		cube.addComponent(SceneCheckScene.materials(program));
 		this.env.addEntity(cube);
 	}
 
-	private Entity palette(final Vector3f position, final String file, final Uri vertex, final Uri fragment) {
+	private Entity palette(final Vector3f position, final String file, final Program program) {
 		final Entity entity = new Entity(this.env);
 		entity.addComponent(new ComponentPosition(new Transform3D(position)));
 		entity.addComponent(new ComponentMesh(new Uri("DATA", file)));
 		entity.addComponent(new ComponentTexturePalette(new Uri("DATA", file)));
-		entity.addComponent(new ComponentRenderMeshPalette(vertex, fragment));
+		entity.addComponent(SceneCheckScene.palette(program));
 		this.env.addEntity(entity);
 		return entity;
 	}
 
-	private Entity tower(final Vector3f position, final Uri vertex, final Uri fragment) {
-		final Entity tower = palette(position, "tower.emf", vertex, fragment);
+	private Entity tower(final Vector3f position, final Program program) {
+		final Entity tower = palette(position, "tower.emf", program);
 		return tower;
 	}
 
 	/** A street lamp with the point lights its file holds (not the sun it may carry). */
-	private void lamp(final Vector3f position, final Uri vertex, final Uri fragment) {
-		final Entity lamp = palette(position, "roadLamp.emf", vertex, fragment);
+	private void lamp(final Vector3f position, final Program program) {
+		final Entity lamp = palette(position, "roadLamp.emf", program);
 		final ResourceMesh mesh = ResourceMesh.create(new Uri("DATA", "roadLamp.emf"));
 		final List<ComponentLight> lights = new ArrayList<>();
 		if (mesh != null) {

@@ -22,6 +22,8 @@
 #   SCENE_FUZZ=N      percent of difference of a channel under which two pixels are the same (default 0)
 #   SCENE_MAX_PIXELS=N  number of different pixels a scene may have and still pass (default 0)
 #   SCENE_TIMEOUT=S   seconds a scene may take before it is killed (default 120)
+#   SCENE_SHADERS=D   the dialect of the programs of the scenes: legacy (default, the ones the samples use) or native (their
+#                     #version 450 twins, src/testResources/resources/sceneCheck/data/*Native.*): the same references, 0 pixel
 # Heavy: run it as `lourd -c tools/scene-check.sh compare`, its output in a file.
 set -u
 
@@ -29,7 +31,7 @@ MODE=${1:-}
 case "$MODE" in
 	record | compare) shift ;;
 	*)
-		sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
 		exit 2
 		;;
 esac
@@ -60,6 +62,11 @@ cd "$(dirname "$0")/.." || exit 2
 FUZZ=${SCENE_FUZZ:-0}
 MAX_PIXELS=${SCENE_MAX_PIXELS:-0}
 TIMEOUT=${SCENE_TIMEOUT:-120}
+SHADERS=${SCENE_SHADERS:-legacy}
+case "$SHADERS" in
+	legacy | native) ;;
+	*) echo "scene-check: SCENE_SHADERS is legacy or native, not '$SHADERS'" >&2; exit 2 ;;
+esac
 REF_DIR=${REF_DIR:-tools/scene-check}
 OUT=${OUTDIR:-target/scene-check}
 mkdir -p "$REF_DIR" "$OUT"
@@ -106,7 +113,7 @@ export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LP_NUM_THREADS=${LP_NUM_T
 draw() {
 	local scene=$1 file=$2 log="$OUT/$1.log"
 	rm -f "$file"
-	setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED \
+	setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED -Dscenecheck.shaders="$SHADERS" \
 		-cp "target/test-classes:target/classes:$(cat target/cp-test.txt)" \
 		org.atriasoft.ege.scenecheck.SceneCheckRun "$scene" "$file" > "$log" 2>&1 &
 	RUN_PID=$!

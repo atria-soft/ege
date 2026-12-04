@@ -81,10 +81,10 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		this.release = release;
 		this.scroll.setShowHorizontal(false);
 		this.scroll.minSize(0, 100);
-		this.scroll.setSubWidget(awayFromScrollBar(this.column));
+		this.scroll.setContent(awayFromScrollBar(this.column));
 		this.panel.setGrow(1);
-		this.panel.subWidgetAdd(this.scroll);
-		this.panel.subWidgetAdd(awayFromScrollBar(this.footer));
+		this.panel.add(this.scroll);
+		this.panel.add(awayFromScrollBar(this.footer));
 	}
 
 	/**
@@ -104,14 +104,14 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 			}
 			this.builtVersion = this.controls.version();
 			this.syncs.clear();
-			this.column.subWidgetRemoveAll();
+			this.column.clear();
 			for (final Widget piece : LabControlPanel.layout(this.controls, this,
 					group -> !LabView.VIEW_GROUP.equals(group))) {
-				this.column.subWidgetAdd(piece);
+				this.column.add(piece);
 			}
-			this.footer.subWidgetRemoveAll();
+			this.footer.clear();
 			for (final Widget piece : footerPieces()) {
-				this.footer.subWidgetAdd(piece);
+				this.footer.add(piece);
 			}
 		}
 		for (final Runnable sync : this.syncs) {
@@ -202,7 +202,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	/** A button with thin borders (the panel holds more rows) around {@code words}. */
 	private static Button button(final LabLabel words) {
 		final Button button = new Button();
-		button.setSubWidget(words);
+		button.setContent(words);
 		button.borderWidth(2);
 		button.padding(1);
 		return button;
@@ -231,10 +231,10 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		wide(block);
 		final Spacer gap = new Spacer();
 		gap.minSize(2, 2);
-		block.subWidgetAdd(gap);
+		block.add(gap);
 		final LabLabel title = new LabLabel(text, HEADING_FONT, true, true, 0.0f);
 		wide(title);
-		block.subWidgetAdd(title);
+		block.add(title);
 		return block;
 	}
 
@@ -264,7 +264,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		final LabRow row = new LabRow();
 		final CheckMark tick = new CheckMark();
 		tick.setAlign(Alignment.CENTER);
-		row.subWidgetAdd(tick);
+		row.add(tick);
 		row.addShrinking(text, text);
 		// The tick sets the value it shows; a click on the words flips it.
 		tick.onChange((final Boolean value) -> {
@@ -299,14 +299,14 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 			this.release.run();
 			this.controls.step(control, -1);
 		});
-		top.subWidgetAdd(previous);
+		top.add(previous);
 		final Button next = smallButton(" Next ");
 		next.onClick(() -> {
 			this.release.run();
 			this.controls.step(control, 1);
 		});
-		top.subWidgetAdd(next);
-		block.subWidgetAdd(top);
+		top.add(next);
+		block.add(top);
 		final LabSelect select = new LabSelect();
 		wide(select);
 		select.onIndexChange((final int index) -> {
@@ -315,7 +315,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 				this.controls.select(control, index);
 			}
 		});
-		block.subWidgetAdd(select);
+		block.add(select);
 		this.syncs.add(() -> {
 			final List<String> items = shown(this.controls.items(control));
 			if (!items.equals(select.getItems())) {
@@ -344,13 +344,13 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 			this.release.run();
 			this.controls.step(control, -1);
 		});
-		row.subWidgetAdd(less);
+		row.add(less);
 		final LabLabel value = new LabLabel("", 0, false, true, VALUE_WIDTH);
 		value.setAlign(Alignment.CENTER);
 		if (control.typed()) {
 			value.setStretch(true);
 			final Box frame = new Box();
-			frame.setSubWidget(value);
+			frame.setContent(value);
 			frame.setStretch(true);
 			frame.setBackground(Color.WHITE);
 			frame.setBorderColor(VALUE_FRAME);
@@ -361,13 +361,13 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 			field.padding(2);
 			field.minSize(VALUE_WIDTH, 10);
 			field.setVisible(false);
-			row.subWidgetAdd(field);
+			row.add(field);
 			value.signalPressed.connectAuto(this, (final LabPanelWidgets self) -> {
 				frame.setVisible(false);
 				field.setVisible(true);
 				// The value all selected: what is typed replaces it.
 				field.showSelected(self.controls.text(control));
-				field.keepFocus();
+				field.requestFocus();
 			});
 			field.onSubmit((final String typed) -> {
 				// The focus back to the view first: the field gives its place back to the value at the next sync.
@@ -391,7 +391,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 			this.release.run();
 			this.controls.step(control, 1);
 		});
-		row.subWidgetAdd(more);
+		row.add(more);
 		this.syncs.add(() -> value.setText(this.controls.text(control)));
 		return row;
 	}
@@ -405,7 +405,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	public Widget text(final LabControl.Text control) {
 		final LinearLayout block = new LinearLayout(LinearLayout.DisplayMode.VERTICAL);
 		wide(block);
-		block.subWidgetAdd(label(control.title() + " (Enter)"));
+		block.add(label(control.title() + " (Enter)"));
 		final TextField entry = new TextField();
 		wide(entry);
 		entry.padding(2);
@@ -416,7 +416,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 			final String value = this.controls.text(control);
 			this.controls.enter(control, LabText.ascii(value).equals(typed) ? value : typed);
 		});
-		block.subWidgetAdd(entry);
+		block.add(entry);
 		this.syncs.add(() -> {
 			if (entry.isFocused()) {
 				return;
@@ -434,13 +434,13 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	public Widget palette(final LabControl.Palette control) {
 		final LinearLayout block = new LinearLayout(LinearLayout.DisplayMode.VERTICAL);
 		wide(block);
-		block.subWidgetAdd(label(control.title()));
+		block.add(label(control.title()));
 		final List<Button> buttons = new ArrayList<>();
 		LabRow line = null;
 		for (int i = 0; i < control.items().size(); i++) {
 			if (i % PALETTE_COLUMNS == 0) {
 				line = new LabRow();
-				block.subWidgetAdd(line);
+				block.add(line);
 			}
 			final int index = i;
 			final LabLabel words = buttonWords(control.items().get(i).title());
@@ -458,7 +458,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 			for (int i = control.items().size() % PALETTE_COLUMNS; i > 0 && i < PALETTE_COLUMNS; i++) {
 				final Spacer filler = new Spacer();
 				wide(filler);
-				line.subWidgetAdd(filler);
+				line.add(filler);
 			}
 		}
 		this.syncs.add(() -> {

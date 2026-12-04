@@ -60,28 +60,28 @@ public class ToolMapHeight implements MapToolInterface {
 		final Column mainSizer = Column.create().grow();
 
 		// Title
-		mainSizer.subWidgetAdd(Label.create("Change height map").stretch());
+		mainSizer.add(Label.create("Change height map").stretch());
 
 		// Width slider
-		mainSizer.subWidgetAdd(Label.create("Width:").stretch());
+		mainSizer.add(Label.create("Width:").stretch());
 		final Slider widthSlider = Slider.create().min(0.1f).max(40.0f).value(this.widthBrush)
 				.stretch();
 		widthSlider.onChange(value -> ToolMapHeight.onCallbackWidthChange(this, value.floatValue()));
-		mainSizer.subWidgetAdd(widthSlider);
+		mainSizer.add(widthSlider);
 
 		// Top slider
-		mainSizer.subWidgetAdd(Label.create("Top:").stretch());
+		mainSizer.add(Label.create("Top:").stretch());
 		final Slider topSlider = Slider.create().min(-128.0f).max(128.0f).value(this.maxBrush)
 				.stretch();
 		topSlider.onChange(value -> ToolMapHeight.onCallbackMaxChange(this, value.floatValue()));
-		mainSizer.subWidgetAdd(topSlider);
+		mainSizer.add(topSlider);
 
 		// Bottom slider
-		mainSizer.subWidgetAdd(Label.create("Bottom:").stretch());
+		mainSizer.add(Label.create("Bottom:").stretch());
 		final Slider bottomSlider = Slider.create().min(-128.0f).max(128.0f).value(this.minBrush)
 				.stretch();
 		bottomSlider.onChange(value -> ToolMapHeight.onCallbackMinChange(this, value.floatValue()));
-		mainSizer.subWidgetAdd(bottomSlider);
+		mainSizer.add(bottomSlider);
 
 		return mainSizer;
 	}

@@ -28,17 +28,17 @@ final class LabRow extends LinearLayout {
 
 	/**
 	 * Add a piece that may be narrower than its text: {@code label} itself, or the button that holds it (a piece
-	 * that keeps its width is added with {@link #subWidgetAdd}).
+	 * that keeps its width is added with {@link #add}).
 	 */
 	void addShrinking(final Widget piece, final LabLabel label) {
 		this.shrinking.put(piece, label);
-		subWidgetAdd(piece);
+		add(piece);
 	}
 
 	@Override
-	public void onChangeSize() {
-		markToRedraw();
-		final List<Widget> pieces = this.subWidget;
+	protected void onLayout() {
+		requestRedraw();
+		final List<Widget> pieces = this.getChildren();
 		final int count = pieces.size();
 		final float[] least = new float[count];
 		final float[] natural = new float[count];
@@ -48,11 +48,11 @@ final class LabRow extends LinearLayout {
 			if (piece == null || !piece.isVisible()) {
 				continue;
 			}
-			least[i] = piece.getCalculateMinSize().x();
+			least[i] = piece.getMeasuredMinSize().x();
 			final LabLabel label = this.shrinking.get(piece);
 			// A button wants its label's whole text and its own borders.
 			natural[i] = label == null ? least[i]
-					: least[i] + Math.max(0.0f, label.naturalWidth() - label.getCalculateMinSize().x());
+					: least[i] + Math.max(0.0f, label.naturalWidth() - label.getMeasuredMinSize().x());
 			// In this row a piece that stretches (the panel's wide pieces) takes a share of the free width.
 			expand[i] = piece.getGrow() > 0.0f || piece.isStretch();
 		}
@@ -67,11 +67,10 @@ final class LabRow extends LinearLayout {
 				continue;
 			}
 			final float width = (float) Math.floor(widths[i]);
-			final float pieceHeight = Math.min(height, piece.getCalculateMinSize().y());
+			final float pieceHeight = Math.min(height, piece.getMeasuredMinSize().y());
 			final float y = bottom + (height - pieceHeight) * 0.5f;
-			piece.setOrigin(new Vector2f((float) Math.floor(x), (float) Math.floor(y)));
-			piece.setSize(new Vector2f(width, (float) Math.floor(pieceHeight)));
-			piece.onChangeSize();
+			placeChild(piece, new Vector2f((float) Math.floor(x), (float) Math.floor(y)),
+					new Vector2f(width, (float) Math.floor(pieceHeight)));
 			x += width;
 		}
 	}

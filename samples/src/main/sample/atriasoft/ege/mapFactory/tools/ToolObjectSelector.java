@@ -103,23 +103,23 @@ public class ToolObjectSelector implements MapToolInterface {
 		final Column mainSizer = Column.create().grow();
 
 		// Title
-		mainSizer.subWidgetAdd(Label.create("Object Selection").stretch());
+		mainSizer.add(Label.create("Object Selection").stretch());
 
 		// Rotation slider
-		mainSizer.subWidgetAdd(Label.create("Rotation:").stretch());
+		mainSizer.add(Label.create("Rotation:").stretch());
 
 		final Slider rotationSlider = Slider.create().min(0.0f).max(360.0f).value(this.objectRotation)
 				.stretch();
 		rotationSlider.onChange(value -> ToolObjectSelector.onRotationChanged(this, value.floatValue()));
-		mainSizer.subWidgetAdd(rotationSlider);
+		mainSizer.add(rotationSlider);
 
 		// Scale slider
-		mainSizer.subWidgetAdd(Label.create("Scale:").stretch());
+		mainSizer.add(Label.create("Scale:").stretch());
 
 		this.scaleSlider = Slider.create().min(0.1f).max(5.0f).value(this.objectScale)
 				.stretch();
 		this.scaleSlider.onChange(value -> ToolObjectSelector.onScaleChanged(this, value.floatValue()));
-		mainSizer.subWidgetAdd(this.scaleSlider);
+		mainSizer.add(this.scaleSlider);
 
 		return mainSizer;
 	}

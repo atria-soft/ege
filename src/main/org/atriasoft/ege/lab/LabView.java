@@ -172,10 +172,10 @@ public final class LabView extends Widget implements LabReporter {
 	private boolean detached;
 
 	public LabView() {
-		this.propertyCanFocus = true;
+		this.setFocusable(true);
 		// The old Window gave its content the whole slot whatever expand/fill said; now it must ask for it.
 		setStretch(true);
-		setMouseLimit(2);
+		setMaxClickCount(2);
 		this.env.addCamera("default", this.egeCamera);
 		this.projection.setAngleViewRad(FOV_X);
 		final ShadowConfig config = this.env.getEngineShadow().getConfig();
@@ -192,7 +192,7 @@ public final class LabView extends Widget implements LabReporter {
 		this.controls.setReporter(this);
 		reserveKitKeys(this.controls);
 		this.human = humanBeside(null);
-		markToRedraw();
+		requestRedraw();
 	}
 
 	/** The keys of the kit's own controls, kept before a lab declares its controls. */
@@ -727,21 +727,21 @@ public final class LabView extends Widget implements LabReporter {
 	// ---- Widget ------------------------------------------------------------------------------------------
 
 	@Override
-	public void calculateMinMaxSize() {
-		super.calculateMinMaxSize();
+	protected void measure() {
+		super.measure();
 		this.minSize = MIN_SIZE;
 	}
 
 	@Override
-	public void onChangeSize() {
-		super.onChangeSize();
+	protected void onLayout() {
+		super.onLayout();
 		this.projection.updateMatrix(getSize());
 	}
 
 	/** Each frame: the camera keys, the update of the lab, the watched files, the panels; asks the next frame. */
 	@Override
-	public void onRegenerateDisplay() {
-		needRedraw();
+	protected void onRegenerateDisplay() {
+		consumeRedraw();
 		if (!this.detached) {
 			final long now = System.nanoTime();
 			final float seconds = this.lastNanos == 0L ? 0.0f : (float) Math.min(0.25, (now - this.lastNanos) * 1.0e-9);
@@ -777,7 +777,7 @@ public final class LabView extends Widget implements LabReporter {
 			this.panel.build(getSize(), infoLines(), helpLines(), this.fourViews);
 		}
 		// The next frame (the picture moves: a growing model, a held key, a build that comes).
-		markToRedraw();
+		requestRedraw();
 	}
 
 	/** Once a second, the watched files. */
@@ -977,7 +977,7 @@ public final class LabView extends Widget implements LabReporter {
 	}
 
 	@Override
-	public boolean onEventInput(final EventInput event) {
+	protected boolean onEventInput(final EventInput event) {
 		final Vector2f position = relativePosition(event.pos());
 		final int button = event.inputId();
 		if ((button == 4 || button == 5) && event.status() == KeyStatus.down) {
@@ -1043,7 +1043,7 @@ public final class LabView extends Widget implements LabReporter {
 		switch (event.status()) {
 			case down -> {
 				// A text field of the panel typed into gives the keys back.
-				keepFocus();
+				requestFocus();
 				final boolean first = this.pointerButton == 0 && this.dragFrom == null;
 				if (first) {
 					// No press held: the quarter under the pointer.

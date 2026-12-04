@@ -91,7 +91,7 @@ final class LabWindow extends Window {
 			this.view.report("the controls of the view", e);
 		}
 		this.view.attach(this.lab);
-		this.panel = new LabPanelWidgets(this.view.controls(), this.view::keepFocus);
+		this.panel = new LabPanelWidgets(this.view.controls(), this.view::requestFocus);
 		try {
 			this.panel.sync();
 		} catch (final Throwable e) {
@@ -101,7 +101,7 @@ final class LabWindow extends Window {
 		// The width of the panel as the user left it for this lab (none for a lab that could not be made).
 		final Path settings = made != null ? LabSettings.file(LabSettings.folder(), made.getClass()) : null;
 		final LabPanelSize width = new LabPanelSize(LabSettings.panelWidth(settings));
-		setSubWidget(new LabSplit(this.view, this.panel.widget(), width, () -> {
+		setContent(new LabSplit(this.view, this.panel.widget(), width, () -> {
 			if (settings != null) {
 				LabSettings.savePanelWidth(settings, width.chosen());
 			}
@@ -122,7 +122,7 @@ final class LabWindow extends Window {
 	}
 
 	@Override
-	public boolean onEventShortCut(final KeySpecial special, final Character value, final KeyKeyboard type,
+	protected boolean onEventShortCut(final KeySpecial special, final Character value, final KeyKeyboard type,
 			final boolean isDown) {
 		final LabKeyRepeat.Press press = this.repeats.onKey(type, value, isDown, System.nanoTime() * 1.0e-9);
 		// Shift held (its own key, or with another one): a walker runs.
@@ -145,7 +145,7 @@ final class LabWindow extends Window {
 			// A text field has the focus: the keys are its own, but the controls with Control (the field types nothing
 			// with Control: Ctrl+S saves); Escape or Tab gives the focus back to the view.
 			if (isDown && type == KeyKeyboard.CHARACTER && value != null && (value == '\u001b' || value == '\t')) {
-				this.view.keepFocus();
+				this.view.requestFocus();
 				return true;
 			}
 			return ctrl && !other && isDown && this.view.controls().press(type, value, true, repeat);
@@ -168,7 +168,7 @@ final class LabWindow extends Window {
 
 	/** Whether a text field has the focus (the keys go to it). */
 	static boolean typing() {
-		final Widget focused = Ewol.getContext().getWidgetManager().focusGet();
+		final Widget focused = Ewol.getContext().getFocusedWidget();
 		return focused instanceof TextField && focused.isFocused();
 	}
 

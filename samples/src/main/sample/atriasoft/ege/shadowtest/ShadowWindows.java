@@ -133,10 +133,10 @@ public class ShadowWindows extends Window {
 				.splitPosition(0.78f)
 				.separatorSize(4)
 				.minSizes(300, 180);
-		splitPane.setFirstWidget(this.scene);
-		splitPane.setSecondWidget(controlPanel);
+		splitPane.setFirst(this.scene);
+		splitPane.setSecond(controlPanel);
 
-		setSubWidget(splitPane);
+		setContent(splitPane);
 	}
 
 	private LinearLayout createControlPanel() {
@@ -144,21 +144,21 @@ public class ShadowWindows extends Window {
 
 		// --- Title ---
 		final Label title = new Label("").markup("<b>Shadow Debug Controls</b>");
-		panel.subWidgetAdd(title);
+		panel.add(title);
 
 		// --- Sun/Moon control section ---
 		final Label sunSectionLabel = new Label("").markup("<b>Sun / Moon</b>");
-		panel.subWidgetAdd(sunSectionLabel);
+		panel.add(sunSectionLabel);
 
 		// Pause/Resume button
 		this.pauseButton = Button.create("Pause");
 		this.pauseButton.setStretch(true);
 		this.pauseButton.onClick(() -> ShadowWindows.onPauseClicked(this));
-		panel.subWidgetAdd(this.pauseButton);
+		panel.add(this.pauseButton);
 
 		// Angle slider (0-360 degrees)
 		this.angleLabel = new Label("Angle: 45.0");
-		panel.subWidgetAdd(this.angleLabel);
+		panel.add(this.angleLabel);
 
 		this.angleSlider = Slider.create()
 				.range(0, 360)
@@ -166,12 +166,12 @@ public class ShadowWindows extends Window {
 				.step(1.0f);
 		this.angleSlider.setStretch(true);
 		this.angleSlider.onChange(value -> ShadowWindows.onAngleChanged(this, value.floatValue()));
-		panel.subWidgetAdd(this.angleSlider);
+		panel.add(this.angleSlider);
 
 		// Inclination slider (0-90 degrees) — orbital tilt (summer/winter)
 		final float initialInclinationDeg = (float) (0.1 * 180.0 / Math.PI);
 		this.inclinationLabel = new Label(String.format("Inclination: %.1f", initialInclinationDeg));
-		panel.subWidgetAdd(this.inclinationLabel);
+		panel.add(this.inclinationLabel);
 
 		this.inclinationSlider = Slider.create()
 				.range(0, 90)
@@ -179,38 +179,38 @@ public class ShadowWindows extends Window {
 				.step(1.0f);
 		this.inclinationSlider.setStretch(true);
 		this.inclinationSlider.onChange(value -> ShadowWindows.onInclinationChanged(this, value.floatValue()));
-		panel.subWidgetAdd(this.inclinationSlider);
+		panel.add(this.inclinationSlider);
 
 		// --- Wireframe section ---
 		final Label wireSectionLabel = new Label("").markup("<b>Wireframe</b>");
-		panel.subWidgetAdd(wireSectionLabel);
+		panel.add(wireSectionLabel);
 
 		// Camera frustum wireframe
 		final CheckBox frustumCheck = CheckBox.create("Camera Frustum");
 		frustumCheck.setStretch(true);
 		frustumCheck.onChange(checked -> ShadowWindows.onFrustumToggled(this, checked));
-		panel.subWidgetAdd(frustumCheck);
+		panel.add(frustumCheck);
 
 		// Light AABB wireframe
 		final CheckBox aabbCheck = CheckBox.create("Light AABB");
 		aabbCheck.setStretch(true);
 		aabbCheck.onChange(checked -> ShadowWindows.onLightAABBToggled(this, checked));
-		panel.subWidgetAdd(aabbCheck);
+		panel.add(aabbCheck);
 
 		// Sun direction line
 		final CheckBox sunDirCheck = CheckBox.create("Sun Direction")
 				.checked(true);
 		sunDirCheck.setStretch(true);
 		sunDirCheck.onChange(checked -> ShadowWindows.onSunDirectionToggled(this, checked));
-		panel.subWidgetAdd(sunDirCheck);
+		panel.add(sunDirCheck);
 
 		// --- Shadow Quality section ---
 		final Label shadowSectionLabel = new Label("").markup("<b>Shadow Quality</b>");
-		panel.subWidgetAdd(shadowSectionLabel);
+		panel.add(shadowSectionLabel);
 
 		// Cascade count slider (1-4)
 		this.cascadeLabel = new Label("Cascades: 3");
-		panel.subWidgetAdd(this.cascadeLabel);
+		panel.add(this.cascadeLabel);
 
 		final Slider cascadeSlider = Slider.create()
 				.range(1, 4)
@@ -218,33 +218,33 @@ public class ShadowWindows extends Window {
 				.step(1.0f);
 		cascadeSlider.setStretch(true);
 		cascadeSlider.onChange(value -> ShadowWindows.onCascadeCountChanged(this, value.floatValue()));
-		panel.subWidgetAdd(cascadeSlider);
+		panel.add(cascadeSlider);
 
 		// PCF cycle button
 		this.pcfButton = Button.create("PCF: medium (3x3)");
 		this.pcfButton.setStretch(true);
 		this.pcfButton.onClick(() -> ShadowWindows.onPcfCycleClicked(this));
-		panel.subWidgetAdd(this.pcfButton);
+		panel.add(this.pcfButton);
 
 		// Debug thumbnails checkbox
 		final CheckBox thumbnailsCheck = CheckBox.create("Debug Thumbnails")
 				.checked(true);
 		thumbnailsCheck.setStretch(true);
 		thumbnailsCheck.onChange(checked -> ShadowWindows.onThumbnailsToggled(this, checked));
-		panel.subWidgetAdd(thumbnailsCheck);
+		panel.add(thumbnailsCheck);
 
 		// --- Street Lamps section ---
 		final Label lampSectionLabel = new Label("").markup("<b>Street Lamps</b>");
-		panel.subWidgetAdd(lampSectionLabel);
+		panel.add(lampSectionLabel);
 
 		final CheckBox lampsCheck = CheckBox.create("Lamps On")
 				.checked(true);
 		lampsCheck.setStretch(true);
 		lampsCheck.onChange(checked -> ShadowWindows.onLampsToggled(this, checked));
-		panel.subWidgetAdd(lampsCheck);
+		panel.add(lampsCheck);
 
 		this.lampIntensityLabel = new Label("Intensity: 1.0");
-		panel.subWidgetAdd(this.lampIntensityLabel);
+		panel.add(this.lampIntensityLabel);
 
 		final Slider intensitySlider = Slider.create()
 				.range(0, 2)
@@ -252,23 +252,23 @@ public class ShadowWindows extends Window {
 				.step(0.1f);
 		intensitySlider.setStretch(true);
 		intensitySlider.onChange(value -> ShadowWindows.onLampIntensityChanged(this, value.floatValue()));
-		panel.subWidgetAdd(intensitySlider);
+		panel.add(intensitySlider);
 
 		// --- Info section ---
 		final Label infoSectionLabel = new Label("").markup("<b>Info</b>");
-		panel.subWidgetAdd(infoSectionLabel);
+		panel.add(infoSectionLabel);
 
 		this.infoLabel = new Label("Sun: ...");
 		this.infoLabel.setStretch(true);
 		// The text is longer than the panel: cap its least width so that it is cut, not the panel widened.
 		this.infoLabel.maxWidth(200);
-		panel.subWidgetAdd(this.infoLabel);
+		panel.add(this.infoLabel);
 
 		return panel;
 	}
 
 	@Override
-	public void onRegenerateDisplay() {
+	protected void onRegenerateDisplay() {
 		super.onRegenerateDisplay();
 		// Update info label with sun/moon state
 		if (this.infoLabel != null && this.scene != null) {

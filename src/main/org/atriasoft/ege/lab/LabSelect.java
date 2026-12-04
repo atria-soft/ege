@@ -16,17 +16,16 @@ final class LabSelect extends Select<String> {
 		final LabLabel label = LabLabel.shrinking("");
 		label.setGrow(1.0f);
 		label.setStretch(true);
-		this.contentSizer.subWidgetReplace(this.displayLabel, label);
 		this.shown = label;
-		updateDisplayLabel();
+		setDisplay(label);
 	}
 
 	@Override
-	protected void updateDisplayLabel() {
+	protected void updateDisplay() {
 		if (this.shown == null) {
 			return;
 		}
 		final int index = getSelectedIndex();
-		this.shown.setText(index >= 0 && index < this.items.size() ? this.items.get(index) : "");
+		this.shown.setText(index >= 0 ? getItem(index) : "");
 	}
 }

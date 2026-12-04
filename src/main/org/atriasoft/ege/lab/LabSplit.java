@@ -39,9 +39,9 @@ final class LabSplit extends MultiContainer {
 		this.remember = remember;
 		this.splitter = new LabSplitter(this);
 		setStretch(true);
-		subWidgetAdd(view);
-		subWidgetAdd(this.splitter);
-		subWidgetAdd(panel);
+		add(view);
+		add(this.splitter);
+		add(panel);
 	}
 
 	/** The splitter is pressed at {@code x} (pixels from the left of the window): a drag starts. */
@@ -53,7 +53,7 @@ final class LabSplit extends MultiContainer {
 	void dragTo(final float x) {
 		if (this.width.dragTo(x, this.size.x())) {
 			this.placeAgain = true;
-			markToRedraw();
+			requestRedraw();
 		}
 	}
 
@@ -68,25 +68,25 @@ final class LabSplit extends MultiContainer {
 	void resetWidth() {
 		this.width.reset();
 		this.placeAgain = true;
-		markToRedraw();
+		requestRedraw();
 		this.remember.run();
 	}
 
 	@Override
-	public void calculateMinMaxSize() {
+	protected void measure() {
 		float height = 0.0f;
-		for (final Widget piece : this.subWidget) {
-			piece.calculateMinMaxSize();
-			height = Math.max(height, piece.getCalculateMinSize().y());
+		for (final Widget piece : this.getChildren()) {
+			measureChild(piece);
+			height = Math.max(height, piece.getMeasuredMinSize().y());
 		}
-		this.minSize = new Vector2f(this.view.getCalculateMinSize().x() + LabPanelSize.SPLITTER + LabPanelSize.MIN,
+		this.minSize = new Vector2f(this.view.getMeasuredMinSize().x() + LabPanelSize.SPLITTER + LabPanelSize.MIN,
 				height);
 		this.maxSize = Vector2f.MAX_VALUE;
 	}
 
 	@Override
-	public void onChangeSize() {
-		markToRedraw();
+	protected void onLayout() {
+		requestRedraw();
 		this.placeAgain = false;
 		final float total = (float) Math.floor(this.size.x());
 		final float panelWidth = Math.min(total, this.width.shown(total));
@@ -99,9 +99,8 @@ final class LabSplit extends MultiContainer {
 	}
 
 	private void place(final Widget piece, final Vector2f at, final float pieceWidth) {
-		piece.setOrigin(Vector2f.clipInt(at));
-		piece.setSize(new Vector2f((float) Math.floor(pieceWidth), (float) Math.floor(this.size.y())));
-		piece.onChangeSize();
+		placeChild(piece, Vector2f.clipInt(at),
+				new Vector2f((float) Math.floor(pieceWidth), (float) Math.floor(this.size.y())));
 	}
 
 	/**
@@ -112,18 +111,18 @@ final class LabSplit extends MultiContainer {
 	@Override
 	protected boolean onEventInput(final EventInput event) {
 		if (event.status() == KeyStatus.down && event.inputId() >= 1 && event.inputId() <= 3) {
-			this.view.keepFocus();
+			this.view.requestFocus();
 		}
 		return false;
 	}
 
 	/** Each frame: the three placed again when the splitter moved since, then drawn as they are. */
 	@Override
-	public void onRegenerateDisplay() {
-		// Clears the flag, so that the next markToRedraw asks for a frame.
-		needRedraw();
+	protected void onRegenerateDisplay() {
+		// Clears the flag, so that the next requestRedraw asks for a frame.
+		consumeRedraw();
 		if (this.placeAgain) {
-			onChangeSize();
+			onLayout();
 		}
 		super.onRegenerateDisplay();
 	}

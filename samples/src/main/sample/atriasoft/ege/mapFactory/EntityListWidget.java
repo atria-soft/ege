@@ -39,7 +39,7 @@ public class EntityListWidget extends AbstractCellList {
 		this.colorIdBackground1 = this.colorProperty.request("background1");
 		this.colorIdBackground2 = this.colorProperty.request("background2");
 		this.colorIdBackgroundSelected = this.colorProperty.request("selected");
-		setMouseLimit(1);
+		setMaxClickCount(1);
 	}
 
 	@Override
@@ -99,7 +99,7 @@ public class EntityListWidget extends AbstractCellList {
 				final Entity entity = this.map.placedEntities.get(index);
 				LOGGER.info("Entity selected from list: {}", index);
 				this.onEntitySelected.accept(entity);
-				markToRedraw();
+				requestRedraw();
 				return true;
 			}
 		}
@@ -107,7 +107,7 @@ public class EntityListWidget extends AbstractCellList {
 	}
 
 	public void refresh() {
-		markToRedraw();
+		requestRedraw();
 	}
 
 	public void setSelectedEntity(final Entity entity) {
@@ -116,6 +116,6 @@ public class EntityListWidget extends AbstractCellList {
 		} else {
 			this.selectedLine = this.map.placedEntities.indexOf(entity);
 		}
-		markToRedraw();
+		requestRedraw();
 	}
 }

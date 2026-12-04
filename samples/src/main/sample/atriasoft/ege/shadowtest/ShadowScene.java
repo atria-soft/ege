@@ -299,8 +299,8 @@ public class ShadowScene extends EgeScene {
 	}
 
 	@Override
-	public void onChangeSize() {
-		super.onChangeSize();
+	public void onLayout() {
+		super.onLayout();
 		// Update shadow engine aspect ratio when widget is resized
 		if (this.engineShadow != null && this.size.x() > 0 && this.size.y() > 0) {
 			this.engineShadow.setCameraAspectRatio(this.size.x() / this.size.y());

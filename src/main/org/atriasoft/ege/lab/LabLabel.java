@@ -61,7 +61,7 @@ final class LabLabel extends Widget {
 		this.colors = own(ResourceColorFile.create(new Uri("THEME", "/color/Label.json", "ewol")));
 		this.foreground = this.colors != null ? this.colors.request("foreground") : -1;
 		this.background = this.colors != null ? this.colors.request("background") : -1;
-		setMouseLimit(1);
+		setMaxClickCount(1);
 		setFocusable(false);
 		setAlign(Alignment.LEFT);
 	}
@@ -83,8 +83,8 @@ final class LabLabel extends Widget {
 			return;
 		}
 		this.value = value;
-		markToRedraw();
-		requestUpdateSize();
+		requestRedraw();
+		requestLayout();
 	}
 
 	/** The width it would like: its whole text, pixels (known once laid out). */
@@ -108,8 +108,8 @@ final class LabLabel extends Widget {
 	}
 
 	@Override
-	public void calculateMinMaxSize() {
-		super.calculateMinMaxSize();
+	protected void measure() {
+		super.measure();
 		// Whole pixels: the parents give whole widths, a fraction short would shorten the text.
 		this.natural = (float) Math.ceil(Math.max(this.leastWish, measure(this.value) + SIDES));
 		final float width = this.shrinks ? Math.min(this.natural, FLOOR) : this.natural;
@@ -123,7 +123,7 @@ final class LabLabel extends Widget {
 	}
 
 	@Override
-	public boolean onEventInput(final EventInput event) {
+	protected boolean onEventInput(final EventInput event) {
 		if (event.inputId() == 1 && event.status() == KeyStatus.pressSingle) {
 			this.signalPressed.emit();
 			return true;
@@ -132,8 +132,8 @@ final class LabLabel extends Widget {
 	}
 
 	@Override
-	public void onRegenerateDisplay() {
-		if (!needRedraw()) {
+	protected void onRegenerateDisplay() {
+		if (!consumeRedraw()) {
 			return;
 		}
 		this.text.clear();

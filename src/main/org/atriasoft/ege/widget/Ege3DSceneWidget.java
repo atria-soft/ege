@@ -44,12 +44,12 @@ public class Ege3DSceneWidget extends Widget {
 	 * Constructor
 	 */
 	public Ege3DSceneWidget() {
-		this.propertyCanFocus = true;
+		this.setFocusable(true);
 		// The old Window gave its content the whole slot whatever expand/fill said; now it must ask for it.
 		setStretch(true);
-		markToRedraw();
+		requestRedraw();
 		// can not support multiple click...
-		setMouseLimit(2);
+		setMaxClickCount(2);
 		this.env = new Environement();
 
 		// default camera....
@@ -62,14 +62,14 @@ public class Ege3DSceneWidget extends Widget {
 
 		// Ensure the 3D scene is refreshed even when no other widget triggers a redraw: a timer of this widget (it runs
 		// while the view is in the displayed window and stops with the widget)
-		every(Duration.ofMillis(100), this::markToRedraw);
+		every(Duration.ofMillis(100), this::requestRedraw);
 	}
 
 	@Override
-	public void destroy() {
+	public void dispose() {
 		// the targets of the passes of the views, back to the device (destroyLater)
 		this.env.release();
-		super.destroy();
+		super.dispose();
 	}
 
 	public Environement getEnvironement() {
@@ -89,9 +89,9 @@ public class Ege3DSceneWidget extends Widget {
 	}
 
 	@Override
-	public void calculateMinMaxSize() {
+	protected void measure() {
 		// call main class
-		super.calculateMinMaxSize();
+		super.measure();
 		this.minSize = Vector2f.VALUE_128;
 	}
 
@@ -103,8 +103,8 @@ public class Ege3DSceneWidget extends Widget {
 	}
 
 	@Override
-	public void onChangeSize() {
-		super.onChangeSize();
+	protected void onLayout() {
+		super.onLayout();
 		// update the projection matrix on the view size;
 		this.projection.updateMatrix(getSize());
 	}
@@ -141,27 +141,27 @@ public class Ege3DSceneWidget extends Widget {
 	}
 
 	@Override
-	public boolean onEventEntry(final EventEntry event) {
+	protected boolean onEventEntry(final EventEntry event) {
 		this.env.onKeyboard(event.specialKey(), event.type(), event.getChar(), event.status());
 		return true;
 	}
 
 	@Override
-	public boolean onEventInput(final EventInput event) {
-		keepFocus();
+	protected boolean onEventInput(final EventInput event) {
+		requestFocus();
 		final Vector2f relPos = relativePosition(event.pos());
 		this.env.onPointer(event.specialKey(), event.type(), event.inputId(), relPos, event.status());
 		return true;
 	}
 
 	@Override
-	public void onRegenerateDisplay() {
-		// IMPORTANT: needRedraw() resets the internal needRegenerateDisplay flag.
-		// Without this call, markToRedraw() short-circuits (the flag is already true)
+	protected void onRegenerateDisplay() {
+		// IMPORTANT: consumeRedraw() resets the internal needRegenerateDisplay flag.
+		// Without this call, requestRedraw() short-circuits (the flag is already true)
 		// and never notifies the WidgetManager that a redraw is needed, causing the
 		// render loop to skip drawing this widget entirely.
-		needRedraw();
+		consumeRedraw();
 		this.env.periodicCall();
-		markToRedraw();
+		requestRedraw();
 	}
 }

@@ -143,7 +143,7 @@ public class MainWindows extends Window {
 
 	private void showToolsPanel() {
 		this.showingEntityList = false;
-		this.rightScrollView.setSubWidget(this.sizerMenu);
+		this.rightScrollView.setContent(this.sizerMenu);
 		selectTool(this.currentToolIndex);
 	}
 
@@ -153,7 +153,7 @@ public class MainWindows extends Window {
 			this.entityListWidget = new EntityListWidget(this.scene.getMap(), this::onEntitySelectedFromList);
 		}
 		this.entityListWidget.refresh();
-		this.rightScrollView.setSubWidget(this.entityListWidget);
+		this.rightScrollView.setContent(this.entityListWidget);
 	}
 
 	private void onEntitySelectedFromList(final org.atriasoft.ege.Entity entity) {
@@ -185,16 +185,16 @@ public class MainWindows extends Window {
 		this.showingEntityList = false;
 
 		// Ensure tools panel is shown in the scroll view
-		this.rightScrollView.setSubWidget(this.sizerMenu);
+		this.rightScrollView.setContent(this.sizerMenu);
 
 		// Clear previous tool widget
-		this.sizerMenu.subWidgetRemoveAll();
+		this.sizerMenu.clear();
 
 		// Set new tool
 		final MapToolInterface tool = this.tools.get(index);
 		this.scene.setCurrentTool(tool);
 		final Widget toolDisplay = tool.getWidget();
-		this.sizerMenu.subWidgetAdd(toolDisplay);
+		this.sizerMenu.add(toolDisplay);
 
 		// Sync Select dropdown (does not emit signal, no feedback loop)
 		this.toolSelect.setSelectedIndex(index);
@@ -215,7 +215,7 @@ public class MainWindows extends Window {
 		
 		// Main vertical layout: toolbar on top, split pane below
 		final LinearLayout mainLayout = new LinearLayout(DisplayMode.VERTICAL);
-		setSubWidget(mainLayout);
+		setContent(mainLayout);
 		
 		// Register available tools
 		this.tools.add(new ToolMapHeight());
@@ -265,60 +265,60 @@ public class MainWindows extends Window {
 					popup.disabledItem("Select All");
 					return popup;
 				});
-		mainLayout.subWidgetAdd(menuBar);
+		mainLayout.add(menuBar);
 
 		// Toolbar (horizontal bar with icon buttons, limited to 50px height)
 		final LinearLayout toolbar = new LinearLayout(DisplayMode.HORIZONTAL);
 		toolbar.maxHeight(50);
-		mainLayout.subWidgetAdd(toolbar);
+		mainLayout.add(toolbar);
 		
 		final Button btnHeight = Button.create();
 		btnHeight.maxSize(30, 30);
-		btnHeight.setSubWidget(Icon.create("pencil").iconSize(24));
+		btnHeight.setContent(Icon.create("pencil").iconSize(24));
 		btnHeight.onClick(() -> MainWindows.onToolButton0(this));
-		toolbar.subWidgetAdd(btnHeight);
+		toolbar.add(btnHeight);
 		this.toolButtons.add(btnHeight);
 		
 		final Button btnPlacer = Button.create();
 		btnPlacer.maxSize(30, 30);
-		btnPlacer.setSubWidget(Icon.create("add").iconSize(24));
+		btnPlacer.setContent(Icon.create("add").iconSize(24));
 		btnPlacer.onClick(() -> MainWindows.onToolButton1(this));
-		toolbar.subWidgetAdd(btnPlacer);
+		toolbar.add(btnPlacer);
 		this.toolButtons.add(btnPlacer);
 		
 		final Button btnSelector = Button.create();
 		btnSelector.maxSize(30, 30);
-		btnSelector.setSubWidget(Icon.create("search").iconSize(24));
+		btnSelector.setContent(Icon.create("search").iconSize(24));
 		btnSelector.onClick(() -> MainWindows.onToolButton2(this));
-		toolbar.subWidgetAdd(btnSelector);
+		toolbar.add(btnSelector);
 		this.toolButtons.add(btnSelector);
 
 		// SplitPane with scene on the left and menu on the right
 		final SplitPane splitPane = SplitPane.horizontal().splitPosition(0.75f).separatorSize(6).minSizes(200, 150)
 				.grow();
-		mainLayout.subWidgetAdd(splitPane);
+		mainLayout.add(splitPane);
 		
 		this.scene = new ApplScene();
 		this.scene.setStretch(true);
-		splitPane.setFirstWidget(this.scene);
+		splitPane.setFirst(this.scene);
 		
 		// Right panel: Select on top, ScrollView below
 		final LinearLayout rightPanel = new LinearLayout(DisplayMode.VERTICAL);
-		splitPane.setSecondWidget(rightPanel);
+		splitPane.setSecond(rightPanel);
 		
 		// Tool selector dropdown (synced with toolbar)
 		this.toolSelect = Select.create("Height Map", "Object Placer", "Object Selector").selectedIndex(0)
 				.stretch();
 		this.toolSelect.onIndexChange(index -> MainWindows.onToolSelectionChanged(this, index));
-		rightPanel.subWidgetAdd(this.toolSelect);
+		rightPanel.add(this.toolSelect);
 		
 		// ScrollView for the tool options (vertical only)
 		this.rightScrollView = new ScrollView();
 		this.rightScrollView.setShowHorizontal(false);
-		rightPanel.subWidgetAdd(this.rightScrollView);
+		rightPanel.add(this.rightScrollView);
 
 		this.sizerMenu = new LinearLayout(DisplayMode.VERTICAL);
-		this.rightScrollView.setSubWidget(this.sizerMenu);
+		this.rightScrollView.setContent(this.sizerMenu);
 		
 		// Set default tool
 		selectTool(0);

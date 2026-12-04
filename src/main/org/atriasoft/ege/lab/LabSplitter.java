@@ -36,13 +36,13 @@ final class LabSplitter extends Widget {
 	LabSplitter(final LabSplit split) {
 		this.split = split;
 		// A double click is told (pressDouble).
-		setMouseLimit(2);
+		setMaxClickCount(2);
 		setFocusable(false);
 	}
 
 	@Override
-	public void calculateMinMaxSize() {
-		super.calculateMinMaxSize();
+	protected void measure() {
+		super.measure();
 		this.minSize = new Vector2f(LabPanelSize.SPLITTER, 0.0f);
 	}
 
@@ -52,8 +52,8 @@ final class LabSplitter extends Widget {
 	}
 
 	@Override
-	public void onRegenerateDisplay() {
-		if (!needRedraw()) {
+	protected void onRegenerateDisplay() {
+		if (!consumeRedraw()) {
 			return;
 		}
 		this.drawing.clear();
@@ -84,7 +84,7 @@ final class LabSplitter extends Widget {
 			final boolean next = event.status() != KeyStatus.leave;
 			if (next != this.over) {
 				this.over = next;
-				markToRedraw();
+				requestRedraw();
 			}
 			return true;
 		}
@@ -98,7 +98,7 @@ final class LabSplitter extends Widget {
 				this.split.dragStarts(event.pos().x());
 				// No leave nor enter while it is dragged across the view or the panel.
 				grabEvents();
-				markToRedraw();
+				requestRedraw();
 			}
 			case move -> {
 				if (this.dragging) {
@@ -111,7 +111,7 @@ final class LabSplitter extends Widget {
 					// Lit until the pointer moves off it (ewol then tells it leave).
 					this.over = true;
 					this.split.dropped();
-					markToRedraw();
+					requestRedraw();
 				}
 			}
 			case pressDouble -> this.split.resetWidth();

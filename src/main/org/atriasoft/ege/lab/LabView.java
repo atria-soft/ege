@@ -171,6 +171,8 @@ public final class LabView extends Widget implements LabReporter {
 
 	public LabView() {
 		this.propertyCanFocus = true;
+		// The old Window gave its content the whole slot whatever expand/fill said; now it must ask for it.
+		setStretch(true);
 		setMouseLimit(2);
 		this.env.addCamera("default", this.egeCamera);
 		this.projection.setAngleViewRad(FOV_X);
@@ -726,7 +728,6 @@ public final class LabView extends Widget implements LabReporter {
 	public void calculateMinMaxSize() {
 		super.calculateMinMaxSize();
 		this.minSize = MIN_SIZE;
-		checkMinSize();
 	}
 
 	@Override

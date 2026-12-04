@@ -3,7 +3,6 @@ package sample.atriasoft.ege.shadowtest;
 import org.atriasoft.ewol.widget.LinearLayout;
 import org.atriasoft.ege.celestial.CelestialBody;
 import org.atriasoft.ege.shadow.ShadowConfig;
-import org.atriasoft.etk.math.Vector2b;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.ewol.widget.Button;
 import org.atriasoft.ewol.widget.CheckBox;
@@ -124,8 +123,7 @@ public class ShadowWindows extends Window {
 
 		// Create the 3D scene
 		this.scene = new ShadowScene();
-		this.scene.setExpand(Vector2b.TRUE);
-		this.scene.setFill(Vector2b.TRUE);
+		this.scene.setStretch(true);
 
 		// Create the control panel
 		final LinearLayout controlPanel = createControlPanel();
@@ -134,9 +132,7 @@ public class ShadowWindows extends Window {
 		final SplitPane splitPane = SplitPane.horizontal()
 				.splitPosition(0.78f)
 				.separatorSize(4)
-				.minSizes(300, 180)
-				.expand(true, true)
-				.fill(true, true);
+				.minSizes(300, 180);
 		splitPane.setFirstWidget(this.scene);
 		splitPane.setSecondWidget(controlPanel);
 
@@ -145,8 +141,6 @@ public class ShadowWindows extends Window {
 
 	private LinearLayout createControlPanel() {
 		final LinearLayout panel = new LinearLayout(DisplayMode.VERTICAL);
-		panel.setExpand(Vector2b.TRUE);
-		panel.setFill(Vector2b.TRUE);
 
 		// --- Title ---
 		final Label title = new Label("<b>Shadow Debug Controls</b>");
@@ -158,8 +152,7 @@ public class ShadowWindows extends Window {
 
 		// Pause/Resume button
 		this.pauseButton = Button.create("Pause");
-		this.pauseButton.setExpand(new Vector2b(true, false));
-		this.pauseButton.setFill(new Vector2b(true, false));
+		this.pauseButton.setStretch(true);
 		this.pauseButton.signalClick.connectAuto(this, ShadowWindows::onPauseClicked);
 		panel.subWidgetAdd(this.pauseButton);
 
@@ -171,8 +164,7 @@ public class ShadowWindows extends Window {
 				.range(0, 360)
 				.value(45.0f)
 				.step(1.0f);
-		this.angleSlider.setExpand(new Vector2b(true, false));
-		this.angleSlider.setFill(new Vector2b(true, false));
+		this.angleSlider.setStretch(true);
 		this.angleSlider.signalValue.connectAuto(this, ShadowWindows::onAngleChanged);
 		panel.subWidgetAdd(this.angleSlider);
 
@@ -185,8 +177,7 @@ public class ShadowWindows extends Window {
 				.range(0, 90)
 				.value(initialInclinationDeg)
 				.step(1.0f);
-		this.inclinationSlider.setExpand(new Vector2b(true, false));
-		this.inclinationSlider.setFill(new Vector2b(true, false));
+		this.inclinationSlider.setStretch(true);
 		this.inclinationSlider.signalValue.connectAuto(this, ShadowWindows::onInclinationChanged);
 		panel.subWidgetAdd(this.inclinationSlider);
 
@@ -196,23 +187,20 @@ public class ShadowWindows extends Window {
 
 		// Camera frustum wireframe
 		final CheckBox frustumCheck = CheckBox.create("Camera Frustum");
-		frustumCheck.setExpand(new Vector2b(true, false));
-		frustumCheck.setFill(new Vector2b(true, false));
+		frustumCheck.setStretch(true);
 		frustumCheck.signalValue.connectAuto(this, ShadowWindows::onFrustumToggled);
 		panel.subWidgetAdd(frustumCheck);
 
 		// Light AABB wireframe
 		final CheckBox aabbCheck = CheckBox.create("Light AABB");
-		aabbCheck.setExpand(new Vector2b(true, false));
-		aabbCheck.setFill(new Vector2b(true, false));
+		aabbCheck.setStretch(true);
 		aabbCheck.signalValue.connectAuto(this, ShadowWindows::onLightAABBToggled);
 		panel.subWidgetAdd(aabbCheck);
 
 		// Sun direction line
 		final CheckBox sunDirCheck = CheckBox.create("Sun Direction")
 				.checked(true);
-		sunDirCheck.setExpand(new Vector2b(true, false));
-		sunDirCheck.setFill(new Vector2b(true, false));
+		sunDirCheck.setStretch(true);
 		sunDirCheck.signalValue.connectAuto(this, ShadowWindows::onSunDirectionToggled);
 		panel.subWidgetAdd(sunDirCheck);
 
@@ -228,23 +216,20 @@ public class ShadowWindows extends Window {
 				.range(1, 4)
 				.value(3.0f)
 				.step(1.0f);
-		cascadeSlider.setExpand(new Vector2b(true, false));
-		cascadeSlider.setFill(new Vector2b(true, false));
+		cascadeSlider.setStretch(true);
 		cascadeSlider.signalValue.connectAuto(this, ShadowWindows::onCascadeCountChanged);
 		panel.subWidgetAdd(cascadeSlider);
 
 		// PCF cycle button
 		this.pcfButton = Button.create("PCF: medium (3x3)");
-		this.pcfButton.setExpand(new Vector2b(true, false));
-		this.pcfButton.setFill(new Vector2b(true, false));
+		this.pcfButton.setStretch(true);
 		this.pcfButton.signalClick.connectAuto(this, ShadowWindows::onPcfCycleClicked);
 		panel.subWidgetAdd(this.pcfButton);
 
 		// Debug thumbnails checkbox
 		final CheckBox thumbnailsCheck = CheckBox.create("Debug Thumbnails")
 				.checked(true);
-		thumbnailsCheck.setExpand(new Vector2b(true, false));
-		thumbnailsCheck.setFill(new Vector2b(true, false));
+		thumbnailsCheck.setStretch(true);
 		thumbnailsCheck.signalValue.connectAuto(this, ShadowWindows::onThumbnailsToggled);
 		panel.subWidgetAdd(thumbnailsCheck);
 
@@ -254,8 +239,7 @@ public class ShadowWindows extends Window {
 
 		final CheckBox lampsCheck = CheckBox.create("Lamps On")
 				.checked(true);
-		lampsCheck.setExpand(new Vector2b(true, false));
-		lampsCheck.setFill(new Vector2b(true, false));
+		lampsCheck.setStretch(true);
 		lampsCheck.signalValue.connectAuto(this, ShadowWindows::onLampsToggled);
 		panel.subWidgetAdd(lampsCheck);
 
@@ -266,8 +250,7 @@ public class ShadowWindows extends Window {
 				.range(0, 2)
 				.value(1.0f)
 				.step(0.1f);
-		intensitySlider.setExpand(new Vector2b(true, false));
-		intensitySlider.setFill(new Vector2b(true, false));
+		intensitySlider.setStretch(true);
 		intensitySlider.signalValue.connectAuto(this, ShadowWindows::onLampIntensityChanged);
 		panel.subWidgetAdd(intensitySlider);
 
@@ -276,8 +259,7 @@ public class ShadowWindows extends Window {
 		panel.subWidgetAdd(infoSectionLabel);
 
 		this.infoLabel = new Label("Sun: ...");
-		this.infoLabel.setExpand(new Vector2b(true, false));
-		this.infoLabel.setFill(new Vector2b(true, false));
+		this.infoLabel.setStretch(true);
 		panel.subWidgetAdd(this.infoLabel);
 
 		return panel;

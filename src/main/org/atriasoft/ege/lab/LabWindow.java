@@ -3,7 +3,6 @@ package org.atriasoft.ege.lab;
 import java.nio.file.Path;
 import java.util.function.Supplier;
 
-import org.atriasoft.etk.math.Vector2b;
 import org.atriasoft.ewol.Ewol;
 import org.atriasoft.ewol.widget.TextField;
 import org.atriasoft.ewol.widget.Widget;
@@ -72,8 +71,7 @@ final class LabWindow extends Window {
 	private boolean closed;
 
 	LabWindow(final Supplier<Lab> factory) {
-		this.view.setExpand(Vector2b.TRUE);
-		this.view.setFill(Vector2b.TRUE);
+		this.view.setStretch(true);
 		Lab made = null;
 		try {
 			made = factory.get();

@@ -1,6 +1,5 @@
 package org.atriasoft.ege.lab;
 
-import org.atriasoft.etk.math.Vector2b;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.ewol.event.EventInput;
 import org.atriasoft.ewol.widget.MultiContainer;
@@ -39,8 +38,7 @@ final class LabSplit extends MultiContainer {
 		this.width = width;
 		this.remember = remember;
 		this.splitter = new LabSplitter(this);
-		setExpand(Vector2b.TRUE);
-		setFill(Vector2b.TRUE);
+		setStretch(true);
 		subWidgetAdd(view);
 		subWidgetAdd(this.splitter);
 		subWidgetAdd(panel);
@@ -76,7 +74,6 @@ final class LabSplit extends MultiContainer {
 
 	@Override
 	public void calculateMinMaxSize() {
-		this.childrenGrow = Vector2b.FALSE;
 		float height = 0.0f;
 		for (final Widget piece : this.subWidget) {
 			piece.calculateMinMaxSize();
@@ -85,7 +82,6 @@ final class LabSplit extends MultiContainer {
 		this.minSize = new Vector2f(this.view.getCalculateMinSize().x() + LabPanelSize.SPLITTER + LabPanelSize.MIN,
 				height);
 		this.maxSize = Vector2f.MAX_VALUE;
-		checkMinSize();
 	}
 
 	@Override

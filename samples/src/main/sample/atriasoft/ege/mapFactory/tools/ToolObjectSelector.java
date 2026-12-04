@@ -100,24 +100,24 @@ public class ToolObjectSelector implements MapToolInterface {
 
 	@Override
 	public Widget getWidget() {
-		final Column mainSizer = Column.create().expand(true, true).fill(true, true);
+		final Column mainSizer = Column.create().grow();
 
 		// Title
-		mainSizer.subWidgetAdd(Label.create("Object Selection").expand(true, false).fill(true, false));
+		mainSizer.subWidgetAdd(Label.create("Object Selection").stretch());
 
 		// Rotation slider
-		mainSizer.subWidgetAdd(Label.create("Rotation:").expand(true, false).fill(true, false));
+		mainSizer.subWidgetAdd(Label.create("Rotation:").stretch());
 
 		final Slider rotationSlider = Slider.create().min(0.0f).max(360.0f).value(this.objectRotation)
-				.expand(true, false).fill(true, false);
+				.stretch();
 		rotationSlider.signalValue.connectAuto(this, ToolObjectSelector::onRotationChanged);
 		mainSizer.subWidgetAdd(rotationSlider);
 
 		// Scale slider
-		mainSizer.subWidgetAdd(Label.create("Scale:").expand(true, false).fill(true, false));
+		mainSizer.subWidgetAdd(Label.create("Scale:").stretch());
 
 		this.scaleSlider = Slider.create().min(0.1f).max(5.0f).value(this.objectScale)
-				.expand(true, false).fill(true, false);
+				.stretch();
 		this.scaleSlider.signalValue.connectAuto(this, ToolObjectSelector::onScaleChanged);
 		mainSizer.subWidgetAdd(this.scaleSlider);
 

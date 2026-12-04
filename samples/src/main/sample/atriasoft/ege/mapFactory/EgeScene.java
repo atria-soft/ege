@@ -50,6 +50,7 @@ public class EgeScene extends Widget {
 	 */
 	public EgeScene() {
 		this.propertyCanFocus = true;
+		setStretch(true);
 		markToRedraw();
 		// can not support multiple click...
 		setMouseLimit(2);
@@ -88,8 +89,6 @@ public class EgeScene extends Widget {
 		// call main class
 		super.calculateMinMaxSize();
 		this.minSize = Vector2f.VALUE_128;
-		// verify the min max of the min size ...
-		checkMinSize();
 		LOGGER.error("min size = {}", this.minSize);
 	}
 	

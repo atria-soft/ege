@@ -1,6 +1,5 @@
 package org.atriasoft.ege.lab;
 
-import org.atriasoft.etk.math.Vector2b;
 import org.atriasoft.ewol.widget.Select;
 
 /**
@@ -15,8 +14,8 @@ final class LabSelect extends Select {
 
 	LabSelect() {
 		final LabLabel label = LabLabel.shrinking("");
-		label.setExpand(new Vector2b(true, false));
-		label.setFill(Vector2b.TRUE);
+		label.setGrow(1.0f);
+		label.setStretch(true);
 		this.contentSizer.subWidgetReplace(this.displayLabel, label);
 		this.shown = label;
 		updateDisplayLabel();

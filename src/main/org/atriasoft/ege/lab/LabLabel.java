@@ -3,10 +3,10 @@ package org.atriasoft.ege.lab;
 import org.atriasoft.esignal.SignalEmpty;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Vector2f;
-import org.atriasoft.ewol.Gravity;
 import org.atriasoft.ewol.compositing.CompositingText;
 import org.atriasoft.ewol.event.EventInput;
 import org.atriasoft.ewol.resource.ResourceColorFile;
+import org.atriasoft.ewol.widget.Alignment;
 import org.atriasoft.ewol.widget.Widget;
 import org.atriasoft.gale.key.KeyStatus;
 
@@ -63,7 +63,7 @@ final class LabLabel extends Widget {
 		this.background = this.colors != null ? this.colors.request("background") : -1;
 		setMouseLimit(1);
 		setFocusable(false);
-		setGravity(Gravity.LEFT);
+		setAlign(Alignment.LEFT);
 	}
 
 	/** A label of the panel that shrinks, in its font. */
@@ -140,7 +140,7 @@ final class LabLabel extends Widget {
 		final String shown = LabText.fit(this.value, this.size.x() - SIDES, this::measure);
 		final float width = measure(shown);
 		final float height = this.text.getHeight();
-		final float x = switch (this.propertyGravity.x()) {
+		final float x = switch (getAlign()) {
 			case CENTER -> (this.size.x() - width) * 0.5f;
 			case RIGHT -> this.size.x() - LEFT - width;
 			default -> LEFT;

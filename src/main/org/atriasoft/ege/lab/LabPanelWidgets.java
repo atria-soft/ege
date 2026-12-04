@@ -5,12 +5,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.atriasoft.etk.Color;
-import org.atriasoft.etk.Dimension2f;
-import org.atriasoft.etk.DimensionInsets;
-import org.atriasoft.etk.Distance;
-import org.atriasoft.etk.math.Vector2b;
-import org.atriasoft.etk.math.Vector2f;
-import org.atriasoft.ewol.Gravity;
+import org.atriasoft.ewol.widget.Alignment;
 import org.atriasoft.ewol.widget.Box;
 import org.atriasoft.ewol.widget.Button;
 import org.atriasoft.ewol.widget.CheckMark;
@@ -84,21 +79,12 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	LabPanelWidgets(final LabControls controls, final Runnable release) {
 		this.controls = controls;
 		this.release = release;
-		for (final LinearLayout part : new LinearLayout[] { this.column, this.footer }) {
-			part.setExpand(new Vector2b(true, false));
-			part.setFill(new Vector2b(true, false));
-			// Away from the scroll bar on the right.
-			part.setBorderSize(new Dimension2f(new Vector2f(10, 2), Distance.PIXEL));
-		}
 		this.scroll.setShowHorizontal(false);
-		this.scroll.setExpand(Vector2b.TRUE);
-		this.scroll.setFill(Vector2b.TRUE);
-		this.scroll.setMinSize(new Dimension2f(new Vector2f(0, 100), Distance.PIXEL));
-		this.scroll.setSubWidget(this.column);
-		this.panel.setExpand(Vector2b.TRUE);
-		this.panel.setFill(Vector2b.TRUE);
+		this.scroll.minSize(0, 100);
+		this.scroll.setSubWidget(awayFromScrollBar(this.column));
+		this.panel.setGrow(1);
 		this.panel.subWidgetAdd(this.scroll);
-		this.panel.subWidgetAdd(this.footer);
+		this.panel.subWidgetAdd(awayFromScrollBar(this.footer));
 	}
 
 	/**
@@ -187,8 +173,15 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	}
 
 	private static void wide(final Widget widget) {
-		widget.setExpand(new Vector2b(true, false));
-		widget.setFill(new Vector2b(true, false));
+		widget.setStretch(true);
+	}
+
+	/** {@code part} in a frame 10 px away from the sides (the scroll bar is on the right), 2 px from top and bottom. */
+	private static Box awayFromScrollBar(final LinearLayout part) {
+		final Box box = new Box(part);
+		box.padding(2, 10);
+		box.setStretch(true);
+		return box;
 	}
 
 	/** A text of the panel, left, shortened when its row is narrow. */
@@ -201,7 +194,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	/** The words of a wide button: centred, shortened when the button is narrow. */
 	private static LabLabel buttonWords(final String text) {
 		final LabLabel words = new LabLabel(text, BUTTON_FONT, false, true, 0.0f);
-		words.setGravity(Gravity.CENTER);
+		words.setAlign(Alignment.CENTER);
 		wide(words);
 		return words;
 	}
@@ -210,17 +203,16 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	private static Button button(final LabLabel words) {
 		final Button button = new Button();
 		button.setSubWidget(words);
-		button.setBorderWidth(new DimensionInsets(2));
-		button.setPadding(new DimensionInsets(1));
+		button.borderWidth(2);
+		button.padding(1);
 		return button;
 	}
 
 	/** A small button that keeps its width: its words are never shortened (Prev, Next, -, +). */
 	private static Button smallButton(final String text) {
 		final LabLabel words = new LabLabel(text, BUTTON_FONT, false, false, 0.0f);
-		words.setGravity(Gravity.CENTER);
+		words.setAlign(Alignment.CENTER);
 		final Button button = button(words);
-		button.setExpand(Vector2b.FALSE);
 		return button;
 	}
 
@@ -238,7 +230,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		final LinearLayout block = new LinearLayout(LinearLayout.DisplayMode.VERTICAL);
 		wide(block);
 		final Spacer gap = new Spacer();
-		gap.setMinSize(new Dimension2f(new Vector2f(2, 2), Distance.PIXEL));
+		gap.minSize(2, 2);
 		block.subWidgetAdd(gap);
 		final LabLabel title = new LabLabel(text, HEADING_FONT, true, true, 0.0f);
 		wide(title);
@@ -271,7 +263,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	private LabRow toggle(final LabControl.Toggle control, final LabLabel text) {
 		final LabRow row = new LabRow();
 		final CheckMark tick = new CheckMark();
-		tick.setGravity(Gravity.CENTER);
+		tick.setAlign(Alignment.CENTER);
 		row.subWidgetAdd(tick);
 		row.addShrinking(text, text);
 		// The tick sets the value it shows; a click on the words flips it.
@@ -354,20 +346,20 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		});
 		row.subWidgetAdd(less);
 		final LabLabel value = new LabLabel("", 0, false, true, VALUE_WIDTH);
-		value.setGravity(Gravity.CENTER);
+		value.setAlign(Alignment.CENTER);
 		if (control.typed()) {
-			value.setExpand(new Vector2b(true, false));
+			value.setStretch(true);
 			final Box frame = new Box();
 			frame.setSubWidget(value);
-			frame.setFill(new Vector2b(true, false));
+			frame.setStretch(true);
 			frame.setBackground(Color.WHITE);
 			frame.setBorderColor(VALUE_FRAME);
-			frame.setBorderWidth(new DimensionInsets(1));
-			frame.setMargin(new DimensionInsets(1));
+			frame.borderWidth(1);
+			frame.margin(1);
 			row.addShrinking(frame, value);
 			final LabField field = new LabField();
-			field.setPadding(new DimensionInsets(2));
-			field.setMinSize(new Dimension2f(new Vector2f(VALUE_WIDTH, 10), Distance.PIXEL));
+			field.padding(2);
+			field.minSize(VALUE_WIDTH, 10);
 			field.setVisible(false);
 			row.subWidgetAdd(field);
 			value.signalPressed.connectAuto(this, (final LabPanelWidgets self) -> {
@@ -416,7 +408,7 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		block.subWidgetAdd(label(control.title() + " (Enter)"));
 		final TextField entry = new TextField();
 		wide(entry);
-		entry.setPadding(new DimensionInsets(2));
+		entry.padding(2);
 		entry.signalEnter.connectAuto(this, (final LabPanelWidgets self, final String typed) -> {
 			self.release.run();
 			// The field shows the text in the letters the fonts draw: left as shown, the text itself is given (no accent

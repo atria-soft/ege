@@ -57,29 +57,29 @@ public class ToolMapHeight implements MapToolInterface {
 
 	@Override
 	public Widget getWidget() {
-		final Column mainSizer = Column.create().expand(true, true).fill(true, true);
+		final Column mainSizer = Column.create().grow();
 
 		// Title
-		mainSizer.subWidgetAdd(Label.create("Change height map").expand(true, false).fill(true, false));
+		mainSizer.subWidgetAdd(Label.create("Change height map").stretch());
 
 		// Width slider
-		mainSizer.subWidgetAdd(Label.create("Width:").expand(true, false).fill(true, false));
+		mainSizer.subWidgetAdd(Label.create("Width:").stretch());
 		final Slider widthSlider = Slider.create().min(0.1f).max(40.0f).value(this.widthBrush)
-				.expand(true, false).fill(true, false);
+				.stretch();
 		widthSlider.signalValue.connectAuto(this, ToolMapHeight::onCallbackWidthChange);
 		mainSizer.subWidgetAdd(widthSlider);
 
 		// Top slider
-		mainSizer.subWidgetAdd(Label.create("Top:").expand(true, false).fill(true, false));
+		mainSizer.subWidgetAdd(Label.create("Top:").stretch());
 		final Slider topSlider = Slider.create().min(-128.0f).max(128.0f).value(this.maxBrush)
-				.expand(true, false).fill(true, false);
+				.stretch();
 		topSlider.signalValue.connectAuto(this, ToolMapHeight::onCallbackMaxChange);
 		mainSizer.subWidgetAdd(topSlider);
 
 		// Bottom slider
-		mainSizer.subWidgetAdd(Label.create("Bottom:").expand(true, false).fill(true, false));
+		mainSizer.subWidgetAdd(Label.create("Bottom:").stretch());
 		final Slider bottomSlider = Slider.create().min(-128.0f).max(128.0f).value(this.minBrush)
-				.expand(true, false).fill(true, false);
+				.stretch();
 		bottomSlider.signalValue.connectAuto(this, ToolMapHeight::onCallbackMinChange);
 		mainSizer.subWidgetAdd(bottomSlider);
 

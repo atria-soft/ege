@@ -7,9 +7,6 @@ import java.util.List;
 
 import org.atriasoft.ewol.widget.LinearLayout;
 import org.atriasoft.etk.Color;
-import org.atriasoft.etk.Dimension2f;
-import org.atriasoft.etk.Distance;
-import org.atriasoft.etk.math.Vector2b;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.ewol.widget.Button;
 import org.atriasoft.ewol.widget.Icon;
@@ -155,8 +152,6 @@ public class MainWindows extends Window {
 		this.showingEntityList = true;
 		if (this.entityListWidget == null) {
 			this.entityListWidget = new EntityListWidget(this.scene.getMap(), this::onEntitySelectedFromList);
-			this.entityListWidget.setExpand(Vector2b.TRUE);
-			this.entityListWidget.setFill(Vector2b.TRUE);
 		}
 		this.entityListWidget.refresh();
 		this.rightScrollView.setSubWidget(this.entityListWidget);
@@ -221,8 +216,6 @@ public class MainWindows extends Window {
 		
 		// Main vertical layout: toolbar on top, split pane below
 		final LinearLayout mainLayout = new LinearLayout(DisplayMode.VERTICAL);
-		mainLayout.setExpand(Vector2b.TRUE);
-		mainLayout.setFill(Vector2b.TRUE);
 		setSubWidget(mainLayout);
 		
 		// Register available tools
@@ -277,65 +270,55 @@ public class MainWindows extends Window {
 
 		// Toolbar (horizontal bar with icon buttons, limited to 50px height)
 		final LinearLayout toolbar = new LinearLayout(DisplayMode.HORIZONTAL);
-		toolbar.setExpand(new Vector2b(true, false));
-		toolbar.setFill(new Vector2b(true, false));
-		toolbar.setLockExpand(new Vector2b(true, true));
-		toolbar.setMaxSize(new Dimension2f(new Vector2f(0, 50), Distance.PIXEL));
+		toolbar.maxHeight(50);
 		mainLayout.subWidgetAdd(toolbar);
 		
 		final Button btnHeight = Button.create();
-		btnHeight.setMaxSize(new Dimension2f(new Vector2f(30, 30)));
-		btnHeight.setSubWidget(Icon.create("pencil").iconSize(new Dimension2f(new Vector2f(24, 24))));
+		btnHeight.maxSize(30, 30);
+		btnHeight.setSubWidget(Icon.create("pencil").iconSize(24));
 		btnHeight.signalClick.connectAuto(this, MainWindows::onToolButton0);
 		toolbar.subWidgetAdd(btnHeight);
 		this.toolButtons.add(btnHeight);
 		
 		final Button btnPlacer = Button.create();
-		btnPlacer.setMaxSize(new Dimension2f(new Vector2f(30, 30)));
-		btnPlacer.setSubWidget(Icon.create("add").iconSize(new Dimension2f(new Vector2f(24, 24))));
+		btnPlacer.maxSize(30, 30);
+		btnPlacer.setSubWidget(Icon.create("add").iconSize(24));
 		btnPlacer.signalClick.connectAuto(this, MainWindows::onToolButton1);
 		toolbar.subWidgetAdd(btnPlacer);
 		this.toolButtons.add(btnPlacer);
 		
 		final Button btnSelector = Button.create();
-		btnSelector.setMaxSize(new Dimension2f(new Vector2f(30, 30)));
-		btnSelector.setSubWidget(Icon.create("search").iconSize(new Dimension2f(new Vector2f(24, 24))));
+		btnSelector.maxSize(30, 30);
+		btnSelector.setSubWidget(Icon.create("search").iconSize(24));
 		btnSelector.signalClick.connectAuto(this, MainWindows::onToolButton2);
 		toolbar.subWidgetAdd(btnSelector);
 		this.toolButtons.add(btnSelector);
 
 		// SplitPane with scene on the left and menu on the right
 		final SplitPane splitPane = SplitPane.horizontal().splitPosition(0.75f).separatorSize(6).minSizes(200, 150)
-				.expand(true, true).fill(true, true);
+				.grow();
 		mainLayout.subWidgetAdd(splitPane);
 		
 		this.scene = new ApplScene();
-		this.scene.setExpand(Vector2b.TRUE);
-		this.scene.setFill(Vector2b.TRUE);
+		this.scene.setStretch(true);
 		splitPane.setFirstWidget(this.scene);
 		
 		// Right panel: Select on top, ScrollView below
 		final LinearLayout rightPanel = new LinearLayout(DisplayMode.VERTICAL);
-		rightPanel.setExpand(Vector2b.TRUE);
-		rightPanel.setFill(Vector2b.TRUE);
 		splitPane.setSecondWidget(rightPanel);
 		
 		// Tool selector dropdown (synced with toolbar)
 		this.toolSelect = Select.create("Height Map", "Object Placer", "Object Selector").selectedIndex(0)
-				.expand(true, false).fill(true, false);
+				.stretch();
 		this.toolSelect.signalSelectionChanged.connectAuto(this, MainWindows::onToolSelectionChanged);
 		rightPanel.subWidgetAdd(this.toolSelect);
 		
 		// ScrollView for the tool options (vertical only)
 		this.rightScrollView = new ScrollView();
-		this.rightScrollView.setExpand(Vector2b.TRUE);
-		this.rightScrollView.setFill(Vector2b.TRUE);
 		this.rightScrollView.setShowHorizontal(false);
 		rightPanel.subWidgetAdd(this.rightScrollView);
 
 		this.sizerMenu = new LinearLayout(DisplayMode.VERTICAL);
-		this.sizerMenu.setExpand(Vector2b.TRUE);
-		this.sizerMenu.setFill(Vector2b.TRUE);
 		this.rightScrollView.setSubWidget(this.sizerMenu);
 		
 		// Set default tool

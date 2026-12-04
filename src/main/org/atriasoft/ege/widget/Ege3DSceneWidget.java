@@ -58,6 +58,8 @@ public class Ege3DSceneWidget extends Widget {
 	 */
 	public Ege3DSceneWidget() {
 		this.propertyCanFocus = true;
+		// The old Window gave its content the whole slot whatever expand/fill said; now it must ask for it.
+		setStretch(true);
 		markToRedraw();
 		// can not support multiple click...
 		setMouseLimit(2);
@@ -104,8 +106,6 @@ public class Ege3DSceneWidget extends Widget {
 		// call main class
 		super.calculateMinMaxSize();
 		this.minSize = Vector2f.VALUE_128;
-		// verify the min max of the min size ...
-		checkMinSize();
 	}
 
 	protected float getAspectRatio() {

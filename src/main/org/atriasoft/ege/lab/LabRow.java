@@ -4,7 +4,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.atriasoft.etk.math.Vector2b;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.ewol.widget.LinearLayout;
 import org.atriasoft.ewol.widget.Widget;
@@ -15,8 +14,7 @@ import org.atriasoft.ewol.widget.Widget;
  * width, those that shrink (a title, a value, a button with a long text:
  * {@link #addShrinking}) as wide as their text when there is room, the widest
  * shortened first when there is not ({@link LabLayout#share}); the width left
- * goes to the pieces that expand. Each piece is as high as the row when it
- * expands upwards, else centred in it.
+ * goes to the pieces that grow or stretch. Each piece is centred in the row, at its least height.
  */
 final class LabRow extends LinearLayout {
 
@@ -25,8 +23,7 @@ final class LabRow extends LinearLayout {
 
 	LabRow() {
 		super(LinearLayout.DisplayMode.HORIZONTAL);
-		setExpand(new Vector2b(true, false));
-		setFill(new Vector2b(true, false));
+		setStretch(true);
 	}
 
 	/**
@@ -56,21 +53,21 @@ final class LabRow extends LinearLayout {
 			// A button wants its label's whole text and its own borders.
 			natural[i] = label == null ? least[i]
 					: least[i] + Math.max(0.0f, label.naturalWidth() - label.getCalculateMinSize().x());
-			expand[i] = piece.canExpand().x();
+			// In this row a piece that stretches (the panel's wide pieces) takes a share of the free width.
+			expand[i] = piece.getGrow() > 0.0f || piece.isStretch();
 		}
-		final Vector2f border = this.propertyBorderSize.getPixel();
-		final float height = this.size.y() - 2.0f * border.y();
-		final float[] widths = LabLayout.share(least, natural, expand, this.size.x() - 2.0f * border.x());
-		float x = this.origin.x() + this.offset.x() + border.x();
-		final float bottom = this.origin.y() + this.offset.y() + border.y();
+		final float border = px(getPadding());
+		final float height = this.size.y() - 2.0f * border;
+		final float[] widths = LabLayout.share(least, natural, expand, this.size.x() - 2.0f * border);
+		float x = this.origin.x() + this.offset.x() + border;
+		final float bottom = this.origin.y() + this.offset.y() + border;
 		for (int i = 0; i < count; i++) {
 			final Widget piece = pieces.get(i);
 			if (piece == null) {
 				continue;
 			}
 			final float width = (float) Math.floor(widths[i]);
-			final float pieceHeight = piece.canExpand().y() ? height
-					: Math.min(height, piece.getCalculateMinSize().y());
+			final float pieceHeight = Math.min(height, piece.getCalculateMinSize().y());
 			final float y = bottom + (height - pieceHeight) * 0.5f;
 			piece.setOrigin(new Vector2f((float) Math.floor(x), (float) Math.floor(y)));
 			piece.setSize(new Vector2f(width, (float) Math.floor(pieceHeight)));

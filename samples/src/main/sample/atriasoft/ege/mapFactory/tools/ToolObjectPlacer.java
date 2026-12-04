@@ -95,18 +95,17 @@ public class ToolObjectPlacer implements MapToolInterface {
 
 	@Override
 	public Widget getWidget() {
-		final Column mainSizer = Column.create().expand(true, true).fill(true, true);
+		final Column mainSizer = Column.create().grow();
 
 		// Title
-		mainSizer.subWidgetAdd(Label.create("Place Objects").expand(true, false).fill(true, false));
+		mainSizer.subWidgetAdd(Label.create("Place Objects").stretch());
 
 		// Mesh file list from ~/mesh/
-		mainSizer.subWidgetAdd(Label.create("Mesh files (" + MESH_DIRECTORY + "):").expand(true, false).fill(true, false));
+		mainSizer.subWidgetAdd(Label.create("Mesh files (" + MESH_DIRECTORY + "):").stretch());
 
 		final MeshFileList meshList = MeshFileList.create(MESH_DIRECTORY);
 		meshList.showFiles(true).showFolders(false).showHidden(false);
-		meshList.expand(true, true).fill(true, true);
-		meshList.maxSizePixelY(300);
+		meshList.maxHeight(300);
 		meshList.signalFileSelect.connectAuto(this, ToolObjectPlacer::onMeshFileValidated);
 		meshList.signalFileValidate.connectAuto(this, ToolObjectPlacer::onMeshFileValidated);
 		mainSizer.subWidgetAdd(meshList);

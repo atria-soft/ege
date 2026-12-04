@@ -50,7 +50,6 @@ public class ComponentRenderTexturedMaterialsDynamicMeshs extends ComponentRende
 		this.legacyVertex = vertexShader;
 		this.legacyFragment = fragmentShader;
 		setApiProgram(vertexShader, fragmentShader);
-		ensureFacade();
 	}
 
 	/**

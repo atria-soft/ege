@@ -47,7 +47,6 @@ public class ComponentRenderTexturedMaterialsStaticMesh extends ComponentRender 
 		this.legacyVertex = vertexShader;
 		this.legacyFragment = fragmentShader;
 		setApiProgram(vertexShader, fragmentShader);
-		ensureFacade();
 	}
 
 	/**

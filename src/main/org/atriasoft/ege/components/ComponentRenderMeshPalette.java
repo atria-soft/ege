@@ -42,7 +42,6 @@ public class ComponentRenderMeshPalette extends ComponentRender {
 		this.legacyVertex = vertexShader;
 		this.legacyFragment = fragmentShader;
 		setApiProgram(vertexShader, fragmentShader);
-		ensureFacade();
 	}
 
 	/**

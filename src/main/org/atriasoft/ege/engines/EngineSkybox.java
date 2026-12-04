@@ -8,6 +8,8 @@ import org.atriasoft.ege.Engine;
 import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.skybox.SkyboxConfig;
+import org.atriasoft.ege.render.ScenePasses;
+import org.atriasoft.ege.render.Step;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
@@ -229,6 +231,12 @@ public class EngineSkybox extends Engine {
 
 		// Restore default depth function
 		OpenGL.depthFunc(CompareFunc.LESS);
+	}
+
+	/** The sky is the background of the view: drawn first, as it was. */
+	@Override
+	public void declare(final ScenePasses.Builder builder) {
+		declareLegacy(builder, Step.BACKGROUND);
 	}
 
 	@Override

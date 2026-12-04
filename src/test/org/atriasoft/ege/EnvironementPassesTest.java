@@ -1,0 +1,189 @@
+package org.atriasoft.ege;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.function.Consumer;
+
+import org.atriasoft.ege.camera.Camera;
+import org.atriasoft.ege.render.Phase;
+import org.atriasoft.ege.render.ScenePass;
+import org.atriasoft.ege.render.ScenePasses;
+import org.atriasoft.ege.render.ViewPass;
+import org.atriasoft.etk.math.Vector2f;
+import org.atriasoft.gale.Gale;
+import org.atriasoft.gale.GaleApplication;
+import org.atriasoft.gale.context.GaleContext;
+import org.atriasoft.gale.context.WindowContext;
+import org.atriasoft.gale.render.PixelRect;
+import org.atriasoft.gale.render.nil.NullBackendProvider;
+import org.atriasoft.gale.window.headless.HeadlessWindow;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The engines of an {@link Environement} wrapped as legacy steps of its {@code ScenePasses} (lot R4.3a): the order they draw in
+ * is the one they had, the engine added later is declared too, and the pass of the view is the one given, else the one open.
+ */
+class EnvironementPassesTest {
+	private static final int FRAMES = 2;
+
+	/** An engine of a caller of ege: it declares nothing (the default: its render, last) and notes what it was given. */
+	private static final class Spy extends Engine {
+		final List<String> calls;
+		final List<ViewPass> views = new ArrayList<>();
+		final List<Camera> cameras = new ArrayList<>();
+		final List<Long> deltas = new ArrayList<>();
+
+		Spy(final Environement env, final List<String> calls) {
+			super(env);
+			this.calls = calls;
+		}
+
+		@Override
+		public void componentRemove(final Component ref) {
+		}
+
+		@Override
+		public void componentAdd(final Component ref) {
+		}
+
+		@Override
+		public void update(final long deltaMili) {
+		}
+
+		@Override
+		public void render(final long deltaMili, final Camera camera) {
+			this.calls.add("spy");
+			this.views.add(this.env.getViewPass());
+			this.cameras.add(camera);
+			this.deltas.add(deltaMili);
+		}
+
+		@Override
+		public void renderDebug(final long deltaMili, final Camera camera) {
+		}
+
+		@Override
+		public String getType() {
+			return "spy";
+		}
+	}
+
+	@Test
+	void theEnginesKeepTheOrderTheyDrewIn() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			final List<ScenePass> view = new ArrayList<>(env.passes().passes().stream().filter(pass -> pass.phase() == Phase.VIEW).toList());
+			// the order the steps run in: by step, then by declaration
+			view.sort(Comparator.comparing(ScenePass::step));
+			final List<String> names = view.stream().map(ScenePass::name).toList();
+			assertTrue(names.indexOf("shadow") < names.indexOf("skybox"), "shadows, then the sky " + names);
+			assertTrue(names.indexOf("skybox") < names.indexOf("render"), "the sky, then the components " + names);
+			assertTrue(names.indexOf("render") < names.indexOf("postprocess"), "the components, then the effects " + names);
+			assertTrue(names.indexOf("postprocess") < names.indexOf("physics"), "the effects, then the debug drawing " + names);
+			assertTrue(names.indexOf("physics") < names.indexOf("particle"), names.toString());
+			// the maps can be drawn ahead of the view
+			assertEquals(List.of("shadow.ahead"),
+					env.passes().passes().stream().filter(pass -> pass.phase() == Phase.AHEAD).map(ScenePass::name).toList());
+		});
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
+	@Test
+	void anEngineAddedLaterIsDeclaredAndDrawsAfterThePassesOfEge() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
+			final List<String> calls = new ArrayList<>();
+			final ScenePasses before = env.passes();
+			assertSame(before, env.passes(), "built once while the engines stay the same");
+			final Spy spy = new Spy(env, calls);
+			env.addEngine(spy);
+			assertNotSame(before, env.passes(), "the engines changed: declared again");
+			env.render(33, "default", null);
+			assertEquals(List.of("spy"), calls);
+			assertSame(camera, spy.cameras.get(0), "the engine gets the camera it always got");
+			assertEquals(33, spy.deltas.get(0));
+			env.render(20, "unknown", null);
+			assertEquals(1, calls.size(), "an unknown camera draws nothing");
+		});
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
+	@Test
+	void theViewPassIsTheOneGivenElseTheOneThatIsOpen() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			env.addCamera("default", new Camera());
+			final Spy spy = new Spy(env, new ArrayList<>());
+			env.addEngine(spy);
+			env.render(1, "default", null);
+			assertNull(spy.views.get(0), "no pass open, none given: the components of the render API draw nothing");
+			try (ViewPass given = ViewPass.open(context.getRenderDevice(), context.getFrame(), new PixelRect(0, 0, 64, 64))) {
+				env.render(1, "default", given);
+				assertSame(given, spy.views.get(1));
+				env.render(1, "default");
+				assertSame(given, spy.views.get(2), "dementia opens its pass and calls render without it: the open one");
+				try (ViewPass other = ViewPass.open(context.getRenderDevice(), context.getFrame(), new PixelRect(0, 0, 8, 8))) {
+					env.render(1, "default", given);
+					assertSame(given, spy.views.get(3), "the one given wins over the one open");
+				}
+			}
+			env.render(1, "default");
+			assertNull(spy.views.get(4), "closed: not found any more");
+			assertNull(env.getViewPass(), "only while it draws");
+		});
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
+	@SafeVarargs
+	private static Throwable runHeadless(final Consumer<GaleContext>... checks) {
+		final GaleContext before = GaleContext.getContext();
+		final String name = Thread.currentThread().getName();
+		final Throwable[] failure = { null };
+		final GaleApplication application = new GaleApplication() {
+			@Override
+			public void onDraw(final GaleContext context) {
+				try {
+					if (context.getFrame().index() == 1) {
+						for (final Consumer<GaleContext> check : checks) {
+							check.accept(context);
+						}
+					}
+				} catch (final RuntimeException | Error ex) {
+					failure[0] = ex;
+					context.stop(-1);
+					return;
+				}
+				if (context.getFrame().index() >= EnvironementPassesTest.FRAMES) {
+					context.stop(0);
+					return;
+				}
+				markDrawingIsNeeded();
+			}
+		};
+		application.setSize(new Vector2f(64, 64));
+		try {
+			Gale.init();
+			Ege.init();
+			final int code = assertTimeoutPreemptively(Duration.ofSeconds(60),
+					() -> new WindowContext(application, new String[0], new NullBackendProvider(), new HeadlessWindow()).run());
+			if (failure[0] == null && code != 0) {
+				failure[0] = new AssertionError("exit code " + code);
+			}
+		} finally {
+			Thread.currentThread().setName(name);
+			GaleContext.setContext(before);
+		}
+		return failure[0];
+	}
+}

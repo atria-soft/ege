@@ -2,6 +2,7 @@ package org.atriasoft.ege.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -468,5 +469,43 @@ class ViewPassTest {
 			view.close();
 			assertEquals(List.of("afterPass (pass closed)"), facade.events);
 		}
+	}
+
+	@Test
+	void theOpenPassIsTheCurrentOneUntilItCloses() {
+		final NullDevice device = new NullDevice();
+		assertNull(ViewPass.current(), "no view open");
+		try (Frame frame = device.beginFrame()) {
+			final ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200));
+			assertSame(view, ViewPass.current(), "an engine called without a pass takes the one that is open");
+			view.suspend();
+			assertSame(view, ViewPass.current(), "suspended is still the view's pass");
+			view.close();
+			assertNull(ViewPass.current(), "closed: not the current one any more");
+			view.close();
+			assertNull(ViewPass.current());
+		}
+	}
+
+	@Test
+	void theLastPassOpenedIsTheCurrentOneAndClosingAnOlderOneChangesNothing() {
+		final NullDevice device = new NullDevice();
+		try (Frame frame = device.beginFrame()) {
+			final ViewPass first = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200));
+			final ViewPass second = ViewPass.open(device, frame, new PixelRect(0, 0, 100, 100));
+			assertSame(second, ViewPass.current(), "passes do not nest: the last one opened");
+			first.close();
+			assertSame(second, ViewPass.current());
+			second.close();
+			assertNull(ViewPass.current());
+		}
+	}
+
+	@Test
+	void outsideAFrameAnEmptyPassIsCurrentToo() {
+		final ViewPass view = ViewPass.open(null, null, new PixelRect(0, 0, 320, 200));
+		assertSame(view, ViewPass.current());
+		view.close();
+		assertNull(ViewPass.current());
 	}
 }

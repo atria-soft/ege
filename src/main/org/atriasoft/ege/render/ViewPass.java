@@ -57,6 +57,8 @@ public final class ViewPass implements AutoCloseable {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ViewPass.class);
 	/** Warned about a view drawn outside a frame of the device: once per run of such views, again after a frame is seen. */
 	static volatile boolean warnedNoFrame;
+	/** The pass open on the rendering thread: passes do not nest, the last one opened is it (one never closed is replaced by the next). */
+	private static final ThreadLocal<ViewPass> CURRENT = new ThreadLocal<>();
 
 	/**
 	 * What the facade side of a view does under OpenGL: where the facade draws the view, and what it is given once the API
@@ -131,6 +133,7 @@ public final class ViewPass implements AutoCloseable {
 		this.facade = facade;
 		this.onFacade = true;
 		this.clear = null;
+		register();
 	}
 
 	/**
@@ -155,9 +158,30 @@ public final class ViewPass implements AutoCloseable {
 		this.resolved = true;
 		this.empty = color == null || ViewPass.noPixel(viewport, scissor);
 		this.clearDepth = clearDepth && depth != null;
+		register();
 		if (!this.empty && clear != null) {
 			// the clear is the view's: it happens whether something draws or not
 			begin();
+		}
+	}
+
+	/**
+	 * The pass open on this thread: set when a view opens, removed when it closes. {@code Environement.render} and an engine
+	 * called directly take it when they are not given one (dementia and its insets open their pass and call them without it).
+	 * @return the open pass, null when no view is open
+	 */
+	public static ViewPass current() {
+		final ViewPass open = ViewPass.CURRENT.get();
+		return open == null || open.closed ? null : open;
+	}
+
+	private void register() {
+		ViewPass.CURRENT.set(this);
+	}
+
+	private void unregister() {
+		if (ViewPass.CURRENT.get() == this) {
+			ViewPass.CURRENT.remove();
 		}
 	}
 
@@ -498,6 +522,7 @@ public final class ViewPass implements AutoCloseable {
 			open.close();
 		}
 		this.closed = true;
+		unregister();
 		if (this.facade != null && this.apiDrew && !this.handed) {
 			this.facade.afterPass();
 		}

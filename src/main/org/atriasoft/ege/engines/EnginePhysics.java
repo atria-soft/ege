@@ -8,6 +8,8 @@ import org.atriasoft.ege.Engine;
 import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.components.ComponentPhysics;
+import org.atriasoft.ege.render.ScenePasses;
+import org.atriasoft.ege.render.Step;
 import org.atriasoft.ephysics.engine.DynamicsWorld;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.ewol.resource.OwnedResources;
@@ -83,6 +85,12 @@ public class EnginePhysics extends Engine {
 		final ComponentPhysics physics = (ComponentPhysics) ref;
 		physics.destroyBody(this.dynamicsWorld);
 		this.components.remove(physics);
+	}
+
+	/** The debug drawing of the bodies, over the scene. */
+	@Override
+	public void declare(final ScenePasses.Builder builder) {
+		declareLegacy(builder, Step.OVERLAY);
 	}
 
 	@Override

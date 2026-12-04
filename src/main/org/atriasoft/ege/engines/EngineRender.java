@@ -8,6 +8,8 @@ import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.components.ComponentRender;
 import org.atriasoft.ege.components.part.RenderContext;
+import org.atriasoft.ege.render.ScenePasses;
+import org.atriasoft.ege.render.Step;
 
 public class EngineRender extends Engine {
 	public static final String ENGINE_NAME = "render";
@@ -32,6 +34,12 @@ public class EngineRender extends Engine {
 	@Override
 	public void componentRemove(final Component ref) {
 		this.components.remove(ref);
+	}
+
+	/** The components of the scene, the opaque draws of the view. */
+	@Override
+	public void declare(final ScenePasses.Builder builder) {
+		declareLegacy(builder, Step.OPAQUE);
 	}
 
 	@Override

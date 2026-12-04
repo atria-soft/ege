@@ -19,6 +19,8 @@ import org.atriasoft.ege.components.part.PositionningInterface;
 import org.atriasoft.ege.shadow.ShadowCascade;
 import org.atriasoft.ege.shadow.ShadowConfig;
 import org.atriasoft.ege.shadow.ShadowMapResources;
+import org.atriasoft.ege.render.ScenePasses;
+import org.atriasoft.ege.render.Step;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector2f;
@@ -117,6 +119,16 @@ public class EngineShadow extends Engine {
 		this.config = config;
 	}
 	
+	/**
+	 * The maps are drawn ahead of the view when the caller asks ({@code Environement.renderAhead}), and in the view otherwise
+	 * ({@link #render}: nothing when they were just drawn ahead for the same camera), before the sky, as before.
+	 */
+	@Override
+	public void declare(final ScenePasses.Builder builder) {
+		builder.ahead("shadow.ahead", context -> renderAhead(context.camera()));
+		declareLegacy(builder, Step.BACKGROUND);
+	}
+
 	@Override
 	public String getType() {
 		return ENGINE_NAME;

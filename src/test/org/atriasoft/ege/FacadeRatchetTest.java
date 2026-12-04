@@ -26,6 +26,12 @@ import org.junit.jupiter.api.Test;
  * {@code OpenGL::x} counts like a call) can only go down, so that new code goes to the render API. A count above its ceiling
  * fails (draw through {@code RenderDevice}); a count below it fails too, until the ceiling is lowered to it. A static import of
  * a member of either class (or of all of them) fails outright: it would hide the uses from the count.
+ * <p>
+ * A third counter (gale/doc/RENDER_R4.md section 1.1, lot R4.3a) counts what the first two do not see, the hidden legacy uses:
+ * the imports of {@code org.atriasoft.gale.backend3d} (the facade's types: {@code OpenGL.RenderMode}, {@code OpenGL.Flag},
+ * {@code VertexArray}...), the by-name uniform API of {@code ResourceProgram} ({@code uniformMatrix}, {@code uniformFloat},
+ * {@code uniformInt}, {@code uniformVector}, {@code uniformColor}, {@code setTexture}) and {@code ResourceColored3DObject}.
+ * Their goal is 0 with the end of lot R4, as the other two.
  */
 class FacadeRatchetTest {
 	private static final String SOURCE_FOLDER = "src/main";
@@ -43,9 +49,22 @@ class FacadeRatchetTest {
 	 * were merged, so dementia has none of its own).
 	 */
 	private static final int GL_INTEROP_CEILING = 2;
+	/**
+	 * Hidden legacy uses allowed (see the class comment): 115 measured at lot R4.3a (49 imports of {@code gale.backend3d}, 63
+	 * calls of the by-name uniform API, 3 uses of {@code ResourceColored3DObject}), debt that lots R4.3b to R4.3g remove file by
+	 * file. The {@code getUniform} lookups of the by-name API (47) are not counted: they go with its calls.
+	 */
+	private static final int HIDDEN_CEILING = 115;
 
 	/** An import statement: the names it brings in are not uses, only the code that follows is. */
 	private static final Pattern IMPORT = Pattern.compile("\\bimport\\s[^;]*;");
+	/** An import of a type of the facade's package, nested types and static imports included. */
+	private static final Pattern BACKEND3D_IMPORT = Pattern.compile("\\bimport\\s+(?:static\\s+)?org\\.atriasoft\\.gale\\.backend3d\\.[^;]*;");
+	/** The by-name API of {@code ResourceProgram}: uniform writers and the texture binders (not {@code uniform(name)} of the render API). */
+	private static final Pattern BY_NAME_UNIFORMS = Pattern.compile("\\.(?:uniform(?:Matrix|Float|Int|Vector|Color)\\w*|setTexture0?)\\(");
+	/** The facade's debug drawer. */
+	private static final Pattern COLORED_3D_OBJECT = Pattern.compile("(?<![\\w$])ResourceColored3DObject(?![\\w$])");
+
 	/** A static import of anything of the facade or of GlInterop, nested types included, or of all of it. */
 	private static final Pattern STATIC_IMPORT = Pattern
 			.compile("\\bimport\\s+static\\s[^;]*(?<![\\w$])(?:OpenGL|GlInterop)(?![\\w$])[^;]*;");
@@ -118,6 +137,15 @@ class FacadeRatchetTest {
 		}
 	}
 
+	/**
+	 * The hidden legacy uses of a source: the imports of the facade's package (in the code with its imports), the by-name uniform
+	 * calls and the debug drawer (in the body, imports left out).
+	 */
+	static int hidden(final String code, final String body) {
+		return FacadeRatchetTest.count(FacadeRatchetTest.BACKEND3D_IMPORT, code) + FacadeRatchetTest.count(FacadeRatchetTest.BY_NAME_UNIFORMS, body)
+				+ FacadeRatchetTest.count(FacadeRatchetTest.COLORED_3D_OBJECT, body);
+	}
+
 	@Test
 	void theUsesOfTheFacadeOnlyGoDown() throws IOException {
 		final Path root = Paths.get(FacadeRatchetTest.SOURCE_FOLDER);
@@ -127,6 +155,7 @@ class FacadeRatchetTest {
 		final List<String> staticImports = new ArrayList<>();
 		final Map<String, Integer> openGlUses = new TreeMap<>();
 		final Map<String, Integer> glInteropUses = new TreeMap<>();
+		final Map<String, Integer> hiddenUses = new TreeMap<>();
 		int files = 0;
 		try (Stream<Path> walk = Files.walk(root)) {
 			for (final Path file : walk.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -139,17 +168,21 @@ class FacadeRatchetTest {
 				final String body = FacadeRatchetTest.IMPORT.matcher(code).replaceAll(" ");
 				openGlUses.merge(relative, FacadeRatchetTest.count(openGl, body), Integer::sum);
 				glInteropUses.merge(relative, FacadeRatchetTest.count(glInterop, body), Integer::sum);
+				hiddenUses.merge(relative, FacadeRatchetTest.hidden(code, body), Integer::sum);
 			}
 		}
 		assertTrue(files > 76, "the scan must see the whole module, saw " + files + " files");
 		openGlUses.values().removeIf(count -> count == 0);
 		glInteropUses.values().removeIf(count -> count == 0);
+		hiddenUses.values().removeIf(count -> count == 0);
 		final List<String> errors = new ArrayList<>();
 		if (!staticImports.isEmpty()) {
 			errors.add("static import of OpenGL or GlInterop (it hides the uses from the count; write OpenGL.x): " + staticImports);
 		}
 		FacadeRatchetTest.check("OpenGL.", FacadeRatchetTest.OPENGL_CEILING, openGlUses, errors);
 		FacadeRatchetTest.check("GlInterop.", FacadeRatchetTest.GL_INTEROP_CEILING, glInteropUses, errors);
+		FacadeRatchetTest.check("hidden legacy (backend3d imports, by-name uniforms, ResourceColored3DObject)", FacadeRatchetTest.HIDDEN_CEILING,
+				hiddenUses, errors);
 		assertTrue(errors.isEmpty(), String.join("\n", errors));
 	}
 
@@ -180,5 +213,20 @@ class FacadeRatchetTest {
 				"import static org.atriasoft.gale.backend3d.MyOpenGL.x;")) {
 			assertFalse(FacadeRatchetTest.STATIC_IMPORT.matcher(FacadeRatchetTest.code(statement)).find(), statement);
 		}
+	}
+
+	@Test
+	void theHiddenLegacyUsesAreFound() {
+		final String source = "import org.atriasoft.gale.backend3d.OpenGL;\nimport org.atriasoft.gale.backend3d.OpenGL.RenderMode;\n"
+				+ "import static org.atriasoft.gale.backend3d.OpenGL.Flag.flag_blend;\nimport org.atriasoft.gale.resource.ResourceColored3DObject;\n"
+				+ "class A { void f(ResourceProgram p, ResourceColored3DObject o) { p.uniformMatrix(1, m); p.uniformFloat(2, 1f); p.uniformInt(3, 1);"
+				+ " p.uniformVector(4, v); p.uniformColor(5, c); p.uniformColorRGB(6, c); p.setTexture(7, 1, 0); p.setTexture0(8, 1);"
+				+ " p.uniform(\"name\"); t.setTexture2DCompareNone(); // p.uniformInt(9, 1)\n } }";
+		final String code = FacadeRatchetTest.code(source);
+		final String body = FacadeRatchetTest.IMPORT.matcher(code).replaceAll(" ");
+		assertEquals(3, FacadeRatchetTest.count(FacadeRatchetTest.BACKEND3D_IMPORT, code), "the three imports of the facade's package, static included");
+		assertEquals(8, FacadeRatchetTest.count(FacadeRatchetTest.BY_NAME_UNIFORMS, body), "the by-name writers, not uniform(name) nor the texture settings");
+		assertEquals(1, FacadeRatchetTest.count(FacadeRatchetTest.COLORED_3D_OBJECT, body), "the parameter, not the import");
+		assertEquals(12, FacadeRatchetTest.hidden(code, body));
 	}
 }

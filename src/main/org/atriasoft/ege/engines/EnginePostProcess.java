@@ -11,6 +11,8 @@ import org.atriasoft.ege.components.ComponentPosition;
 import org.atriasoft.ege.components.ComponentPostProcess;
 import org.atriasoft.ege.postprocess.PostProcessEffect;
 import org.atriasoft.ege.postprocess.PostProcessResources;
+import org.atriasoft.ege.render.ScenePasses;
+import org.atriasoft.ege.render.Step;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.gale.backend3d.OpenGL;
@@ -43,6 +45,12 @@ public class EnginePostProcess extends Engine {
 
 	public EnginePostProcess(final Environement env) {
 		super(env);
+	}
+
+	/** The effects draw over the scene (their silhouettes still go through the facade: lot R4.3e moves them ahead of the view). */
+	@Override
+	public void declare(final ScenePasses.Builder builder) {
+		declareLegacy(builder, Step.OVERLAY);
 	}
 
 	@Override

@@ -19,6 +19,8 @@ import org.atriasoft.ege.engines.EnginePostProcess;
 import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.ege.engines.EngineShadow;
 import org.atriasoft.ege.engines.EngineSkybox;
+import org.atriasoft.ege.render.SceneView;
+import org.atriasoft.ege.render.ScenePasses;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.ege.skybox.SkyboxConfig;
 import org.atriasoft.ege.celestial.CelestialSystem;
@@ -77,6 +79,10 @@ public class Environement {
 	private EngineSkybox engineSkybox;
 	/** The pass of the view being drawn by {@link #render(long, String, ViewPass)}, null outside it. */
 	private ViewPass viewPass = null;
+	/** The passes of the views, declared by the engines (see {@link #passes()}). */
+	private ScenePasses passes = null;
+	/** The engines the passes were declared from: a change of the list declares them again. */
+	private List<Engine> declaredEngines = List.of();
 
 	//protected List<Mesh> listMeshToDrawFirst = new ArrayList<Mesh>();
 	public Environement() {
@@ -425,21 +431,59 @@ public class Environement {
 	}
 
 	/**
-	 * Draw the shadow maps for the camera {@code cameraName} now, before the view is drawn: the depth passes then
-	 * stay out of the pass the view may open on gale's render API, and the next {@link #render} of that camera does
-	 * not draw them again ({@link EngineShadow#renderAhead}). Optional: {@link #render} draws them otherwise.
+	 * The passes of the views of this environment: what each engine declared ({@link Engine#declare}), built at the first use and
+	 * again when the list of engines changed.
+	 * @return the passes
+	 */
+	public ScenePasses passes() {
+		if (this.passes == null || !this.declaredEngines.equals(this.engines)) {
+			if (this.passes != null) {
+				this.passes.release();
+			}
+			final ScenePasses.Builder builder = new ScenePasses.Builder();
+			for (final Engine engine : this.engines) {
+				engine.declare(builder);
+			}
+			this.passes = builder.build();
+			this.declaredEngines = List.copyOf(this.engines);
+		}
+		return this.passes;
+	}
+
+	/**
+	 * Give back what the passes of the views hold on the device (their targets, through {@code destroyLater}). The next
+	 * {@link #renderAhead} makes them again.
+	 */
+	public void release() {
+		if (this.passes != null) {
+			this.passes.release();
+		}
+	}
+
+	/**
+	 * The passes that run ahead of the view for the camera {@code cameraName} (the shadow maps today; the silhouettes of the
+	 * post-process later), before the view is drawn: they stay out of the pass the view may open on gale's render API, and the
+	 * next {@link #render} of that camera does not draw them again ({@link EngineShadow#renderAhead}). Optional: {@link #render}
+	 * draws the maps otherwise.
+	 *
+	 * @param cameraName name of the camera of the view about to be drawn
+	 */
+	public void renderAhead(final String cameraName) {
+		final Camera camera = getCamera(cameraName);
+		if (camera == null) {
+			LOGGER.error("renderAhead: Can not get camera named: '{}'", cameraName);
+			return;
+		}
+		passes().renderAhead(SceneView.legacy(cameraName, camera), 0);
+	}
+
+	/**
+	 * The old name of {@link #renderAhead}.
 	 *
 	 * @param cameraName name of the camera of the view about to be drawn
 	 */
 	public void renderShadowMaps(final String cameraName) {
-		final Camera camera = getCamera(cameraName);
-		if (camera == null) {
-			LOGGER.error("renderShadowMaps: Can not get camera named: '{}'", cameraName);
-			return;
-		}
-		if (this.engines.contains(this.engineShadow)) {
-			this.engineShadow.renderAhead(camera);
-		}
+		renderAhead(cameraName);
 	}
 
 	public void render(final long deltaMilli, final String cameraName) {
@@ -453,8 +497,8 @@ public class Environement {
 	 *
 	 * @param deltaMilli time since the last render
 	 * @param cameraName name of the camera of the view
-	 * @param view the pass of the view (opened and closed by the code that draws the view), null for none: the components of
-	 *            the render API then draw nothing
+	 * @param view the pass of the view (opened and closed by the code that draws the view), null for the pass open on this
+	 *            thread ({@link ViewPass#current()}), if any: the components of the render API draw nothing without one
 	 */
 	public void render(final long deltaMilli, final String cameraName, final ViewPass view) {
 		//LOGGER.error("Render: {}   time: {}", cameraName, deltaMilli);
@@ -465,23 +509,13 @@ public class Environement {
 			return;
 		}
 		OpenGL.setCameraMatrix(camera.getConvertionMatrix());
-		this.viewPass = view;
+		final ViewPass pass = view != null ? view : ViewPass.current();
+		this.viewPass = pass;
 		try {
-			for (final Engine it : this.engines) {
-				//LOGGER.trace("    render: {}", it.getType());
-				it.render(deltaMilli, camera);
-			}
+			passes().renderView(SceneView.legacy(cameraName, camera), pass, deltaMilli);
 		} finally {
 			this.viewPass = null;
 		}
-		//		for (Engine it: engine) {
-		//			if(it == null) {
-		//				continue;
-		//			}
-		//			LOGGER.trace("    render: {}", it.getType());
-		//			it.renderDebug(deltaMilli, camera);
-		//		}
-
 	}
 
 	public void rmEngine(final Engine ref) {

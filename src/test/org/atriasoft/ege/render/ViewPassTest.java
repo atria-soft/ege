@@ -26,6 +26,7 @@ import org.atriasoft.gale.render.WindowTarget;
 import org.atriasoft.gale.render.gl.GlInterop;
 import org.atriasoft.gale.render.gl.GlInterop.Target;
 import org.atriasoft.gale.render.nil.NullDevice;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -36,6 +37,14 @@ import org.junit.jupiter.api.Test;
  * draw only, once however many drawers ask, again after {@link ViewPass#suspend()}.
  */
 class ViewPassTest {
+
+	/** The passes a test leaves open (a few never close theirs) are not the next test's. */
+	@AfterEach
+	void closeWhatIsLeftOpen() {
+		for (ViewPass open = ViewPass.current(); open != null; open = ViewPass.current()) {
+			open.close();
+		}
+	}
 
 	@Test
 	void aViewBeginsItsPassAtTheFirstDrawOnlyAndOnce() {
@@ -499,6 +508,61 @@ class ViewPassTest {
 			second.close();
 			assertNull(ViewPass.current());
 		}
+	}
+
+	@Test
+	void aPassThatCannotBeginIsNeverTheCurrentOne() {
+		final NullDevice device = new NullDevice();
+		try (Frame frame = device.beginFrame()) {
+			final ViewPass outer = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200));
+			// a pass of the frame is open: the clear of the new view cannot begin its own
+			final WindowTarget window = frame.window();
+			final RenderPassEncoder held = frame.encoder().beginPass(new RenderPassDesc("held",
+					List.of(new ColorAttachment(window.color(), LoadOp.LOAD, StoreOp.STORE, null, null)), null, null));
+			assertThrows(IllegalStateException.class, () -> ViewPass.open(device, frame, new PixelRect(0, 0, 100, 100), Color.BLUE));
+			assertSame(outer, ViewPass.current(), "the dead pass was never registered: the view it was opened inside of is still current");
+			held.close();
+			outer.close();
+			assertNull(ViewPass.current());
+		}
+	}
+
+	@Test
+	void anInnerPassGivesTheOuterOneBackWhenItCloses() {
+		final NullDevice device = new NullDevice();
+		try (Frame frame = device.beginFrame()) {
+			final ViewPass outer = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200));
+			final ViewPass inner = ViewPass.open(device, frame, new PixelRect(0, 0, 100, 100));
+			assertSame(inner, ViewPass.current(), "the innermost");
+			inner.close();
+			assertSame(outer, ViewPass.current(), "the outer pass is the current one again (a stack per thread)");
+			outer.close();
+			assertNull(ViewPass.current());
+			// closed out of order: the one still open is the current one, the closed one never comes back
+			final ViewPass first = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200));
+			final ViewPass second = ViewPass.open(device, frame, new PixelRect(0, 0, 100, 100));
+			first.close();
+			assertSame(second, ViewPass.current());
+			second.close();
+			assertNull(ViewPass.current());
+		}
+	}
+
+	@Test
+	void aPassLeftOpenByAnEarlierFrameNeverComesBack() {
+		final NullDevice device = new NullDevice();
+		final ViewPass leaked;
+		try (Frame frame = device.beginFrame()) {
+			leaked = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200));
+		}
+		try (Frame frame = device.beginFrame()) {
+			final ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 100, 100));
+			assertSame(view, ViewPass.current());
+			view.close();
+			assertNull(ViewPass.current(), "the pass of the frame before, never closed, is not given back when this frame's closes");
+		}
+		leaked.close();
+		assertNull(ViewPass.current());
 	}
 
 	@Test

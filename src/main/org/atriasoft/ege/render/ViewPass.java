@@ -1,5 +1,7 @@
 package org.atriasoft.ege.render;
 
+import java.util.ArrayDeque;
+import java.util.Iterator;
 import java.util.List;
 
 import org.atriasoft.etk.Color;
@@ -57,8 +59,11 @@ public final class ViewPass implements AutoCloseable {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ViewPass.class);
 	/** Warned about a view drawn outside a frame of the device: once per run of such views, again after a frame is seen. */
 	static volatile boolean warnedNoFrame;
-	/** The pass open on the rendering thread: passes do not nest, the last one opened is it (one never closed is replaced by the next). */
-	private static final ThreadLocal<ViewPass> CURRENT = new ThreadLocal<>();
+	/**
+	 * The passes open on the rendering thread, the last one opened on top: passes nest (the scene target of the fog, then the
+	 * view), the innermost is the current one and closing it gives the outer one back.
+	 */
+	private static final ThreadLocal<ArrayDeque<ViewPass>> OPEN = ThreadLocal.withInitial(ArrayDeque::new);
 
 	/**
 	 * What the facade side of a view does under OpenGL: where the facade draws the view, and what it is given once the API
@@ -158,31 +163,64 @@ public final class ViewPass implements AutoCloseable {
 		this.resolved = true;
 		this.empty = color == null || ViewPass.noPixel(viewport, scissor);
 		this.clearDepth = clearDepth && depth != null;
-		register();
 		if (!this.empty && clear != null) {
-			// the clear is the view's: it happens whether something draws or not
+			// the clear is the view's: it happens whether something draws or not. A pass that cannot begin throws before it is
+			// registered: a dead pass is never the current one.
 			begin();
 		}
+		register();
 	}
 
 	/**
-	 * The pass open on this thread: set when a view opens, removed when it closes. {@code Environement.render} and an engine
-	 * called directly take it when they are not given one (dementia and its insets open their pass and call them without it).
+	 * The pass open on this thread, the innermost one: pushed when a view opens (once it began, when it begins at the opening),
+	 * removed when it closes, the pass it was opened inside of is the current one again. {@code Environement.render} and an
+	 * engine called directly take it when they are not given one (dementia and its insets open their pass and call them
+	 * without it). A pass is never returned when it is closed, or when it belongs to another frame than the one being drawn
+	 * (a pass nobody closed, left over from an earlier frame: it is forgotten, it never comes back).
 	 * @return the open pass, null when no view is open
 	 */
 	public static ViewPass current() {
-		final ViewPass open = ViewPass.CURRENT.get();
-		return open == null || open.closed ? null : open;
+		final ArrayDeque<ViewPass> stack = ViewPass.OPEN.get();
+		while (!stack.isEmpty()) {
+			final ViewPass top = stack.peek();
+			if (!top.closed && top.isInFrameBeingDrawn()) {
+				return top;
+			}
+			stack.pop();
+		}
+		return null;
+	}
+
+	/**
+	 * Whether the pass is of the frame the window context is drawing. A pass outside a frame (empty) always is; so is one of a
+	 * device the context does not draw (the tests': nothing says which frame is the current one there, {@link #register} forgets
+	 * the passes of an earlier frame when another opens).
+	 */
+	private boolean isInFrameBeingDrawn() {
+		if (this.frame == null) {
+			return true;
+		}
+		final GaleContext context = Gale.getContext();
+		return context == null || context.getRenderDevice() != this.device || context.getFrame() == this.frame;
 	}
 
 	private void register() {
-		ViewPass.CURRENT.set(this);
+		final ArrayDeque<ViewPass> stack = ViewPass.OPEN.get();
+		if (this.frame != null) {
+			// a pass left open by an earlier frame is gone with it
+			final Iterator<ViewPass> it = stack.iterator();
+			while (it.hasNext()) {
+				final ViewPass older = it.next();
+				if (older.frame != null && older.frame != this.frame) {
+					it.remove();
+				}
+			}
+		}
+		stack.push(this);
 	}
 
 	private void unregister() {
-		if (ViewPass.CURRENT.get() == this) {
-			ViewPass.CURRENT.remove();
-		}
+		ViewPass.OPEN.get().remove(this);
 	}
 
 	/**

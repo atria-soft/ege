@@ -11,9 +11,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import org.atriasoft.ege.camera.Camera;
+import org.atriasoft.ege.components.ComponentRender;
+import org.atriasoft.ege.components.part.RenderContext;
+import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.ege.components.ComponentRender;
 import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.engines.EngineRender;
@@ -123,7 +127,7 @@ class EnvironementPassesTest {
 	}
 
 	@Test
-	void theViewPassIsTheOneGivenElseTheOneThatIsOpen() {
+	void theViewPassIsTheOneGivenElseTheInnermostOneThatIsOpen() {
 		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
 			final Environement env = new Environement();
 			env.addCamera("default", new Camera());
@@ -137,13 +141,18 @@ class EnvironementPassesTest {
 				env.render(1, "default");
 				assertSame(given, spy.views.get(2), "dementia opens its pass and calls render without it: the open one");
 				try (ViewPass other = ViewPass.open(context.getRenderDevice(), context.getFrame(), new PixelRect(0, 0, 8, 8))) {
+					env.render(1, "default");
+					assertSame(other, spy.views.get(3), "passes nest: the innermost one is the one open");
 					env.render(1, "default", given);
-					assertSame(given, spy.views.get(3), "the one given wins over the one open");
+					assertSame(given, spy.views.get(4), "the one given wins over the one open");
 				}
+				env.render(1, "default");
+				assertSame(given, spy.views.get(5), "the inner pass closed: the outer one is the open one again, not none");
+				assertSame(given, ViewPass.current());
 			}
 			env.render(1, "default");
-			assertNull(spy.views.get(4), "closed: not found any more");
-			assertNull(env.getViewPass(), "only while it draws");
+			assertNull(spy.views.get(6), "closed: not found any more");
+			assertNull(env.getViewPass(), "no pass given nor open");
 		});
 		assertNull(failure, () -> String.valueOf(failure));
 	}
@@ -183,8 +192,48 @@ class EnvironementPassesTest {
 		assertNull(failure, () -> String.valueOf(failure));
 	}
 
+	@Test
+	void aPassLeftOpenByAnEarlierFrameIsNeverTheOpenPassOfTheNextOne() {
+		final ViewPass[] leaked = { null };
+		final Throwable failure = EnvironementPassesTest.runHeadlessFrames(3, (context, frame) -> {
+			final Environement env = new Environement();
+			env.addCamera("default", new Camera());
+			final Spy spy = new Spy(env, new ArrayList<>());
+			env.addEngine(spy);
+			if (frame == 1) {
+				leaked[0] = ViewPass.open(context.getRenderDevice(), context.getFrame(), new PixelRect(0, 0, 64, 64));
+				env.render(1, "default");
+				assertSame(leaked[0], spy.views.get(0), "open in its own frame");
+			} else if (frame == 2) {
+				assertNull(ViewPass.current(), "the pass nobody closed belongs to the frame before");
+				env.render(1, "default");
+				assertNull(spy.views.get(0), "no pass is open in this frame");
+				assertNull(env.getViewPass());
+				try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), new PixelRect(0, 0, 8, 8))) {
+					assertSame(pass, ViewPass.current());
+				}
+				assertNull(ViewPass.current(), "and it does not come back when this frame's pass closes");
+			}
+		});
+		if (leaked[0] != null) {
+			leaked[0].close();
+		}
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
 	@SafeVarargs
 	private static Throwable runHeadless(final Consumer<GaleContext>... checks) {
+		return EnvironementPassesTest.runHeadlessFrames(EnvironementPassesTest.FRAMES, (context, frame) -> {
+			if (frame == 1) {
+				for (final Consumer<GaleContext> check : checks) {
+					check.accept(context);
+				}
+			}
+		});
+	}
+
+	/** Runs {@code check} in each of the {@code frames} frames of a headless application on the null device, with the index of the frame. */
+	private static Throwable runHeadlessFrames(final int frames, final BiConsumer<GaleContext, Long> check) {
 		final GaleContext before = GaleContext.getContext();
 		final String name = Thread.currentThread().getName();
 		final Throwable[] failure = { null };
@@ -192,17 +241,13 @@ class EnvironementPassesTest {
 			@Override
 			public void onDraw(final GaleContext context) {
 				try {
-					if (context.getFrame().index() == 1) {
-						for (final Consumer<GaleContext> check : checks) {
-							check.accept(context);
-						}
-					}
+					check.accept(context, context.getFrame().index());
 				} catch (final RuntimeException | Error ex) {
 					failure[0] = ex;
 					context.stop(-1);
 					return;
 				}
-				if (context.getFrame().index() >= EnvironementPassesTest.FRAMES) {
+				if (context.getFrame().index() >= frames) {
 					context.stop(0);
 					return;
 				}

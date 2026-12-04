@@ -151,7 +151,7 @@ public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender
 			if (draw == null) {
 				return false;
 			}
-			final MaterialSets set = this.sets.computeIfAbsent(key, name -> new MaterialSets());
+			final MaterialSets set = this.sets.computeIfAbsent(key, name -> materialSets());
 			set.texture("in_textureBase", image.texture(), MipTexture.SAMPLER);
 			set.material(this.materialsComponent.getMaterial(key));
 			requests.add(new MeshDrawer.Request().mesh(draw, false)

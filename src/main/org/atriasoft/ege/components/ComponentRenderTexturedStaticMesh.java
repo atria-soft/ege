@@ -24,7 +24,7 @@ public class ComponentRenderTexturedStaticMesh extends ComponentRender {
 	
 	private Uri legacyVertex;
 	private Uri legacyFragment;
-	private final MaterialSets sets = new MaterialSets();
+	private final MaterialSets sets = materialSets();
 
 	/**
 	 * A textured mesh drawn with a legacy program: through the render API when the program can, through the facade otherwise.

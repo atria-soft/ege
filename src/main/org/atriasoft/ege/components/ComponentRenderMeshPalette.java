@@ -29,7 +29,7 @@ public class ComponentRenderMeshPalette extends ComponentRender {
 	private Uri legacyVertex;
 	private Uri legacyFragment;
 	/** The texture of the palette for the render API. */
-	private final MaterialSets sets = new MaterialSets();
+	private final MaterialSets sets = materialSets();
 
 	/**
 	 * A palette mesh drawn with a legacy program: through the render API when the program can (the OpenGL device compiles the

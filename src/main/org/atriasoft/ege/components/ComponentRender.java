@@ -1,5 +1,7 @@
 package org.atriasoft.ege.components;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.atriasoft.ege.Component;
@@ -8,6 +10,7 @@ import org.atriasoft.ege.components.part.PositionningInterface;
 import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.engines.EngineLight;
 import org.atriasoft.ege.engines.EngineRender;
+import org.atriasoft.ege.render.MaterialSets;
 import org.atriasoft.ege.render.MeshDrawer;
 import org.atriasoft.ege.render.SceneDraw;
 import org.atriasoft.ege.render.SceneView;
@@ -27,6 +30,8 @@ public abstract class ComponentRender extends Component {
 	private boolean warnedNoFallback;
 	/** What the engine of the scene draws with, set while the component belongs to it (null before). */
 	private SceneDraw attached;
+	/** The sets 1 of the component ({@link #materialSets}), given back with it. */
+	private final List<MaterialSets> ownedSets = new ArrayList<>();
 
 	@Override
 	public String getType() {
@@ -60,6 +65,27 @@ public abstract class ComponentRender extends Component {
 	public final void attachScene(final SceneDraw scene) {
 		this.attached = scene;
 		askTextures();
+	}
+
+	/**
+	 * A set 1 (textures and material block) the component owns: {@link #releaseApi} gives it back to its device.
+	 * @return a new, empty set
+	 */
+	protected final MaterialSets materialSets() {
+		final MaterialSets made = new MaterialSets();
+		this.ownedSets.add(made);
+		return made;
+	}
+
+	/**
+	 * Give back what the component made on the device of the render API: its sets 1 and their material blocks
+	 * ({@code destroyLater}). Called when the component leaves the scene ({@link EngineRender#componentRemove}) and when the
+	 * engine releases its objects; a component drawn again afterwards makes them again.
+	 */
+	public void releaseApi() {
+		for (final MaterialSets sets : this.ownedSets) {
+			sets.release();
+		}
 	}
 
 	/**

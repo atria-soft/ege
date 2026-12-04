@@ -43,7 +43,7 @@ class ComponentRenderApiTest {
 	/** A component that draws a mesh with a texture through the API and counts what falls back to the facade. */
 	static final class Probe extends ComponentRender {
 		private final Uri file;
-		private final MaterialSets sets = new MaterialSets();
+		private final MaterialSets sets = materialSets();
 		private final MeshDraw mesh;
 		int facadeDraws;
 		int apiDraws;
@@ -176,5 +176,31 @@ class ComponentRenderApiTest {
 		assertNotNull(engine.getSceneDraw());
 		assertNull(engine.getSceneDraw().view());
 		assertTrue(FacadeMode.isUsable());
+	}
+
+	@Test
+	void aRemovedComponentGivesItsSetsAndMaterialBlocksBack(@TempDir final Path folder) throws IOException {
+		final NullDevice device = MeshDrawerTest.device(MeshDrawerTest.litProgram("in_textureBase"));
+		final EngineRender engine = new EngineRender(null);
+		final Uri file = ComponentRenderApiTest.png(folder, "leak.png");
+		final MeshDraw mesh = MeshDrawerTest.mesh(device, false);
+		// one cycle first: the drawer, its pipeline, the dummy shadow map and the shared texture stay
+		int baseline = -1;
+		for (int cycle = 0; cycle < 101; cycle++) {
+			final Probe probe = new Probe(file, mesh);
+			engine.componentAdd(probe);
+			ComponentRenderApiTest.frame(device, engine, true, probe);
+			assertEquals(1, probe.apiDraws);
+			engine.componentRemove(probe);
+			// the frames in flight retire what was given back
+			for (int i = 0; i < 4; i++) {
+				ComponentRenderApiTest.frame(device, engine, true);
+			}
+			if (cycle == 0) {
+				baseline = device.liveObjectCount();
+			}
+		}
+		assertEquals(baseline, device.liveObjectCount(), "100 components added and removed leave no object on the device");
+		assertEquals(0, device.pendingDestroyCount());
 	}
 }

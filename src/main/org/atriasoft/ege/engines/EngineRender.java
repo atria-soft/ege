@@ -44,6 +44,8 @@ public class EngineRender extends Engine {
 		this.components.remove(ref);
 		if (ref instanceof ComponentRender component) {
 			component.attachScene(null);
+			// its sets 1 and material blocks go back to the device (destroyLater), or they would stay until the device closes
+			component.releaseApi();
 		}
 	}
 
@@ -65,6 +67,9 @@ public class EngineRender extends Engine {
 
 	/** Give the objects of the render API back to their device ({@code destroyLater}); the next frame makes them again. */
 	public void release() {
+		for (final ComponentRender component : this.components) {
+			component.releaseApi();
+		}
 		this.sceneDraw.release();
 	}
 

@@ -32,7 +32,7 @@ public class ComponentRenderTexturedMaterialsStaticMesh extends ComponentRender 
 
 	private Uri legacyVertex;
 	private Uri legacyFragment;
-	private final MaterialSets sets = new MaterialSets();
+	private final MaterialSets sets = materialSets();
 	private ComponentMaterial materialComponent = null;
 
 	/**

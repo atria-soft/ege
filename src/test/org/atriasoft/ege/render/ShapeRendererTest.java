@@ -15,6 +15,10 @@ import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
+import org.atriasoft.gale.backend3d.FacadeMode;
+import org.atriasoft.gale.backend3d.OpenGL.Flag;
+import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.BlendState;
 import org.atriasoft.gale.render.CompareFunc;
 import org.atriasoft.gale.render.CullMode;
@@ -113,13 +117,66 @@ class ShapeRendererTest {
 			assertEquals(2, shapes.pipelineCount());
 			shapes.end();
 		}
+		// the facade's tracked state for a tested, unwritten, opaque, uncullable line (what ShapeRenderer replaces, apart from the
+		// differences listed in gale/doc/RENDER_R4.md section 3.6)
+		final RenderApi before = FacadeMode.set(RenderApi.NONE);
+		final boolean blend;
+		final boolean depthTest;
+		final boolean cullFace;
+		final org.atriasoft.gale.backend3d.CompareFunc depthFunc;
+		final boolean depthMask;
+		try {
+			OpenGL.disable(Flag.flag_blend);
+			OpenGL.enable(Flag.flag_depthTest);
+			OpenGL.disable(Flag.flag_cullFace);
+			OpenGL.depthMask(false);
+			OpenGL.depthFunc(org.atriasoft.gale.backend3d.CompareFunc.LESS);
+			OpenGL.updateAllFlags();
+			blend = OpenGL.isEnabled(Flag.flag_blend);
+			depthTest = OpenGL.isEnabled(Flag.flag_depthTest);
+			cullFace = OpenGL.isEnabled(Flag.flag_cullFace);
+			depthFunc = OpenGL.getDepthFunc();
+			depthMask = OpenGL.isDepthMask();
+			OpenGL.depthMask(true);
+		} finally {
+			FacadeMode.set(before);
+		}
 		final PipelineState opaque = shapes.pipelineStateOf(Topology.LINES, true, false, false);
-		assertEquals(new DepthState(true, false, CompareFunc.LESS), opaque.depth());
-		assertEquals(BlendState.OPAQUE, opaque.blend());
+		assertEquals(org.atriasoft.gale.backend3d.CompareFunc.LESS, depthFunc);
+		assertEquals(new DepthState(depthTest, depthMask, CompareFunc.LESS), opaque.depth());
+		assertEquals(blend ? BlendState.ALPHA : BlendState.OPAQUE, opaque.blend());
+		assertFalse(cullFace);
 		assertEquals(CullMode.NONE, opaque.raster().cull());
 		final PipelineState translucent = shapes.pipelineStateOf(Topology.TRIANGLES, false, false, true);
 		assertEquals(new DepthState(false, false, CompareFunc.LESS), translucent.depth());
 		assertEquals(BlendState.ALPHA, translucent.blend());
+		shapes.release();
+	}
+
+	@Test
+	void theVerticesGoIntoTheRingOfTheFrameAndNoBufferIsMadePerFrame() {
+		final NullDevice device = new NullDevice();
+		final ShapeRenderer shapes = new ShapeRenderer();
+		final int[] live = new int[4];
+		long uploaded = -1;
+		for (int i = 0; i < live.length; i++) {
+			try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 64, 64))) {
+				shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+				for (int draw = 0; draw < 5; draw++) {
+					assertTrue(shapes.triangles(ShapeRendererTest.TRIANGLE, new Color(1f, 0f, 0f, 1f), null, true, true));
+				}
+				shapes.end();
+			}
+			live[i] = device.liveObjectCount();
+			if (i == 0) {
+				uploaded = device.uploadedBytes();
+			}
+		}
+		assertEquals(60, device.drawnVertexCount(), "20 draws of 3 vertices");
+		for (int i = 1; i < live.length; i++) {
+			assertEquals(live[0], live[i], "no buffer, texture or set made in a later frame: the ring serves the vertices");
+		}
+		assertEquals(uploaded, device.uploadedBytes(), "the vertices are written into the ring, never uploaded");
 		shapes.release();
 	}
 

@@ -161,7 +161,7 @@ public final class ShapeRenderer {
 		this.push.set(this.colorRef, color);
 		// the vertices go into the ring of the frame: written now, valid in this frame only
 		final long bytes = (long) vertices.size() * 3 * Float.BYTES;
-		final TransientSlice slice = current.frame().transientVertices(bytes);
+		final TransientSlice slice = current.transientVertices(bytes);
 		long at = 0;
 		for (final Vector3f vertex : vertices) {
 			slice.memory().set(ShapeRenderer.FLOAT, at, vertex.x());

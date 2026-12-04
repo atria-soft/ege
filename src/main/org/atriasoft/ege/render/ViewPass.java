@@ -12,6 +12,7 @@ import org.atriasoft.gale.render.ColorAttachment;
 import org.atriasoft.gale.render.DepthAttachment;
 import org.atriasoft.gale.render.DepthResolve;
 import org.atriasoft.gale.render.Frame;
+import org.atriasoft.gale.render.TransientSlice;
 import org.atriasoft.gale.render.LoadOp;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.RenderDevice;
@@ -420,11 +421,13 @@ public final class ViewPass implements AutoCloseable {
 	}
 
 	/**
-	 * The frame the view is drawn in: where a drawer takes the vertices of a draw ({@code Frame.transientVertices}).
-	 * @return the frame, null outside one
+	 * Room in the ring of the frame the view is drawn in, for the vertices of one draw ({@code Frame.transientVertices}): written
+	 * now, valid in this frame only.
+	 * @param bytes the size of the vertices
+	 * @return the slice, null outside a frame
 	 */
-	public Frame frame() {
-		return this.frame;
+	public TransientSlice transientVertices(final long bytes) {
+		return this.frame == null ? null : this.frame.transientVertices(bytes);
 	}
 
 	/**

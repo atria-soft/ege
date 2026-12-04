@@ -286,6 +286,8 @@ public class ShadowWindows extends Window {
 			// Sync slider position when animating
 			if (!this.sunPaused && this.angleSlider != null) {
 				this.angleSlider.setValue(angleDeg);
+				// the slider no longer tells its listener about a setValue: refresh the label it used to refresh
+				this.angleLabel.setText(String.format("Angle: %.1f", this.angleSlider.getValue()));
 			}
 		}
 	}

@@ -66,21 +66,21 @@ public class ToolMapHeight implements MapToolInterface {
 		mainSizer.subWidgetAdd(Label.create("Width:").stretch());
 		final Slider widthSlider = Slider.create().min(0.1f).max(40.0f).value(this.widthBrush)
 				.stretch();
-		widthSlider.signalValue.connectAuto(this, ToolMapHeight::onCallbackWidthChange);
+		widthSlider.onChange(value -> ToolMapHeight.onCallbackWidthChange(this, value.floatValue()));
 		mainSizer.subWidgetAdd(widthSlider);
 
 		// Top slider
 		mainSizer.subWidgetAdd(Label.create("Top:").stretch());
 		final Slider topSlider = Slider.create().min(-128.0f).max(128.0f).value(this.maxBrush)
 				.stretch();
-		topSlider.signalValue.connectAuto(this, ToolMapHeight::onCallbackMaxChange);
+		topSlider.onChange(value -> ToolMapHeight.onCallbackMaxChange(this, value.floatValue()));
 		mainSizer.subWidgetAdd(topSlider);
 
 		// Bottom slider
 		mainSizer.subWidgetAdd(Label.create("Bottom:").stretch());
 		final Slider bottomSlider = Slider.create().min(-128.0f).max(128.0f).value(this.minBrush)
 				.stretch();
-		bottomSlider.signalValue.connectAuto(this, ToolMapHeight::onCallbackMinChange);
+		bottomSlider.onChange(value -> ToolMapHeight.onCallbackMinChange(this, value.floatValue()));
 		mainSizer.subWidgetAdd(bottomSlider);
 
 		return mainSizer;

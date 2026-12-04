@@ -26,12 +26,12 @@ public class MeshFileList extends FileList {
 		super();
 		// the files alone: the folders are not browsed from here
 		setFilesOnly(true);
-		this.signalSettle.connect(entry -> {
+		this.onSettle(entry -> {
 			if (entry != null && !entry.directory()) {
 				this.signalFileSelect.emit(entry.path().toString());
 			}
 		});
-		this.signalActivate.connect(entry -> {
+		this.onActivate(entry -> {
 			if (!entry.directory()) {
 				LOGGER.info("Validated mesh file: {}", entry.path());
 				this.signalFileValidate.emit(entry.path().toString());

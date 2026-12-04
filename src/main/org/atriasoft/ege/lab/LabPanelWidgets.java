@@ -247,9 +247,9 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 	private Widget action(final LabControl.Action control, final LabLabel words) {
 		final Button button = button(words);
 		wide(button);
-		button.signalClick.connectAuto(this, (final LabPanelWidgets self) -> {
-			self.release.run();
-			self.controls.activate(control);
+		button.onClick(() -> {
+			this.release.run();
+			this.controls.activate(control);
 		});
 		return button;
 	}
@@ -267,10 +267,10 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		row.subWidgetAdd(tick);
 		row.addShrinking(text, text);
 		// The tick sets the value it shows; a click on the words flips it.
-		tick.signalValue.connectAuto(this, (final LabPanelWidgets self, final Boolean value) -> {
-			if (value != null && value != self.controls.value(control)) {
-				self.release.run();
-				self.controls.set(control, value);
+		tick.onChange((final Boolean value) -> {
+			if (value != null && value != this.controls.value(control)) {
+				this.release.run();
+				this.controls.set(control, value);
 			}
 		});
 		text.signalPressed.connectAuto(this, (final LabPanelWidgets self) -> {
@@ -295,24 +295,24 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		final LabLabel title = label(control.title());
 		top.addShrinking(title, title);
 		final Button previous = smallButton(" Prev ");
-		previous.signalClick.connectAuto(this, (final LabPanelWidgets self) -> {
-			self.release.run();
-			self.controls.step(control, -1);
+		previous.onClick(() -> {
+			this.release.run();
+			this.controls.step(control, -1);
 		});
 		top.subWidgetAdd(previous);
 		final Button next = smallButton(" Next ");
-		next.signalClick.connectAuto(this, (final LabPanelWidgets self) -> {
-			self.release.run();
-			self.controls.step(control, 1);
+		next.onClick(() -> {
+			this.release.run();
+			this.controls.step(control, 1);
 		});
 		top.subWidgetAdd(next);
 		block.subWidgetAdd(top);
 		final LabSelect select = new LabSelect();
 		wide(select);
-		select.signalSelectionChanged.connectAuto(this, (final LabPanelWidgets self, final Integer index) -> {
-			if (index != null && index >= 0) {
-				self.release.run();
-				self.controls.select(control, index);
+		select.onIndexChange((final int index) -> {
+			if (index >= 0) {
+				this.release.run();
+				this.controls.select(control, index);
 			}
 		});
 		block.subWidgetAdd(select);
@@ -340,9 +340,9 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		final LabLabel title = label(control.title());
 		row.addShrinking(title, title);
 		final Button less = smallButton(" - ");
-		less.signalClick.connectAuto(this, (final LabPanelWidgets self) -> {
-			self.release.run();
-			self.controls.step(control, -1);
+		less.onClick(() -> {
+			this.release.run();
+			this.controls.step(control, -1);
 		});
 		row.subWidgetAdd(less);
 		final LabLabel value = new LabLabel("", 0, false, true, VALUE_WIDTH);
@@ -369,12 +369,12 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 				field.showSelected(self.controls.text(control));
 				field.keepFocus();
 			});
-			field.signalEnter.connectAuto(this, (final LabPanelWidgets self, final String typed) -> {
+			field.onSubmit((final String typed) -> {
 				// The focus back to the view first: the field gives its place back to the value at the next sync.
-				self.release.run();
+				this.release.run();
 				// Enter on the value left as shown changes nothing.
-				if (!LabText.ascii(self.controls.text(control)).equals(typed)) {
-					self.controls.enter(control, typed);
+				if (!LabText.ascii(this.controls.text(control)).equals(typed)) {
+					this.controls.enter(control, typed);
 				}
 			});
 			this.syncs.add(() -> {
@@ -387,9 +387,9 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 			row.addShrinking(value, value);
 		}
 		final Button more = smallButton(" + ");
-		more.signalClick.connectAuto(this, (final LabPanelWidgets self) -> {
-			self.release.run();
-			self.controls.step(control, 1);
+		more.onClick(() -> {
+			this.release.run();
+			this.controls.step(control, 1);
 		});
 		row.subWidgetAdd(more);
 		this.syncs.add(() -> value.setText(this.controls.text(control)));
@@ -409,12 +409,12 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 		final TextField entry = new TextField();
 		wide(entry);
 		entry.padding(2);
-		entry.signalEnter.connectAuto(this, (final LabPanelWidgets self, final String typed) -> {
-			self.release.run();
+		entry.onSubmit((final String typed) -> {
+			this.release.run();
 			// The field shows the text in the letters the fonts draw: left as shown, the text itself is given (no accent
 			// lost).
-			final String value = self.controls.text(control);
-			self.controls.enter(control, LabText.ascii(value).equals(typed) ? value : typed);
+			final String value = this.controls.text(control);
+			this.controls.enter(control, LabText.ascii(value).equals(typed) ? value : typed);
 		});
 		block.subWidgetAdd(entry);
 		this.syncs.add(() -> {
@@ -446,9 +446,9 @@ final class LabPanelWidgets implements LabControlPanel.Factory<Widget> {
 			final LabLabel words = buttonWords(control.items().get(i).title());
 			final Button button = button(words);
 			wide(button);
-			button.signalClick.connectAuto(this, (final LabPanelWidgets self) -> {
-				self.release.run();
-				self.controls.select(control, index);
+			button.onClick(() -> {
+				this.release.run();
+				this.controls.select(control, index);
 			});
 			line.addShrinking(button, words);
 			buttons.add(button);

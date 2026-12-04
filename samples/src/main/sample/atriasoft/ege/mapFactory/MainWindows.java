@@ -101,7 +101,7 @@ public class MainWindows extends Window {
 				.title("Open Project")
 				.confirmLabel("Open")
 				.filterExtension(".mapFactory");
-		fileChooser.signalValidate.connectAuto(this, MainWindows::onOpenFileSelected);
+		fileChooser.onValidate(path -> MainWindows.onOpenFileSelected(this, path.toString()));
 		popUpWidgetPush(fileChooser);
 	}
 
@@ -124,7 +124,7 @@ public class MainWindows extends Window {
 				.title("Save Project As")
 				.confirmLabel("Save")
 				.filter("Map projects", "*.mapFactory");
-		fileChooser.signalValidate.connectAuto(this, MainWindows::onSaveAsFileSelected);
+		fileChooser.onValidate(path -> MainWindows.onSaveAsFileSelected(this, path.toString()));
 		popUpWidgetPush(fileChooser);
 	}
 
@@ -275,21 +275,21 @@ public class MainWindows extends Window {
 		final Button btnHeight = Button.create();
 		btnHeight.maxSize(30, 30);
 		btnHeight.setSubWidget(Icon.create("pencil").iconSize(24));
-		btnHeight.signalClick.connectAuto(this, MainWindows::onToolButton0);
+		btnHeight.onClick(() -> MainWindows.onToolButton0(this));
 		toolbar.subWidgetAdd(btnHeight);
 		this.toolButtons.add(btnHeight);
 		
 		final Button btnPlacer = Button.create();
 		btnPlacer.maxSize(30, 30);
 		btnPlacer.setSubWidget(Icon.create("add").iconSize(24));
-		btnPlacer.signalClick.connectAuto(this, MainWindows::onToolButton1);
+		btnPlacer.onClick(() -> MainWindows.onToolButton1(this));
 		toolbar.subWidgetAdd(btnPlacer);
 		this.toolButtons.add(btnPlacer);
 		
 		final Button btnSelector = Button.create();
 		btnSelector.maxSize(30, 30);
 		btnSelector.setSubWidget(Icon.create("search").iconSize(24));
-		btnSelector.signalClick.connectAuto(this, MainWindows::onToolButton2);
+		btnSelector.onClick(() -> MainWindows.onToolButton2(this));
 		toolbar.subWidgetAdd(btnSelector);
 		this.toolButtons.add(btnSelector);
 
@@ -309,7 +309,7 @@ public class MainWindows extends Window {
 		// Tool selector dropdown (synced with toolbar)
 		this.toolSelect = Select.create("Height Map", "Object Placer", "Object Selector").selectedIndex(0)
 				.stretch();
-		this.toolSelect.signalSelectionChanged.connectAuto(this, MainWindows::onToolSelectionChanged);
+		this.toolSelect.onIndexChange(index -> MainWindows.onToolSelectionChanged(this, index));
 		rightPanel.subWidgetAdd(this.toolSelect);
 		
 		// ScrollView for the tool options (vertical only)

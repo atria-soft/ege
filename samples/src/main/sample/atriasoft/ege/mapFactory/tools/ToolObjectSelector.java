@@ -110,7 +110,7 @@ public class ToolObjectSelector implements MapToolInterface {
 
 		final Slider rotationSlider = Slider.create().min(0.0f).max(360.0f).value(this.objectRotation)
 				.stretch();
-		rotationSlider.signalValue.connectAuto(this, ToolObjectSelector::onRotationChanged);
+		rotationSlider.onChange(value -> ToolObjectSelector.onRotationChanged(this, value.floatValue()));
 		mainSizer.subWidgetAdd(rotationSlider);
 
 		// Scale slider
@@ -118,7 +118,7 @@ public class ToolObjectSelector implements MapToolInterface {
 
 		this.scaleSlider = Slider.create().min(0.1f).max(5.0f).value(this.objectScale)
 				.stretch();
-		this.scaleSlider.signalValue.connectAuto(this, ToolObjectSelector::onScaleChanged);
+		this.scaleSlider.onChange(value -> ToolObjectSelector.onScaleChanged(this, value.floatValue()));
 		mainSizer.subWidgetAdd(this.scaleSlider);
 
 		return mainSizer;

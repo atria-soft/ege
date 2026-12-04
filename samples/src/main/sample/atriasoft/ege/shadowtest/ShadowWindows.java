@@ -143,17 +143,17 @@ public class ShadowWindows extends Window {
 		final LinearLayout panel = new LinearLayout(DisplayMode.VERTICAL);
 
 		// --- Title ---
-		final Label title = new Label("<b>Shadow Debug Controls</b>");
+		final Label title = new Label("").markup("<b>Shadow Debug Controls</b>");
 		panel.subWidgetAdd(title);
 
 		// --- Sun/Moon control section ---
-		final Label sunSectionLabel = new Label("<b>Sun / Moon</b>");
+		final Label sunSectionLabel = new Label("").markup("<b>Sun / Moon</b>");
 		panel.subWidgetAdd(sunSectionLabel);
 
 		// Pause/Resume button
 		this.pauseButton = Button.create("Pause");
 		this.pauseButton.setStretch(true);
-		this.pauseButton.signalClick.connectAuto(this, ShadowWindows::onPauseClicked);
+		this.pauseButton.onClick(() -> ShadowWindows.onPauseClicked(this));
 		panel.subWidgetAdd(this.pauseButton);
 
 		// Angle slider (0-360 degrees)
@@ -165,7 +165,7 @@ public class ShadowWindows extends Window {
 				.value(45.0f)
 				.step(1.0f);
 		this.angleSlider.setStretch(true);
-		this.angleSlider.signalValue.connectAuto(this, ShadowWindows::onAngleChanged);
+		this.angleSlider.onChange(value -> ShadowWindows.onAngleChanged(this, value.floatValue()));
 		panel.subWidgetAdd(this.angleSlider);
 
 		// Inclination slider (0-90 degrees) — orbital tilt (summer/winter)
@@ -178,34 +178,34 @@ public class ShadowWindows extends Window {
 				.value(initialInclinationDeg)
 				.step(1.0f);
 		this.inclinationSlider.setStretch(true);
-		this.inclinationSlider.signalValue.connectAuto(this, ShadowWindows::onInclinationChanged);
+		this.inclinationSlider.onChange(value -> ShadowWindows.onInclinationChanged(this, value.floatValue()));
 		panel.subWidgetAdd(this.inclinationSlider);
 
 		// --- Wireframe section ---
-		final Label wireSectionLabel = new Label("<b>Wireframe</b>");
+		final Label wireSectionLabel = new Label("").markup("<b>Wireframe</b>");
 		panel.subWidgetAdd(wireSectionLabel);
 
 		// Camera frustum wireframe
 		final CheckBox frustumCheck = CheckBox.create("Camera Frustum");
 		frustumCheck.setStretch(true);
-		frustumCheck.signalValue.connectAuto(this, ShadowWindows::onFrustumToggled);
+		frustumCheck.onChange(checked -> ShadowWindows.onFrustumToggled(this, checked));
 		panel.subWidgetAdd(frustumCheck);
 
 		// Light AABB wireframe
 		final CheckBox aabbCheck = CheckBox.create("Light AABB");
 		aabbCheck.setStretch(true);
-		aabbCheck.signalValue.connectAuto(this, ShadowWindows::onLightAABBToggled);
+		aabbCheck.onChange(checked -> ShadowWindows.onLightAABBToggled(this, checked));
 		panel.subWidgetAdd(aabbCheck);
 
 		// Sun direction line
 		final CheckBox sunDirCheck = CheckBox.create("Sun Direction")
 				.checked(true);
 		sunDirCheck.setStretch(true);
-		sunDirCheck.signalValue.connectAuto(this, ShadowWindows::onSunDirectionToggled);
+		sunDirCheck.onChange(checked -> ShadowWindows.onSunDirectionToggled(this, checked));
 		panel.subWidgetAdd(sunDirCheck);
 
 		// --- Shadow Quality section ---
-		final Label shadowSectionLabel = new Label("<b>Shadow Quality</b>");
+		final Label shadowSectionLabel = new Label("").markup("<b>Shadow Quality</b>");
 		panel.subWidgetAdd(shadowSectionLabel);
 
 		// Cascade count slider (1-4)
@@ -217,30 +217,30 @@ public class ShadowWindows extends Window {
 				.value(3.0f)
 				.step(1.0f);
 		cascadeSlider.setStretch(true);
-		cascadeSlider.signalValue.connectAuto(this, ShadowWindows::onCascadeCountChanged);
+		cascadeSlider.onChange(value -> ShadowWindows.onCascadeCountChanged(this, value.floatValue()));
 		panel.subWidgetAdd(cascadeSlider);
 
 		// PCF cycle button
 		this.pcfButton = Button.create("PCF: medium (3x3)");
 		this.pcfButton.setStretch(true);
-		this.pcfButton.signalClick.connectAuto(this, ShadowWindows::onPcfCycleClicked);
+		this.pcfButton.onClick(() -> ShadowWindows.onPcfCycleClicked(this));
 		panel.subWidgetAdd(this.pcfButton);
 
 		// Debug thumbnails checkbox
 		final CheckBox thumbnailsCheck = CheckBox.create("Debug Thumbnails")
 				.checked(true);
 		thumbnailsCheck.setStretch(true);
-		thumbnailsCheck.signalValue.connectAuto(this, ShadowWindows::onThumbnailsToggled);
+		thumbnailsCheck.onChange(checked -> ShadowWindows.onThumbnailsToggled(this, checked));
 		panel.subWidgetAdd(thumbnailsCheck);
 
 		// --- Street Lamps section ---
-		final Label lampSectionLabel = new Label("<b>Street Lamps</b>");
+		final Label lampSectionLabel = new Label("").markup("<b>Street Lamps</b>");
 		panel.subWidgetAdd(lampSectionLabel);
 
 		final CheckBox lampsCheck = CheckBox.create("Lamps On")
 				.checked(true);
 		lampsCheck.setStretch(true);
-		lampsCheck.signalValue.connectAuto(this, ShadowWindows::onLampsToggled);
+		lampsCheck.onChange(checked -> ShadowWindows.onLampsToggled(this, checked));
 		panel.subWidgetAdd(lampsCheck);
 
 		this.lampIntensityLabel = new Label("Intensity: 1.0");
@@ -251,11 +251,11 @@ public class ShadowWindows extends Window {
 				.value(1.0f)
 				.step(0.1f);
 		intensitySlider.setStretch(true);
-		intensitySlider.signalValue.connectAuto(this, ShadowWindows::onLampIntensityChanged);
+		intensitySlider.onChange(value -> ShadowWindows.onLampIntensityChanged(this, value.floatValue()));
 		panel.subWidgetAdd(intensitySlider);
 
 		// --- Info section ---
-		final Label infoSectionLabel = new Label("<b>Info</b>");
+		final Label infoSectionLabel = new Label("").markup("<b>Info</b>");
 		panel.subWidgetAdd(infoSectionLabel);
 
 		this.infoLabel = new Label("Sun: ...");

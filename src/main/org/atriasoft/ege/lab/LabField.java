@@ -29,7 +29,7 @@ final class LabField extends TextField {
 	public boolean onEventEntry(final EventEntry event) {
 		if (event.type() == KeyKeyboard.CHARACTER && event.status() == KeyStatus.down
 				&& (event.getChar() == '\r' || event.getChar() == '\n')) {
-			this.signalEnter.emit(getText());
+			emit(SUBMIT, getText());
 			return true;
 		}
 		return super.onEventEntry(event);

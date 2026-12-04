@@ -534,11 +534,14 @@ public final class ViewPass implements AutoCloseable {
 	}
 
 	/**
-	 * End the pass of the API now, if it began: a drawer of the facade that binds a framebuffer comes next (ege's
-	 * post-process), which the facade refuses while a pass is open. The next {@link #encoder()} begins a pass again, on
-	 * where the facade draws the view then, loading what is there. Nothing when no pass is open.
+	 * End the pass of the API now, if it began: a drawer of the facade that binds a framebuffer comes next, which the facade
+	 * refuses while a pass is open. The next {@link #encoder()} begins a pass again, on where the facade draws the view then,
+	 * loading what is there. Nothing when no pass is open.
 	 * @throws IllegalStateException for a view that resolves its target (the multisample samples are not stored)
+	 * @deprecated ege no longer needs it (lot R4.3e: the silhouettes of the post-process are drawn ahead of the view, into
+	 *             targets of the render API); kept for a drawer of the facade that binds a framebuffer, it goes with the facade
 	 */
+	@Deprecated
 	public void suspend() {
 		if (this.pass == null) {
 			return;

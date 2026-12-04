@@ -97,8 +97,8 @@ class EnvironementPassesTest {
 			assertTrue(names.indexOf("render") < names.indexOf("postprocess"), "the components, then the effects " + names);
 			assertTrue(names.indexOf("postprocess") < names.indexOf("physics"), "the effects, then the debug drawing " + names);
 			assertTrue(names.indexOf("physics") < names.indexOf("particle"), names.toString());
-			// the maps can be drawn ahead of the view, the cube map of the sky asked for, and what the components of the render API need
-			assertEquals(List.of("shadow.ahead", "skybox.prepare", "render.prepare"),
+			// the maps can be drawn ahead of the view, the cube map of the sky asked for, what the components of the render API need, and the silhouettes of the effects
+			assertEquals(List.of("shadow.ahead", "skybox.prepare", "render.prepare", "postprocess.silhouettes"),
 					env.passes().passes().stream().filter(pass -> pass.phase() == Phase.AHEAD).map(ScenePass::name).toList());
 		});
 		assertNull(failure, () -> String.valueOf(failure));

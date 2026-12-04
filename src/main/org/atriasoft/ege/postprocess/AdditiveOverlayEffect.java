@@ -1,13 +1,6 @@
 package org.atriasoft.ege.postprocess;
 
 import org.atriasoft.etk.Color;
-import org.atriasoft.etk.math.Vector2f;
-import org.atriasoft.gale.backend3d.BlendFactor;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
-import org.atriasoft.gale.backend3d.OpenGL.RenderMode;
-import org.atriasoft.gale.resource.ResourceProgram;
-import org.atriasoft.gale.resource.ResourceVirtualArrayObject;
 
 /**
  * Additive color overlay that brightens the entity's visible pixels.
@@ -53,28 +46,7 @@ public class AdditiveOverlayEffect implements PostProcessEffect {
 	}
 
 	@Override
-	public void render(final PostProcessResources resources, final Vector2f viewportSize) {
-		final ResourceProgram program = resources.getMaskOverlayProgram();
-		final ResourceVirtualArrayObject quad = resources.getQuadVao();
-		if (program == null || quad == null) {
-			return;
-		}
-
-		OpenGL.enable(Flag.flag_blend);
-		OpenGL.updateAllFlags();
-		OpenGL.blendFunc(BlendFactor.SRC_ALPHA, BlendFactor.ONE); // additive
-
-		program.use();
-		program.setTexture0(resources.getMaskOverlaySilhouetteTex(), resources.getFboTextureId());
-		program.uniformColor(resources.getMaskOverlayColorUniform(), this.color);
-
-		quad.bindForRendering();
-		OpenGL.updateAllFlags();
-		quad.render(RenderMode.TRIANGLE);
-		quad.unBindForRendering();
-
-		program.unUse();
-		OpenGL.blendFuncAuto();
-		OpenGL.disable(Flag.flag_blend);
+	public void render(final PostProcessResources resources, final PostProcessMask mask) {
+		resources.overlay(mask, this.color, true);
 	}
 }

@@ -479,11 +479,14 @@ public class Environement {
 		if (getEngine(EnginePhysics.ENGINE_NAME) instanceof final EnginePhysics physics) {
 			physics.release();
 		}
+		if (getEngine(EnginePostProcess.ENGINE_NAME) instanceof final EnginePostProcess postProcess) {
+			postProcess.release();
+		}
 	}
 
 	/**
-	 * The passes that run ahead of the view for the camera {@code cameraName} (the shadow maps today; the silhouettes of the
-	 * post-process later), before the view is drawn: they stay out of the pass the view may open on gale's render API, and the
+	 * The passes that run ahead of the view for the camera {@code cameraName} (the shadow maps, the silhouettes of the
+	 * post-process), before the view is drawn: they stay out of the pass the view may open on gale's render API, and the
 	 * next {@link #render} of that camera does not draw them again ({@link EngineShadow#renderAhead}). Optional: {@link #render}
 	 * draws the maps otherwise.
 	 *
@@ -514,7 +517,7 @@ public class Environement {
 	/**
 	 * Draw the environment through the camera {@code cameraName}, inside the pass of gale's render API of the view: the
 	 * components that draw through the render API draw into it ({@link org.atriasoft.ege.components.part.RenderContext#getViewPass()}), the others through the
-	 * facade, and an engine of the facade that binds a framebuffer ends it first ({@link ViewPass#suspend()}).
+	 * facade; the effects of the post-process draw into it too, over the silhouettes {@link #renderAhead} drew for the view.
 	 *
 	 * @param deltaMilli time since the last render
 	 * @param cameraName name of the camera of the view

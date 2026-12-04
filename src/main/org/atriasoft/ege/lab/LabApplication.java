@@ -23,7 +23,7 @@ import org.atriasoft.gale.Gale;
  * </pre>
  *
  * The kit's own files are found by their library ({@code new Uri("DATA",
- * "lab/labLit.vert", "ege")}): a lab with files of its own names its
+ * "lab/labLitNative.vert", "ege")}): a lab with files of its own names its
  * application ({@link #run(String[], Class, String, Supplier)}), and
  * {@code new Uri("DATA", "file")} finds them.
  */

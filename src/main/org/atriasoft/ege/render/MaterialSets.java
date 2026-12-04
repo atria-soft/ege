@@ -48,12 +48,20 @@ public final class MaterialSets {
 	private record Bound(GpuTexture texture, SamplerDesc sampler) {
 	}
 
+	/** No material has this version: stamps start at 1. */
+	private static final long NO_VERSION = 0L;
+
 	private final SetCache cache = new SetCache();
 	private final Map<String, Bound> textures = new LinkedHashMap<>();
 	private Material material = null;
+	/** What {@link #material()} gives while none was given: made once, never changed. */
+	private final Material defaultMaterial = new Material();
 	private GpuBuffer buffer;
 	private RenderDevice bufferDevice;
-	private float[] bufferValues;
+	/** The version of the material the buffer holds ({@link Material#getVersion()}), {@link #NO_VERSION} without a buffer. */
+	private long bufferVersion = MaterialSets.NO_VERSION;
+	/** The key of the set being resolved, kept between draws. */
+	private final List<Object> scratchKey = new ArrayList<>();
 	private UniformData blockData;
 	private ShaderProgram blockProgram;
 
@@ -80,7 +88,7 @@ public final class MaterialSets {
 	 * @return the material, the default one when none was given
 	 */
 	public Material material() {
-		return this.material != null ? this.material : new Material();
+		return this.material != null ? this.material : this.defaultMaterial;
 	}
 
 	/**
@@ -121,16 +129,18 @@ public final class MaterialSets {
 		if (layout == null) {
 			return null;
 		}
-		final List<Object> key = new ArrayList<>();
-		final List<ResourceBinding> bindings = new ArrayList<>();
-		final List<GpuTexture> shadowMaps = new ArrayList<>();
-		for (final BindingLayout binding : layout.bindings()) {
+		// the key of the set, in a list kept between draws: a draw that finds its set allocates nothing here
+		final List<Object> key = this.scratchKey;
+		key.clear();
+		final List<BindingLayout> layoutBindings = layout.bindings();
+		for (int i = 0; i < layoutBindings.size(); i++) {
+			final BindingLayout binding = layoutBindings.get(i);
 			if (binding.kind() == BindingKind.TEXTURE) {
 				if (MaterialSets.SHADOW_MAPS.equals(binding.name())) {
-					shadowMaps.clear();
-					shadowMaps.addAll(scene.shadowMaps());
-					key.addAll(shadowMaps);
-					bindings.add(new ResourceBinding.Textures(binding.binding(), List.copyOf(shadowMaps), device.sampler(SamplerDesc.SHADOW)));
+					final List<GpuTexture> maps = scene.shadowMaps();
+					for (int map = 0; map < maps.size(); map++) {
+						key.add(maps.get(map));
+					}
 					continue;
 				}
 				final Bound bound = this.textures.get(binding.name());
@@ -139,26 +149,42 @@ public final class MaterialSets {
 				}
 				key.add(bound.texture());
 				key.add(bound.sampler());
-				bindings.add(new ResourceBinding.Textures(binding.binding(), List.of(bound.texture()), device.sampler(bound.sampler())));
 			} else if (binding.kind() == BindingKind.BUFFER_BLOCK && MaterialSets.MATERIAL_BLOCK.equals(binding.name())) {
-				final GpuBuffer block = block(device, program, binding);
-				key.add(block);
-				bindings.add(new ResourceBinding.Block(binding.binding(), block, 0));
+				key.add(block(device, program, binding));
 			} else {
 				return null;
 			}
 		}
-		return this.cache.get(device, layout, key, () -> bindings);
+		final ResourceSet found = this.cache.find(device, key);
+		if (found != null) {
+			return found;
+		}
+		// a set to make: its bindings, from the same objects as the key
+		final List<ResourceBinding> bindings = new ArrayList<>();
+		for (final BindingLayout binding : layoutBindings) {
+			if (binding.kind() == BindingKind.TEXTURE) {
+				if (MaterialSets.SHADOW_MAPS.equals(binding.name())) {
+					bindings.add(new ResourceBinding.Textures(binding.binding(), List.copyOf(scene.shadowMaps()), device.sampler(SamplerDesc.SHADOW)));
+				} else {
+					final Bound bound = this.textures.get(binding.name());
+					bindings.add(new ResourceBinding.Textures(binding.binding(), List.of(bound.texture()), device.sampler(bound.sampler())));
+				}
+			} else {
+				bindings.add(new ResourceBinding.Block(binding.binding(), this.buffer, 0));
+			}
+		}
+		return this.cache.put(device, layout, key, bindings);
 	}
 
-	/** The buffer of the block {@code Material} with the values of the material, made again when they changed. */
+	/**
+	 * The buffer of the block {@code Material} with the values of the material: made again when the material changed, which
+	 * its {@link Material#getVersion() version} says (nothing is read or allocated when it did not).
+	 */
 	private GpuBuffer block(final RenderDevice device, final ShaderProgram program, final BindingLayout binding) {
 		final Material value = material();
-		final float[] values = { value.getAmbientFactor().x(), value.getAmbientFactor().y(), value.getAmbientFactor().z(),
-				value.getDiffuseFactor().x(), value.getDiffuseFactor().y(), value.getDiffuseFactor().z(), value.getSpecularFactor().x(),
-				value.getSpecularFactor().y(), value.getSpecularFactor().z(), value.getShininess() };
+		final long version = value.getVersion();
 		if (this.buffer != null && this.bufferDevice == device && !this.buffer.isDestroyed() && this.blockProgram == program
-				&& Arrays.equals(values, this.bufferValues)) {
+				&& this.bufferVersion == version) {
 			return this.buffer;
 		}
 		releaseBuffer();
@@ -170,15 +196,15 @@ public final class MaterialSets {
 		final UniformRef diffuse = program.uniform("in_material.diffuseFactor");
 		final UniformRef specular = program.uniform("in_material.specularFactor");
 		final UniformRef shininess = program.uniform("in_material.shininess");
-		this.blockData.set(ambient, values[0], values[1], values[2]);
-		this.blockData.set(diffuse, values[3], values[4], values[5]);
-		this.blockData.set(specular, values[6], values[7], values[8]);
-		this.blockData.set(shininess, values[9]);
+		this.blockData.set(ambient, value.getAmbientFactor());
+		this.blockData.set(diffuse, value.getDiffuseFactor());
+		this.blockData.set(specular, value.getSpecularFactor());
+		this.blockData.set(shininess, value.getShininess());
 		final MemorySegment content = this.blockData.data();
 		this.buffer = device.createBuffer(new BufferDesc("ege.material", content.byteSize(), EnumSet.of(BufferUsage.UNIFORM), BufferUpdate.STATIC),
 				content);
 		this.bufferDevice = device;
-		this.bufferValues = values;
+		this.bufferVersion = version;
 		return this.buffer;
 	}
 
@@ -188,7 +214,7 @@ public final class MaterialSets {
 		}
 		this.buffer = null;
 		this.bufferDevice = null;
-		this.bufferValues = null;
+		this.bufferVersion = MaterialSets.NO_VERSION;
 	}
 
 	/**

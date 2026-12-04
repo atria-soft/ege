@@ -99,6 +99,10 @@ public final class ViewSet0 {
 	private final UniformRef pcfHalfKernel = ViewSet0.REFLECTION.uniform("in_pcfHalfKernel");
 	private final SetCache cache = new SetCache();
 	private RenderTarget dummy;
+	/** The maps given for the last shadow data, kept for the draws of a view (no list is made per draw). */
+	private Shadows lastShadows;
+	private RenderTarget lastDummy;
+	private List<GpuTexture> lastMaps;
 	private RenderDevice dummyDevice;
 
 	public ViewSet0() {
@@ -197,12 +201,28 @@ public final class ViewSet0 {
 		if (this.dummy == null) {
 			throw new IllegalStateException("ViewSet0.prepare was not called: no dummy shadow map");
 		}
+		// the same list for every draw of a view (the shadow data is the same instance until the view ends), while no map in it died
+		if (this.lastShadows == shadows && this.lastMaps != null && this.lastDummy == this.dummy && alive(this.lastMaps)) {
+			return this.lastMaps;
+		}
 		final List<GpuTexture> textures = new ArrayList<>(ViewScene.SHADOW_MAPS);
 		for (int i = 0; i < ViewScene.SHADOW_MAPS; i++) {
 			final GpuTexture map = i < shadows.maps().size() ? shadows.maps().get(i) : null;
 			textures.add(map != null && !map.isDestroyed() ? map : this.dummy.depth());
 		}
-		return textures;
+		this.lastShadows = shadows;
+		this.lastDummy = this.dummy;
+		this.lastMaps = List.copyOf(textures);
+		return this.lastMaps;
+	}
+
+	private static boolean alive(final List<GpuTexture> textures) {
+		for (int i = 0; i < textures.size(); i++) {
+			if (textures.get(i).isDestroyed()) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

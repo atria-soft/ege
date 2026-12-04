@@ -70,11 +70,21 @@ public final class SceneDraw {
 	 * @param shadowEngine the shadow engine, null for no shadow
 	 */
 	public void begin(final ViewPass pass, final SceneView scene, final EngineShadow shadowEngine) {
+		beginWith(pass, scene, ViewSet0.Shadows.of(shadowEngine));
+	}
+
+	/**
+	 * Start the draws of a view with the shadow data it is given.
+	 * @param pass the pass of the view, null when the view has none
+	 * @param scene the view
+	 * @param shadowData the shadows of the view ({@link ViewSet0.Shadows#none()} for none)
+	 */
+	void beginWith(final ViewPass pass, final SceneView scene, final ViewSet0.Shadows shadowData) {
 		this.view = pass;
 		this.sceneView = scene;
 		this.set0Written = false;
 		this.device = pass == null ? null : pass.device();
-		this.shadows = ViewSet0.Shadows.of(shadowEngine);
+		this.shadows = shadowData;
 		this.projectionZeroToOne = scene == null ? null : scene.projectionZeroToOne();
 	}
 

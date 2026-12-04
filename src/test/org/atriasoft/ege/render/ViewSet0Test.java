@@ -206,10 +206,15 @@ class ViewSet0Test {
 			final ResourceSet again = set0.resources(device, ViewSet0Test.shadows(1, 1, List.of(second)));
 			assertNotSame(set, again);
 			assertEquals(2, set0.setBuilds());
-			assertTrue(set.isDestroyed(), "the old set goes through destroyLater");
+			assertFalse(set.isDestroyed(), "kept: a view that alternates between two maps finds its set again");
+			assertSame(set, set0.resources(device, shadows));
+			assertEquals(2, set0.setBuilds());
+			// the first map dies: the set that sampled it goes through destroyLater, at the next set made
+			device.destroyLater(first);
 			// no more caster: the dummy everywhere, another set
 			set0.resources(device, ViewSet0.Shadows.none());
 			assertEquals(3, set0.setBuilds());
+			assertTrue(set.isDestroyed(), "the old set goes through destroyLater");
 			// a map destroyed under a view that still lists it: the dummy takes its place instead of a dead texture
 			device.destroyLater(second);
 			final List<GpuTexture> textures = set0.maps(ViewSet0Test.shadows(1, 1, List.of(second)));

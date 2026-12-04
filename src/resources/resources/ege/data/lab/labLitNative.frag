@@ -1,42 +1,37 @@
-#version 400 core
+#version 450
 
-#ifdef GL_ES
-precision mediump float;
-precision mediump int;
-#endif
+// Native twin of labLit.frag, the lit triangles of the lab kit (labLitNative.vert): a hemisphere ambient (sky above, ground
+// below) and the sun, of which the cascaded shadows of ege's shadow engine take a share. Each face is lit on the side the eye
+// sees: the winding of the shapes does not matter. The ground (in_grid = 1) draws its lines every 1, 5 and 25 m, and the axes
+// through the origin: X (east) red, Z (south) blue.
+// The shadows are the set 0 of gale (the light-space matrices, the splits, the counts and the maps: a view with no shadow, such
+// as one along an axis, says so by in_shadowCasterCount = 0); the constants, computeBias and selectCascade are csm_view.glsl.
+#include "gale:view_scene.glsl"
+#include "ege:shadow/csm_view.glsl"
 
-// Lit triangles of the lab kit (labLit.vert): a hemisphere ambient (sky above, ground below) and the sun, of
-// which the cascaded shadows of ege's shadow engine take a share. Each face is lit on the side the eye sees:
-// the winding of the shapes does not matter. The ground (in_grid = 1) draws its lines every 1, 5 and 25 m,
-// and the axes through the origin: X (east) red, Z (south) blue.
-// Constants, uniforms, computeBias and selectCascade of the cascaded shadows, shared with ege's other shaders.
-#include "shadow/csm.glsl"
+layout(location = 0) in vec4 io_color;
+layout(location = 1) in vec3 io_normal;
+layout(location = 2) in vec3 io_worldPosition;
+layout(location = 3) in float io_viewDepth;
+layout(location = 4) flat in int io_grid;
 
-in vec4 io_color;
-in vec3 io_normal;
-in vec3 io_worldPosition;
-in float io_viewDepth;
+// The sun of the lab and its light (set 2, written once per view): the eye, the unit direction towards the sun, its light, the
+// ambient light from the sky and from the ground, the share of the sunlight a full shadow takes away.
+layout(set = 2, binding = 0, std140) uniform Draw {
+	vec3 in_eye;
+	vec3 in_toSun;
+	vec3 in_sunColor;
+	vec3 in_skyAmbient;
+	vec3 in_groundAmbient;
+	float in_shadowStrength;
+};
 
-uniform vec3 in_eye;
-// Unit direction towards the sun, its light, the ambient light from the sky and from the ground.
-uniform vec3 in_toSun;
-uniform vec3 in_sunColor;
-uniform vec3 in_skyAmbient;
-uniform vec3 in_groundAmbient;
-// Share of the sunlight a full shadow takes away.
-uniform float in_shadowStrength;
-// 1 while the ground is drawn.
-uniform int in_grid;
-
-// Light-space matrix of each shadow map (the other CSM uniforms come with the include)
-uniform mat4 in_lightSpaceMatrix[MAX_SHADOW_MAPS];
-
-out vec4 out_Color;
+layout(location = 0) out vec4 out_Color;
 
 // ---- Cascaded shadow maps: COPIED CODE (dementia surface.frag, eMapRender terrain.frag) ----------
-// (the bias and the cascade selection are shadow/csm.glsl, included above)
-// Hardware comparison of shadow map mapIndex at coord (xy, reference depth): 1.0 lit, 0.0 in shadow. GLSL 4.00
-// only indexes an array of samplers by a dynamically uniform value: each map through a constant index.
+// (the bias and the cascade selection are shadow/csm_view.glsl, included above)
+// Hardware comparison of shadow map mapIndex at coord (xy, reference depth): 1.0 lit, 0.0 in shadow. Each map is read through a
+// constant index, as the legacy shader's GLSL 4.00 asked: the arithmetic stays the facade's.
 float shadowSample(int mapIndex, vec3 coord) {
 	switch (mapIndex) {
 	case 0: return textureLod(in_shadowMap[0], coord, 0.0);
@@ -122,7 +117,7 @@ void main(void) {
 		normal = -normal;
 	}
 	vec3 albedo = io_color.rgb;
-	if (in_grid != 0) {
+	if (io_grid != 0) {
 		vec2 p = io_worldPosition.xz;
 		float lines = max(gridLines(p, 1.0, 1.0) * 0.16, max(gridLines(p, 5.0, 1.4) * 0.32,
 				gridLines(p, 25.0, 2.0) * 0.5));

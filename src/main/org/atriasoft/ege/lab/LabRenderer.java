@@ -1,47 +1,74 @@
 package org.atriasoft.ege.lab;
 
-import java.nio.FloatBuffer;
+import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.atriasoft.ege.components.part.ShadowRender;
+import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.engines.EngineShadow;
 import org.atriasoft.ege.engines.ShadowCaster;
-import org.atriasoft.ege.shader.ShaderAssembler;
+import org.atriasoft.ege.render.SceneView;
+import org.atriasoft.ege.render.ViewPass;
+import org.atriasoft.ege.render.ViewSet0;
+import org.atriasoft.ege.shadow.ShadowDepthDraw;
 import org.atriasoft.etk.Color;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
-import org.atriasoft.gale.backend3d.OpenGL.RenderMode;
-import org.atriasoft.gale.backend3d.OpenGL.Usage;
-import org.atriasoft.gale.backend3d.ProgramStatus;
-import org.atriasoft.gale.backend3d.VertexArray;
-import org.atriasoft.gale.backend3d.VertexArray.Attribute;
-import org.atriasoft.gale.resource.ResourceProgram;
+import org.atriasoft.gale.render.BlendState;
+import org.atriasoft.gale.render.BufferDesc;
+import org.atriasoft.gale.render.BufferUpdate;
+import org.atriasoft.gale.render.BufferUsage;
+import org.atriasoft.gale.render.CompareFunc;
+import org.atriasoft.gale.render.DepthState;
+import org.atriasoft.gale.render.Frame;
+import org.atriasoft.gale.render.GpuBuffer;
+import org.atriasoft.gale.render.GpuObject;
+import org.atriasoft.gale.render.Pipeline;
+import org.atriasoft.gale.render.PipelineState;
+import org.atriasoft.gale.render.RasterState;
+import org.atriasoft.gale.render.RenderDevice;
+import org.atriasoft.gale.render.RenderException;
+import org.atriasoft.gale.render.RenderPassEncoder;
+import org.atriasoft.gale.render.SetLayout;
+import org.atriasoft.gale.render.ShaderProgram;
+import org.atriasoft.gale.render.Topology;
+import org.atriasoft.gale.render.TransientSlice;
+import org.atriasoft.gale.render.UniformData;
+import org.atriasoft.gale.render.UniformRef;
+import org.atriasoft.gale.render.VertexAttribute;
+import org.atriasoft.gale.render.VertexBinding;
+import org.atriasoft.gale.render.VertexFormat;
+import org.atriasoft.gale.render.VertexLayout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Draws a lab: the ground with its grid, the content ({@link LabMesh}), the
- * overlay of the lab and the human figure, lit by the sun of the lab with the
- * cascaded shadows of ege's shadow engine (the opaque triangles of the content
- * and the human cast them, registered as a {@link ShadowCaster}; everything
- * lit receives them; the overlay casts none), then the translucent triangles
- * (blended, the depth tested but not written), the lines, the lines on top
- * (those of the overlay after those of the content each time). One vertex
- * buffer per layer and per part of the content (a content of many parts: a
- * forest in cells), filled when the part comes and deleted when it goes, the
- * overlay filled again when it changes:
- * nothing of OpenGL leaks from one content to the next; {@link #release()}
- * gives everything back. Every OpenGL state it changes is restored (blending
- * off with its default function, depth writes on, depth test as the caller
- * set it is left on, texture unit 0 active). Created and drawn on the rendering
- * thread.
+ * Draws a lab through gale's render API (lot R4.3g of gale/doc/RENDER_R4.md): the ground with its grid, the content
+ * ({@link LabMesh}), the overlay of the lab and the human figure, lit by the sun of the lab with the cascaded shadows of ege's
+ * shadow engine (the opaque triangles of the content and the human cast them, registered as a {@link ShadowCaster} of the render
+ * API; everything lit receives them; the overlay casts none), then the translucent triangles (blended, the depth tested but not
+ * written), the lines, the lines on top (those of the overlay after those of the content each time).
+ * <p>
+ * The programs are the native {@code lab/labLitNative} and {@code lab/labLineNative}: the view is the set 0 of gale
+ * ({@link ViewSet0}, written once per draw of a view, the shadows of the free view or none along an axis), the sun of the lab is the
+ * Draw block of set 2 of the lit program, the {@code in_grid} flag of the ground a push constant. One pipeline per kind of
+ * draw (lit, lit translucent, lines, lines on top), made on the device of the first draw; the state is the one the facade gave
+ * these draws (measured, not read from the flags the caller left): no culling, depth test {@code LESS} with write, no blending for the lit
+ * triangles; {@code ALPHA} and no depth write for the translucent ones; the lines tested with write and blended (the facade
+ * left the blending of the translucent step on), those on top with no depth test.
+ * <p>
+ * One vertex buffer per layer and per part of the content (a content of many parts: a forest in cells), made when the part
+ * comes and given back ({@code destroyLater}) when it goes; the layers of the overlay are written into the ring of the frame
+ * ({@link ViewPass#transientVertices}) at each draw, the overlay being small and changing as the lab wishes. Nothing is written
+ * into a buffer after it is made (the rule of the render API: one upload before the draws). {@link #release()} gives everything
+ * back, from any thread. There is <b>no fallback on the facade</b>: a program that does not load (a jar built without the native
+ * shaders) draws no 3D, with one error, the panels still work; neither is there one where the facade cannot run. Created and drawn
+ * on the rendering thread.
  */
 final class LabRenderer {
 
@@ -56,73 +83,121 @@ final class LabRenderer {
 	static final float GROUND_HALF = 2000.0f;
 	static final Color GROUND = new Color(0x9A / 255.0f, 0xAE / 255.0f, 0x72 / 255.0f, 1.0f);
 
-	/** A vertex array and its buffer, filled again for each content. */
+	private static final Uri LIT_VERTEX = new Uri("DATA", "lab/labLitNative.vert", "ege");
+	private static final Uri LIT_FRAGMENT = new Uri("DATA", "lab/labLitNative.frag", "ege");
+	private static final Uri LINE_VERTEX = new Uri("DATA", "lab/labLineNative.vert", "ege");
+	private static final Uri LINE_FRAGMENT = new Uri("DATA", "lab/labLineNative.frag", "ege");
+	/** Position (location 0), normal (2) and colour (3) of a lit vertex, in one interleaved stream. */
+	private static final VertexLayout LIT_LAYOUT = new VertexLayout(
+			List.of(new VertexBinding(0, LabMesh.LIT_FLOATS * Float.BYTES, false)),
+			List.of(new VertexAttribute(0, 0, VertexFormat.FLOAT3, 0),
+					new VertexAttribute(2, 0, VertexFormat.FLOAT3, 3 * Float.BYTES),
+					new VertexAttribute(3, 0, VertexFormat.FLOAT4, 6 * Float.BYTES)));
+	/** Position (location 0) and colour (3) of a vertex of a line. */
+	private static final VertexLayout LINE_LAYOUT = new VertexLayout(
+			List.of(new VertexBinding(0, LabMesh.LINE_FLOATS * Float.BYTES, false)),
+			List.of(new VertexAttribute(0, 0, VertexFormat.FLOAT3, 0),
+					new VertexAttribute(3, 0, VertexFormat.FLOAT4, 3 * Float.BYTES)));
+	/** Translucent triangles: the depth is tested, never written. */
+	private static final DepthState DEPTH_READ = new DepthState(true, false, CompareFunc.LESS);
+
+	/**
+	 * The vertices of a layer: a buffer of the device made when they come ({@code floats}, the first {@code size} floats of it),
+	 * or, for the overlay, the ring of the frame at each draw.
+	 */
 	private static final class Layer {
 		private final int floatsPerVertex;
-		private VertexArray array = null;
-		private int vertices;
+		private final boolean ring;
+		private LabMesh.Floats source;
+		private int size;
+		private GpuBuffer buffer;
+		private RenderDevice device;
 
-		Layer(final int floatsPerVertex) {
+		Layer(final int floatsPerVertex, final boolean ring) {
 			this.floatsPerVertex = floatsPerVertex;
+			this.ring = ring;
 		}
 
-		/** Fill the buffer with the first {@code size} floats of {@code data} (made at the first fill). */
-		void fill(final float[] data, final int size, final FloatBuffer[] upload) {
-			if (this.array == null) {
-				final int stride = this.floatsPerVertex * Float.BYTES;
-				if (this.floatsPerVertex == LabMesh.LIT_FLOATS) {
-					this.array = VertexArray.create(stride, Attribute.floats(0, 3, 0),
-							Attribute.floats(2, 3, 3 * Float.BYTES), Attribute.floats(3, 4, 6 * Float.BYTES));
-				} else {
-					this.array = VertexArray.create(stride, Attribute.floats(0, 3, 0),
-							Attribute.floats(3, 4, 3 * Float.BYTES));
-				}
-			}
-			if (upload[0].capacity() < size) {
-				upload[0] = OpenGL.createFloatBuffer(Math.max(size, upload[0].capacity() * 2));
-			}
-			final FloatBuffer floats = upload[0];
-			floats.clear();
-			floats.put(data, 0, size);
-			floats.flip();
-			this.array.upload(floats, Usage.staticDraw);
-			this.vertices = size / this.floatsPerVertex;
+		/** Show the first {@code count} floats of {@code floats} (the buffer is made, or made again, by {@link #ensure}). */
+		void fill(final LabMesh.Floats floats, final int count) {
+			giveBack();
+			this.source = count > 0 ? floats : null;
+			this.size = count;
 		}
 
-		void draw(final RenderMode mode) {
-			if (this.vertices == 0 || this.array == null) {
+		int vertices() {
+			return this.size / this.floatsPerVertex;
+		}
+
+		/** Make the buffer on {@code current} when there are vertices and it is not made there yet. */
+		void ensure(final RenderDevice current) {
+			if (this.ring || this.source == null || current == null) {
 				return;
 			}
-			this.array.drawArrays(mode, 0, this.vertices);
+			if (this.buffer != null && this.device == current && !this.buffer.isDestroyed()) {
+				return;
+			}
+			giveBack();
+			final long bytes = (long) this.size * Float.BYTES;
+			this.buffer = current.createBuffer(new BufferDesc("ege.lab.vertices", bytes, EnumSet.of(BufferUsage.VERTEX), BufferUpdate.STATIC),
+					MemorySegment.ofArray(this.source.data()).asSlice(0, bytes));
+			this.device = current;
 		}
 
-		/** The vertex array, to delete on the rendering thread ({@code null}: none); the layer forgets it. */
-		VertexArray take() {
-			final VertexArray taken = this.array;
-			this.array = null;
-			this.vertices = 0;
-			return taken;
+		/** The vertex buffer of the layer, null while it has none (nothing to draw, or not made yet). */
+		GpuBuffer buffer() {
+			return this.buffer != null && !this.buffer.isDestroyed() ? this.buffer : null;
+		}
+
+		/** Write the vertices into the ring of the frame and bind them; false when there is nothing to draw. */
+		boolean bind(final ViewPass pass, final RenderPassEncoder encoder) {
+			if (this.source == null) {
+				return false;
+			}
+			if (this.ring) {
+				final long bytes = (long) this.size * Float.BYTES;
+				final TransientSlice slice = pass.transientVertices(bytes);
+				MemorySegment.copy(MemorySegment.ofArray(this.source.data()), 0L, slice.memory(), 0L, bytes);
+				encoder.setVertexBuffer(0, slice);
+				return true;
+			}
+			final GpuBuffer made = buffer();
+			if (made == null) {
+				return false;
+			}
+			encoder.setVertexBuffer(0, made, 0);
+			return true;
+		}
+
+		/** Give the buffer back to its device (destroyLater: any thread), keep what is shown. */
+		void giveBack() {
+			if (this.buffer != null && this.device != null && !this.buffer.isDestroyed()) {
+				this.device.destroyLater(this.buffer);
+			}
+			this.buffer = null;
+			this.device = null;
+		}
+
+		/** Give everything back: nothing is shown any more. */
+		void clear() {
+			giveBack();
+			this.source = null;
+			this.size = 0;
 		}
 	}
 
 	/** The layers of a part of the content, filled once when it comes and kept while it stays shown. */
 	private static final class Part {
-		private final Layer opaque = new Layer(LabMesh.LIT_FLOATS);
-		private final Layer translucent = new Layer(LabMesh.LIT_FLOATS);
-		private final Layer lines = new Layer(LabMesh.LINE_FLOATS);
-		private final Layer linesOnTop = new Layer(LabMesh.LINE_FLOATS);
+		private final Layer opaque = new Layer(LabMesh.LIT_FLOATS, false);
+		private final Layer translucent = new Layer(LabMesh.LIT_FLOATS, false);
+		private final Layer lines = new Layer(LabMesh.LINE_FLOATS, false);
+		private final Layer linesOnTop = new Layer(LabMesh.LINE_FLOATS, false);
 
-		Part(final LabMesh mesh, final FloatBuffer[] upload) {
-			fillIfAny(this.opaque, mesh.opaque(), upload);
-			fillIfAny(this.translucent, mesh.translucent(), upload);
-			fillIfAny(this.lines, mesh.lines(), upload);
-			fillIfAny(this.linesOnTop, mesh.linesOnTop(), upload);
-		}
-
-		private static void fillIfAny(final Layer layer, final LabMesh.Floats floats, final FloatBuffer[] upload) {
-			if (floats.size() > 0) {
-				layer.fill(floats.data(), floats.size(), upload);
-			}
+		Part(final LabMesh mesh) {
+			this.opaque.fill(mesh.opaque(), mesh.opaque().size());
+			this.translucent.fill(mesh.translucent(), mesh.translucent().size());
+			this.lines.fill(mesh.lines(), mesh.lines().size());
+			this.linesOnTop.fill(mesh.linesOnTop(), mesh.linesOnTop().size());
 		}
 
 		Layer[] layers() {
@@ -130,108 +205,108 @@ final class LabRenderer {
 		}
 	}
 
+	/** What casts into the depth passes of the shadow engine: through the render API. */
+	private final class Caster implements ShadowCaster {
+		@Override
+		public boolean drawsThroughRenderApi() {
+			return true;
+		}
+
+		@Override
+		public void renderShadowDepth() {
+			// the contract of the facade: not used
+		}
+
+		@Override
+		public void renderShadowDepth(final ShadowDepthDraw draw) {
+			castShadows(draw);
+		}
+	}
+
 	private final EngineShadow shadowEngine;
-	private final ResourceProgram litCreated;
-	private final ResourceProgram lineCreated;
-	/** The programs drawn with, {@code null} when one did not compile (nothing is drawn, the panel still is). */
-	private final ResourceProgram lit;
-	private final ResourceProgram line;
-	private final ShadowRender shadows = new ShadowRender();
-	private final int litProjection;
-	private final int litView;
-	private final int litEye;
-	private final int litToSun;
-	private final int litSunColor;
-	private final int litSkyAmbient;
-	private final int litGroundAmbient;
-	private final int litShadowStrength;
-	private final int litGrid;
-	private final int litShadowCasters;
-	private final int lineProjection;
-	private final int lineView;
-	private final Layer ground = new Layer(LabMesh.LIT_FLOATS);
+	private final ViewSet0 set0 = new ViewSet0();
+	/** The camera the view matrix of each draw is given through (the set 0 writes the matrix of its camera). */
+	private final Camera camera = new Camera();
+	private final Layer ground = new Layer(LabMesh.LIT_FLOATS, false);
 	/** Whether the ground is left out while the eye is under it (off: it is drawn from both sides). */
 	private boolean groundHiddenBelow;
 	/** The parts of the content shown, each with its layers, in their order. */
 	private final Map<LabMesh, Part> parts = new IdentityHashMap<>();
 	private final List<Part> drawn = new ArrayList<>();
-	private final Layer human = new Layer(LabMesh.LIT_FLOATS);
-	private final Layer overlayOpaque = new Layer(LabMesh.LIT_FLOATS);
-	private final Layer overlayTranslucent = new Layer(LabMesh.LIT_FLOATS);
-	private final Layer overlayLines = new Layer(LabMesh.LINE_FLOATS);
-	private final Layer overlayLinesOnTop = new Layer(LabMesh.LINE_FLOATS);
-	private final FloatBuffer[] upload = { OpenGL.createFloatBuffer(4096) };
-	private final ShadowCaster caster = this::castShadows;
+	private final Layer human = new Layer(LabMesh.LIT_FLOATS, false);
+	private final Layer overlayOpaque = new Layer(LabMesh.LIT_FLOATS, true);
+	private final Layer overlayTranslucent = new Layer(LabMesh.LIT_FLOATS, true);
+	private final Layer overlayLines = new Layer(LabMesh.LINE_FLOATS, true);
+	private final Layer overlayLinesOnTop = new Layer(LabMesh.LINE_FLOATS, true);
+	private final ShadowCaster caster = new Caster();
 	/** What the layers hold. */
 	private List<LabMesh> shownContent = List.of();
 	private LabMesh shownOverlay;
 	private LabMesh shownHuman;
 	private boolean released;
 
-	/** Compile the programs and register the caster of the shadows with {@code shadowEngine}. */
+	/** The device the programs and pipelines below belong to, null before the first draw. */
+	private RenderDevice device;
+	/** The programs cannot be drawn on {@link #device} (told once): the lab draws no 3D. */
+	private boolean unusable;
+	private ShaderProgram litProgram;
+	private ShaderProgram lineProgram;
+	private Pipeline lit;
+	private Pipeline litTranslucent;
+	private Pipeline lines;
+	private Pipeline linesOnTop;
+	private UniformData sun;
+	private UniformData push;
+	private UniformRef eyeRef;
+	private UniformRef toSunRef;
+	private UniformRef sunColorRef;
+	private UniformRef skyAmbientRef;
+	private UniformRef groundAmbientRef;
+	private UniformRef shadowStrengthRef;
+	private UniformRef gridRef;
+	private boolean warnedNoPass;
+	private boolean warnedNoSet0;
+	private ViewSet0.Shadows lastShadows = ViewSet0.Shadows.none();
+
+	/** Register the caster of the shadows with {@code shadowEngine}; the ground is the first thing shown. */
 	LabRenderer(final EngineShadow shadowEngine) {
 		this.shadowEngine = shadowEngine;
-		this.litCreated = ShaderAssembler.program(new Uri("DATA", "lab/labLit.vert", "ege"),
-				new Uri("DATA", "lab/labLit.frag", "ege"));
-		this.lineCreated = ResourceProgram.create(new Uri("DATA", "lab/labLine.vert", "ege"),
-				new Uri("DATA", "lab/labLine.frag", "ege"));
-		final boolean usable = usable(this.litCreated, "labLit") & usable(this.lineCreated, "labLine");
-		this.lit = usable ? this.litCreated : null;
-		this.line = usable ? this.lineCreated : null;
-		final ResourceProgram l = this.litCreated;
-		this.litProjection = l.getUniform("in_matrixProjection");
-		this.litView = l.getUniform("in_matrixView");
-		this.litEye = l.getUniform("in_eye");
-		this.litToSun = l.getUniform("in_toSun");
-		this.litSunColor = l.getUniform("in_sunColor");
-		this.litSkyAmbient = l.getUniform("in_skyAmbient");
-		this.litGroundAmbient = l.getUniform("in_groundAmbient");
-		this.litShadowStrength = l.getUniform("in_shadowStrength");
-		this.litGrid = l.getUniform("in_grid");
-		this.litShadowCasters = l.getUniform("in_shadowCasterCount");
-		this.lineProjection = this.lineCreated.getUniform("in_matrixProjection");
-		this.lineView = this.lineCreated.getUniform("in_matrixView");
-		if (this.lit == null) {
-			LOGGER.error("The lab draws no 3D: its shaders are not usable");
-			return;
-		}
-		this.shadows.init(this.lit);
 		final LabMesh plane = new LabMesh();
 		plane.quad(GROUND, new Vector3f(-GROUND_HALF, 0.0f, -GROUND_HALF), new Vector3f(-GROUND_HALF, 0.0f, GROUND_HALF),
 				new Vector3f(GROUND_HALF, 0.0f, GROUND_HALF), new Vector3f(GROUND_HALF, 0.0f, -GROUND_HALF));
-		this.ground.fill(plane.opaque().data(), plane.opaque().size(), this.upload);
+		this.ground.fill(plane.opaque(), plane.opaque().size());
 		if (shadowEngine != null) {
 			shadowEngine.addShadowCaster(this.caster);
 		}
 	}
 
 	/**
-	 * Whether {@code program} is linked with both its shaders (gale links a
-	 * program whose shader did not compile with the other alone); its log is
-	 * told otherwise.
+	 * Make what needs the encoder outside any pass: the dummy shadow map of the set 0. Called by the lab view before its shadow
+	 * maps and its passes, with the device and the frame being drawn.
+	 * @param current the device of the frame, null outside a frame (nothing is made)
+	 * @param frame the frame being drawn, null outside one
 	 */
-	private static boolean usable(final ResourceProgram program, final String name) {
-		if (program == null) {
-			LOGGER.error("Shader program {} could not be created", name);
-			return false;
+	void prepare(final RenderDevice current, final Frame frame) {
+		if (this.released || current == null || frame == null) {
+			return;
 		}
-		program.use();
-		final ProgramStatus status = OpenGL.programStatus(OpenGL.currentProgram());
-		final boolean usable = status.linked() && status.attachedShaders() == 2;
-		if (!usable) {
-			LOGGER.error("Shader program {} is not usable: {}", name, status.infoLog());
+		try {
+			this.set0.prepare(current, frame);
+		} catch (final RuntimeException e) {
+			if (!this.warnedNoSet0) {
+				this.warnedNoSet0 = true;
+				LOGGER.warn("The dummy shadow map of the lab cannot be made: the lab draws no 3D ({})", e.getMessage());
+			}
 		}
-		program.unUse();
-		return usable;
 	}
 
 	/**
 	 * Show the parts of {@code content}, the overlay ({@code null}: none) and the human figure ({@code null}: hidden)
 	 * from this frame on. A part already shown (the same mesh) keeps its buffers: only the parts that come are filled,
-	 * those that go are deleted (on the rendering thread, where this runs).
+	 * those that go are given back (on the device of the frame, outside any pass: the buffers are made here, once).
 	 */
 	void show(final List<LabMesh> content, final LabMesh overlay, final LabMesh figure) {
-		if (this.lit == null || this.released) {
+		if (this.released) {
 			return;
 		}
 		if (!sameMeshes(content, this.shownContent)) {
@@ -244,14 +319,14 @@ final class LabRenderer {
 				}
 				Part part = this.parts.remove(mesh);
 				if (part == null) {
-					part = new Part(mesh, this.upload);
+					part = new Part(mesh);
 				}
 				kept.put(mesh, part);
 				this.drawn.add(part);
 			}
 			for (final Part gone : this.parts.values()) {
 				for (final Layer layer : gone.layers()) {
-					delete(layer.take());
+					layer.clear();
 				}
 			}
 			this.parts.clear();
@@ -260,27 +335,50 @@ final class LabRenderer {
 		if (overlay != this.shownOverlay) {
 			this.shownOverlay = overlay;
 			final LabMesh mesh = overlay != null ? overlay : new LabMesh();
-			this.overlayOpaque.fill(mesh.opaque().data(), mesh.opaque().size(), this.upload);
-			this.overlayTranslucent.fill(mesh.translucent().data(), mesh.translucent().size(), this.upload);
-			this.overlayLines.fill(mesh.lines().data(), mesh.lines().size(), this.upload);
-			this.overlayLinesOnTop.fill(mesh.linesOnTop().data(), mesh.linesOnTop().size(), this.upload);
+			this.overlayOpaque.fill(mesh.opaque(), mesh.opaque().size());
+			this.overlayTranslucent.fill(mesh.translucent(), mesh.translucent().size());
+			this.overlayLines.fill(mesh.lines(), mesh.lines().size());
+			this.overlayLinesOnTop.fill(mesh.linesOnTop(), mesh.linesOnTop().size());
 		}
 		if (figure != this.shownHuman) {
 			this.shownHuman = figure;
 			final LabMesh mesh = figure != null ? figure : new LabMesh();
-			this.human.fill(mesh.opaque().data(), mesh.opaque().size(), this.upload);
+			this.human.fill(mesh.opaque(), mesh.opaque().size());
+		}
+		final RenderDevice current = Gale.getContext() == null ? null : Gale.getContext().getRenderDevice();
+		makeBuffers(current);
+	}
+
+	/** Make the buffers of the layers that have vertices and no buffer on {@code current} (the parts that came, a new device). */
+	private void makeBuffers(final RenderDevice current) {
+		if (current == null) {
+			return;
+		}
+		this.ground.ensure(current);
+		this.human.ensure(current);
+		for (final Part part : this.drawn) {
+			for (final Layer layer : part.layers()) {
+				layer.ensure(current);
+			}
 		}
 	}
 
-	/** Draw into the depth pass of the shadow engine: the opaque content and the human figure. */
-	private void castShadows() {
+	/** Draw into the depth pass of a cascade of the shadow engine: the opaque content and the human figure. */
+	private void castShadows(final ShadowDepthDraw draw) {
 		if (this.released) {
 			return;
 		}
 		for (final Part part : this.drawn) {
-			part.opaque.draw(RenderMode.TRIANGLE);
+			cast(draw, part.opaque);
 		}
-		this.human.draw(RenderMode.TRIANGLE);
+		cast(draw, this.human);
+	}
+
+	private static void cast(final ShadowDepthDraw draw, final Layer layer) {
+		final GpuBuffer buffer = layer.buffer();
+		if (buffer != null) {
+			draw.draw(Matrix4f.IDENTITY, LIT_LAYOUT, List.of(buffer), null, null, layer.vertices(), Topology.TRIANGLES);
+		}
 	}
 
 	/** Whether {@code a} and {@code b} hold the same meshes (the same objects) in the same order. */
@@ -296,100 +394,230 @@ final class LabRenderer {
 		return true;
 	}
 
-	/** Delete a vertex array and its buffer ({@code null}: none), on the rendering thread. */
-	private static void delete(final VertexArray array) {
-		if (array != null) {
-			array.destroy();
-		}
-	}
-
 	/** Leave the ground out while the eye is under it, to see what lies below (off by default). */
 	void setGroundHiddenBelow(final boolean hidden) {
 		this.groundHiddenBelow = hidden;
 	}
 
 	/**
-	 * Draw the scene: the projection and the view given, the depth test on
-	 * (left on), the shadow maps of this frame drawn already.
+	 * Draw the scene into the pass of a view, with the shadows of this frame (drawn already, ahead of the view).
+	 * @param pass the pass of the view (its rectangle is the one the projection is made for)
+	 * @param projection the projection of the view, in [-1, 1] as the facade's (converted for the render API here)
+	 * @param view the view matrix
+	 * @param eye the place of the eye
+	 * @return true when the view was recorded
 	 */
-	void draw(final Matrix4f projection, final Matrix4f view, final Vector3f eye) {
-		draw(projection, view, eye, true);
+	boolean draw(final ViewPass pass, final Matrix4f projection, final Matrix4f view, final Vector3f eye) {
+		return draw(pass, projection, view, eye, true);
 	}
 
 	/**
-	 * Draw the scene as {@link #draw(Matrix4f, Matrix4f, Vector3f)}, with the shadows or without them
+	 * Draw the scene as {@link #draw(ViewPass, Matrix4f, Matrix4f, Vector3f)}, with the shadows or without them
 	 * ({@code shadowed} false: a view the shadow maps were not made for, such as one with no perspective).
+	 * @return true when the view was recorded, false when nothing was (no pass with pixels, programs that do not load, no dummy map)
 	 */
-	void draw(final Matrix4f projection, final Matrix4f view, final Vector3f eye, final boolean shadowed) {
-		if (this.lit == null || this.released) {
-			return;
+	boolean draw(final ViewPass pass, final Matrix4f projection, final Matrix4f view, final Vector3f eye, final boolean shadowed) {
+		if (this.released) {
+			return false;
 		}
-		OpenGL.disable(Flag.flag_cullFace);
-		OpenGL.disable(Flag.flag_blend);
-		OpenGL.enable(Flag.flag_depthTest);
-		OpenGL.updateAllFlags();
-		this.lit.use();
-		this.lit.uniformMatrix(this.litProjection, projection);
-		this.lit.uniformMatrix(this.litView, view);
-		this.lit.uniformVector(this.litEye, eye);
-		this.lit.uniformVector(this.litToSun, TO_SUN);
-		this.lit.uniformVector(this.litSunColor, SUN_COLOR);
-		this.lit.uniformVector(this.litSkyAmbient, SKY_AMBIENT);
-		this.lit.uniformVector(this.litGroundAmbient, GROUND_AMBIENT);
-		this.lit.uniformFloat(this.litShadowStrength, SHADOW_STRENGTH);
-		this.shadows.bindForRendering(this.lit, this.shadowEngine);
-		if (!shadowed) {
-			// No shadow caster: the shader draws no shadow.
-			this.lit.uniformInt(this.litShadowCasters, 0);
+		if (pass == null || pass.isEmpty()) {
+			if (!this.warnedNoPass) {
+				this.warnedNoPass = true;
+				LOGGER.warn("A view of the lab is drawn outside the pass of a view with pixels: not drawn");
+			}
+			return false;
 		}
+		this.warnedNoPass = false;
+		final RenderDevice current = pass.device();
+		if (!ready(current) || this.set0.dummyMap() == null) {
+			return false;
+		}
+		makeBuffers(current);
+		final ViewSet0.Shadows shadows = shadowed ? ViewSet0.Shadows.of(this.shadowEngine) : ViewSet0.Shadows.none();
+		this.lastShadows = shadows;
+		this.camera.setViewMatrix(view);
+		this.camera.setPosition(eye);
+		this.set0.write(new SceneView("lab", this.camera, projection, pass.viewport()), shadows);
+		this.sun.set(this.eyeRef, eye);
+		this.sun.set(this.toSunRef, TO_SUN);
+		this.sun.set(this.sunColorRef, SUN_COLOR);
+		this.sun.set(this.skyAmbientRef, SKY_AMBIENT);
+		this.sun.set(this.groundAmbientRef, GROUND_AMBIENT);
+		this.sun.set(this.shadowStrengthRef, SHADOW_STRENGTH);
+		final RenderPassEncoder encoder = pass.encoder();
+		beginLit(encoder, current, shadows, this.lit);
 		if (!this.groundHiddenBelow || eye.y() >= 0.0f) {
-			this.lit.uniformInt(this.litGrid, 1);
-			this.ground.draw(RenderMode.TRIANGLE);
+			this.push.set(this.gridRef, 1);
+			encoder.pushConstants(this.push);
+			drawLayer(pass, encoder, this.ground, LabMesh.LIT_FLOATS);
+			this.push.set(this.gridRef, 0);
+			encoder.pushConstants(this.push);
 		}
-		this.lit.uniformInt(this.litGrid, 0);
 		for (final Part part : this.drawn) {
-			part.opaque.draw(RenderMode.TRIANGLE);
+			drawLayer(pass, encoder, part.opaque, LabMesh.LIT_FLOATS);
 		}
-		this.human.draw(RenderMode.TRIANGLE);
-		this.overlayOpaque.draw(RenderMode.TRIANGLE);
-		OpenGL.enable(Flag.flag_blend);
-		OpenGL.updateAllFlags();
-		OpenGL.blendFuncAuto();
-		OpenGL.depthMask(false);
+		drawLayer(pass, encoder, this.human, LabMesh.LIT_FLOATS);
+		drawLayer(pass, encoder, this.overlayOpaque, LabMesh.LIT_FLOATS);
+		beginLit(encoder, current, shadows, this.litTranslucent);
 		for (final Part part : this.drawn) {
-			part.translucent.draw(RenderMode.TRIANGLE);
+			drawLayer(pass, encoder, part.translucent, LabMesh.LIT_FLOATS);
 		}
-		this.overlayTranslucent.draw(RenderMode.TRIANGLE);
-		OpenGL.depthMask(true);
-		this.shadows.unBindForRendering();
-		this.lit.unUse();
-		// ShadowRender leaves the last shadow map unit active: unit 0 again for the texts and widgets drawn after.
-		OpenGL.forceActiveTexture(0);
-		this.line.use();
-		this.line.uniformMatrix(this.lineProjection, projection);
-		this.line.uniformMatrix(this.lineView, view);
+		drawLayer(pass, encoder, this.overlayTranslucent, LabMesh.LIT_FLOATS);
+		beginLines(encoder, current, shadows, this.lines);
 		for (final Part part : this.drawn) {
-			part.lines.draw(RenderMode.LINE);
+			drawLayer(pass, encoder, part.lines, LabMesh.LINE_FLOATS);
 		}
-		this.overlayLines.draw(RenderMode.LINE);
-		OpenGL.disable(Flag.flag_depthTest);
-		OpenGL.updateAllFlags();
+		drawLayer(pass, encoder, this.overlayLines, LabMesh.LINE_FLOATS);
+		beginLines(encoder, current, shadows, this.linesOnTop);
 		for (final Part part : this.drawn) {
-			part.linesOnTop.draw(RenderMode.LINE);
+			drawLayer(pass, encoder, part.linesOnTop, LabMesh.LINE_FLOATS);
 		}
-		this.overlayLinesOnTop.draw(RenderMode.LINE);
-		OpenGL.enable(Flag.flag_depthTest);
-		OpenGL.updateAllFlags();
-		this.line.unUse();
-		OpenGL.blendFuncAuto();
-		OpenGL.disable(Flag.flag_blend);
-		OpenGL.updateAllFlags();
+		drawLayer(pass, encoder, this.overlayLinesOnTop, LabMesh.LINE_FLOATS);
+		return true;
+	}
+
+	/** A pipeline of the lit program: the set 0 of the view, the sun, the flag of the ground off. */
+	private void beginLit(final RenderPassEncoder encoder, final RenderDevice current, final ViewSet0.Shadows shadows,
+			final Pipeline pipeline) {
+		encoder.setPipeline(pipeline);
+		this.set0.bind(encoder, current, shadows);
+		encoder.setDrawUniforms(this.sun);
+		this.push.set(this.gridRef, 0);
+		encoder.pushConstants(this.push);
+	}
+
+	/** A pipeline of the line program: the set 0 of the view alone. */
+	private void beginLines(final RenderPassEncoder encoder, final RenderDevice current, final ViewSet0.Shadows shadows,
+			final Pipeline pipeline) {
+		encoder.setPipeline(pipeline);
+		this.set0.bind(encoder, current, shadows);
+	}
+
+	private static void drawLayer(final ViewPass pass, final RenderPassEncoder encoder, final Layer layer, final int floatsPerVertex) {
+		final int vertices = layer.size / floatsPerVertex;
+		if (vertices > 0 && layer.bind(pass, encoder)) {
+			encoder.draw(vertices, 0);
+		}
+	}
+
+	/** The programs and pipelines on {@code current}, made again when the device changed; false when the lab cannot draw there. */
+	private boolean ready(final RenderDevice current) {
+		if (current == null) {
+			return false;
+		}
+		if (this.device == current && (this.unusable || this.litProgram != null && !this.litProgram.isDestroyed())) {
+			return !this.unusable;
+		}
+		dropObjects();
+		try {
+			this.litProgram = current.loadProgram(LIT_VERTEX, LIT_FRAGMENT);
+			this.lineProgram = current.loadProgram(LINE_VERTEX, LINE_FRAGMENT);
+			final SetLayout drawSet = this.litProgram.reflection().set(2);
+			if (drawSet == null || !drawSet.hasRingBlock() || this.litProgram.reflection().pushConstants() == null) {
+				throw new RenderException(this.litProgram.label(), "no Draw block (set 2) or no push constants: the program reads the sun and the grid there",
+						"");
+			}
+			this.sun = UniformData.forBinding(2, drawSet.binding(0));
+			this.push = UniformData.forPushConstants(this.litProgram.reflection().pushConstants());
+			this.eyeRef = this.litProgram.uniform("in_eye");
+			this.toSunRef = this.litProgram.uniform("in_toSun");
+			this.sunColorRef = this.litProgram.uniform("in_sunColor");
+			this.skyAmbientRef = this.litProgram.uniform("in_skyAmbient");
+			this.groundAmbientRef = this.litProgram.uniform("in_groundAmbient");
+			this.shadowStrengthRef = this.litProgram.uniform("in_shadowStrength");
+			this.gridRef = this.litProgram.uniform("in_grid");
+			this.lit = current.pipeline(new PipelineState(this.litProgram, LIT_LAYOUT, Topology.TRIANGLES, RasterState.DEFAULT,
+					DepthState.LESS_WRITE, BlendState.OPAQUE), "ege.lab.lit");
+			this.litTranslucent = current.pipeline(new PipelineState(this.litProgram, LIT_LAYOUT, Topology.TRIANGLES, RasterState.DEFAULT,
+					DEPTH_READ, BlendState.ALPHA), "ege.lab.litTranslucent");
+			this.lines = current.pipeline(new PipelineState(this.lineProgram, LINE_LAYOUT, Topology.LINES, RasterState.DEFAULT,
+					DepthState.LESS_WRITE, BlendState.ALPHA), "ege.lab.lines");
+			this.linesOnTop = current.pipeline(new PipelineState(this.lineProgram, LINE_LAYOUT, Topology.LINES, RasterState.DEFAULT,
+					DepthState.OFF, BlendState.ALPHA), "ege.lab.linesOnTop");
+			this.device = current;
+			this.unusable = false;
+			LOGGER.info("{}: the lab is drawn through the render API", this.litProgram.label());
+			return true;
+		} catch (final RuntimeException e) {
+			LOGGER.error("The lab draws no 3D: its native shaders are not usable (a build without them?), it has no fallback on the facade: {}",
+					e.getMessage());
+			dropObjects(current);
+			this.device = current;
+			this.unusable = true;
+			return false;
+		}
 	}
 
 	/**
-	 * Give everything back, once, from any thread: the caster leaves the
-	 * shadow engine, the buffers are deleted on the rendering thread, the
-	 * programs released.
+	 * The states of the four pipelines (lit, lit translucent, lines, lines on top), for the tests.
+	 * @return the states, empty before the first draw or when the programs do not load
+	 */
+	List<PipelineState> pipelineStates() {
+		return this.lit == null ? List.of()
+				: List.of(this.lit.state(), this.litTranslucent.state(), this.lines.state(), this.linesOnTop.state());
+	}
+
+	/**
+	 * The Draw block (the sun) as the last draw wrote it, for the tests.
+	 * @return the values, null before the first draw
+	 */
+	UniformData sunData() {
+		return this.sun;
+	}
+
+	/**
+	 * The lit program, for the tests.
+	 * @return the program, null before the first draw or when it does not load
+	 */
+	ShaderProgram litProgram() {
+		return this.litProgram;
+	}
+
+	/**
+	 * The shadow data the last draw was given, for the tests.
+	 * @return the data
+	 */
+	ViewSet0.Shadows lastShadows() {
+		return this.lastShadows;
+	}
+
+	/**
+	 * The set 0 of the views, for the tests.
+	 * @return the set
+	 */
+	ViewSet0 set0() {
+		return this.set0;
+	}
+
+	/** Give the programs back to their device (destroyLater) and forget the pipelines and the blocks. */
+	private void dropObjects() {
+		dropObjects(this.device);
+	}
+
+	private void dropObjects(final RenderDevice owner) {
+		giveBack(owner, this.litProgram);
+		giveBack(owner, this.lineProgram);
+		this.device = null;
+		this.litProgram = null;
+		this.lineProgram = null;
+		this.lit = null;
+		this.litTranslucent = null;
+		this.lines = null;
+		this.linesOnTop = null;
+		this.sun = null;
+		this.push = null;
+		this.unusable = false;
+	}
+
+	private static void giveBack(final RenderDevice owner, final GpuObject object) {
+		if (owner != null && object != null && !object.isDestroyed()) {
+			owner.destroyLater(object);
+		}
+	}
+
+	/**
+	 * Give everything back, once, from any thread: the caster leaves the shadow engine, the buffers, the programs and the set 0
+	 * go to {@code destroyLater} of their device.
 	 */
 	void release() {
 		if (this.released) {
@@ -399,24 +627,18 @@ final class LabRenderer {
 		if (this.shadowEngine != null) {
 			this.shadowEngine.removeShadowCaster(this.caster);
 		}
-		final List<VertexArray> objects = new ArrayList<>();
 		for (final Layer layer : new Layer[] { this.ground, this.human, this.overlayOpaque, this.overlayTranslucent,
 				this.overlayLines, this.overlayLinesOnTop }) {
-			objects.add(layer.take());
+			layer.clear();
 		}
 		for (final Part part : this.parts.values()) {
 			for (final Layer layer : part.layers()) {
-				objects.add(layer.take());
+				layer.clear();
 			}
 		}
 		this.parts.clear();
 		this.drawn.clear();
-		this.litCreated.release();
-		this.lineCreated.release();
-		Gale.getContext().getResourcesManager().runOnGlThread(() -> {
-			for (final VertexArray object : objects) {
-				delete(object);
-			}
-		});
+		dropObjects();
+		this.set0.release();
 	}
 }

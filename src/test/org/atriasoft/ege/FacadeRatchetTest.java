@@ -48,9 +48,13 @@ class FacadeRatchetTest {
 	 * the camera instead of the facade's two matrices. 145 since lot R4.3f: the thumbnails of the shadow maps and the debug shapes draw
 	 * through the render API with no fallback, so the viewport, the flags and the compare mode of the facade they set are gone. 93 since lot
 	 * R4.3e: the silhouettes and the effects of the post-process draw through the render API (no framebuffer, no state of the facade
-	 * to set and restore around the draws); the two left of the post-process read the viewport of the facade for a legacy view.
+	 * to set and restore around the draws); the two left of the post-process read the viewport of the facade for a legacy view. 62 since
+	 * lot R4.3g: the lab renderer draws through the render API (its flags, depth mask, blend function, program and vertex array calls
+	 * are gone, the vertex buffers are gale's) and the lab view clears and clips each view through the pass; what is left of the lab are
+	 * the calls that give ewol the state it expects (the matrix stack, the viewport and scissor the pass reads under OpenGL, the depth
+	 * test and the blend function of the widgets drawn after).
 	 */
-	private static final int OPENGL_CEILING = 93;
+	private static final int OPENGL_CEILING = 62;
 	/**
 	 * Uses of {@code GlInterop.} allowed: the OpenGL name of each shadow map, read once per texture by
 	 * {@code ShadowMapResources} for every receiver of the facade (pilot 1 of R4, gale/doc/RENDER_API.md section 8); where
@@ -60,7 +64,8 @@ class FacadeRatchetTest {
 	 */
 	private static final int GL_INTEROP_CEILING = 2;
 	/**
-	 * Hidden legacy uses allowed (see the class comment): 106 measured since lot R4.3e (the three programs of the post-process, their
+	 * Hidden legacy uses allowed (see the class comment): 74 measured since lot R4.3g (the lab renderer: its two legacy programs, their by-name
+	 * uniforms and its imports of {@code gale.backend3d} go), 106 measured since lot R4.3e (the three programs of the post-process, their
 	 * by-name uniforms and the imports of {@code gale.backend3d} of its resources go), 143 since lot R4.3f (the programs, the quad and the by-name uniforms of
 	 * the thumbnails go, and the 3 uses of {@code ResourceColored3DObject} with them: none is left in ege), 151 since lot R4.3d (the facade's sky no longer sets the sampler
 	 * uniform of its cube, 0 by default: one {@code uniformInt} and one {@code getUniform} less), 153 since lot R4.3c (the imports of {@code OpenGL} of the seven
@@ -71,7 +76,7 @@ class FacadeRatchetTest {
 	 * remove file by file. It was 115 with the first pattern of lot R4.3a, which missed {@code setTexture1}, {@code setTexture2D*}
 	 * and {@code getUniform} and a space before the parenthesis.
 	 */
-	private static final int HIDDEN_CEILING = 106;
+	private static final int HIDDEN_CEILING = 74;
 
 	/** An import statement: the names it brings in are not uses, only the code that follows is. */
 	private static final Pattern IMPORT = Pattern.compile("\\bimport\\s[^;]*;");

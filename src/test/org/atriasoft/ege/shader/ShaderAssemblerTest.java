@@ -20,8 +20,8 @@ import org.junit.jupiter.api.io.TempDir;
 /** The assembly of the GLSL sources (headless): the include directive and the shaders that use it. */
 class ShaderAssemblerTest {
 	private static final Path EGE_DATA = Path.of("src/resources/resources/ege/data");
+	/** The receivers of the legacy dialect; the lab's (native since R4.3g) includes the native cascade code of {@code csm_view.glsl}. */
 	private static final Path[] RECEIVERS = {
-			Path.of("src/resources/resources/ege/data/lab/labLit.frag"),
 			Path.of("samples/src/resources/resources/shadowTest/data/basicPalette.frag"),
 			Path.of("samples/src/resources/resources/shadowTest/data/shadowMaterial.frag") };
 

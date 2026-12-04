@@ -1,0 +1,204 @@
+package org.atriasoft.ege.render;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.lang.foreign.ValueLayout;
+import java.util.List;
+
+import org.atriasoft.ege.Ege;
+import org.atriasoft.etk.Color;
+import org.atriasoft.etk.Uri;
+import org.atriasoft.etk.math.Matrix4f;
+import org.atriasoft.etk.math.Vector3f;
+import org.atriasoft.gale.Gale;
+import org.atriasoft.gale.render.BlendState;
+import org.atriasoft.gale.render.CompareFunc;
+import org.atriasoft.gale.render.CullMode;
+import org.atriasoft.gale.render.DepthState;
+import org.atriasoft.gale.render.Frame;
+import org.atriasoft.gale.render.PipelineState;
+import org.atriasoft.gale.render.PixelRect;
+import org.atriasoft.gale.render.ProgramReflection;
+import org.atriasoft.gale.render.ShaderProgram;
+import org.atriasoft.gale.render.Topology;
+import org.atriasoft.gale.render.UniformRef;
+import org.atriasoft.gale.render.nil.NullDevice;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+
+/**
+ * The debug shapes through gale's render API on the null device (lot R4.3f): the native program of the build ({@code shapeNative},
+ * its real reflection), the vertices in the ring of the frame, one pipeline per topology and state, the push constants (the
+ * transformation and the colour), the Draw block, and what is not drawn.
+ */
+class ShapeRendererTest {
+	private static final ValueLayout.OfFloat FLOAT = ValueLayout.JAVA_FLOAT_UNALIGNED;
+	private static final Matrix4f PROJECTION = Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f);
+	private static final List<Vector3f> SEGMENT = List.of(new Vector3f(0, 0, 0), new Vector3f(1, 2, 3));
+	private static final List<Vector3f> TRIANGLE = List.of(new Vector3f(0, 0, 0), new Vector3f(1, 0, 0), new Vector3f(0, 1, 0));
+
+	@BeforeAll
+	static void libraries() {
+		Gale.init();
+		Ege.init();
+	}
+
+	private static float push(final ShapeRenderer shapes, final String name, final int index) {
+		final UniformRef ref = shapes.program().uniform(name);
+		assertFalse(ref.isAbsent(), name);
+		return shapes.pushData().data().get(ShapeRendererTest.FLOAT, ref.offset() + 4L * index);
+	}
+
+	@Test
+	void aLineAndATriangleGoIntoThePassOfTheView() {
+		final NullDevice device = new NullDevice();
+		final ShapeRenderer shapes = new ShapeRenderer();
+		final Matrix4f transform = Matrix4f.createMatrixTranslate(new Vector3f(1, 2, 3));
+		try (Frame frame = device.beginFrame()) {
+			try (ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+				shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+				assertTrue(shapes.lines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 0f, 1f), transform, true, false));
+				assertTrue(shapes.triangles(ShapeRendererTest.TRIANGLE, new Color(1f, 0f, 0f, 1f), Matrix4f.IDENTITY, true, true));
+				shapes.end();
+				assertEquals(1, pass.passCount(), "one pass for both");
+			}
+		}
+		assertEquals(2, device.drawCalls());
+		assertEquals(5, device.drawnVertexCount(), "2 vertices of the line, 3 of the triangle");
+		assertEquals(2, shapes.drawCount());
+		assertEquals(2, shapes.pipelineCount(), "one pipeline per topology");
+		shapes.release();
+	}
+
+	@Test
+	void theColourAndTheTransformationAreThePushConstants() {
+		final NullDevice device = new NullDevice();
+		final ShapeRenderer shapes = new ShapeRenderer();
+		final Matrix4f transform = Matrix4f.createMatrixTranslate(new Vector3f(1, 2, 3));
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+			shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+			assertTrue(shapes.lines(ShapeRendererTest.SEGMENT, new Color(0.25f, 0.5f, 0.75f, 1f), transform, true, false));
+			shapes.end();
+		}
+		assertEquals(0.25f, ShapeRendererTest.push(shapes, "in_colors", 0));
+		assertEquals(0.5f, ShapeRendererTest.push(shapes, "in_colors", 1));
+		assertEquals(0.75f, ShapeRendererTest.push(shapes, "in_colors", 2));
+		assertEquals(transform.a1(), ShapeRendererTest.push(shapes, "in_matrixTransformation", 0));
+		assertEquals(transform.a4(), ShapeRendererTest.push(shapes, "in_matrixTransformation", 3));
+		shapes.release();
+	}
+
+	@Test
+	void theStateIsTheOneTheFacadeGaveToThemAndOneDepthTestOnePipeline() {
+		final NullDevice device = new NullDevice();
+		final ShapeRenderer shapes = new ShapeRenderer();
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+			shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+			// the debug line of scene-check: tested, not written, opaque
+			assertTrue(shapes.lines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 0f, 1f), null, true, false));
+			assertTrue(shapes.lines(ShapeRendererTest.SEGMENT, new Color(1f, 0f, 1f, 1f), null, true, false));
+			assertEquals(1, shapes.pipelineCount(), "the same state, the same pipeline");
+			// a translucent colour blends, a shape that does not test does not write either
+			assertTrue(shapes.triangles(ShapeRendererTest.TRIANGLE, new Color(1f, 0f, 0f, 0.5f), null, false, true));
+			assertEquals(2, shapes.pipelineCount());
+			shapes.end();
+		}
+		final PipelineState opaque = shapes.pipelineStateOf(Topology.LINES, true, false, false);
+		assertEquals(new DepthState(true, false, CompareFunc.LESS), opaque.depth());
+		assertEquals(BlendState.OPAQUE, opaque.blend());
+		assertEquals(CullMode.NONE, opaque.raster().cull());
+		final PipelineState translucent = shapes.pipelineStateOf(Topology.TRIANGLES, false, false, true);
+		assertEquals(new DepthState(false, false, CompareFunc.LESS), translucent.depth());
+		assertEquals(BlendState.ALPHA, translucent.blend());
+		shapes.release();
+	}
+
+	@Test
+	void nothingIsDrawnWithoutAPassOrAProjectionOrVertices() {
+		final NullDevice device = new NullDevice();
+		final ShapeRenderer shapes = new ShapeRenderer();
+		final Logger logger = (Logger) LoggerFactory.getLogger(ShapeRenderer.class);
+		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.start();
+		logger.addAppender(appender);
+		try (Frame frame = device.beginFrame()) {
+			try {
+				for (int i = 0; i < 4; i++) {
+					shapes.begin(null, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+					assertFalse(shapes.lines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 0f, 1f), null, true, false), "no pass of a view");
+				}
+			} finally {
+				logger.detachAppender(appender);
+			}
+			try (ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+				shapes.begin(pass, null, Matrix4f.IDENTITY);
+				assertFalse(shapes.lines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 0f, 1f), null, true, false), "no projection");
+				shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+				assertFalse(shapes.lines(List.of(), new Color(1f, 1f, 0f, 1f), null, true, false), "no vertex");
+				assertFalse(pass.hasBegun(), "nothing was recorded");
+			}
+			try (ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 0, 0))) {
+				shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+				assertFalse(shapes.lines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 0f, 1f), null, true, false), "a view without pixels");
+			}
+		}
+		assertEquals(0, device.drawCalls());
+		final long warnings = appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count();
+		assertEquals(1, warnings, "one warning, not one per frame");
+		shapes.release();
+	}
+
+	@Test
+	void aNewDeviceMakesTheObjectsAgainAndReleaseGivesThemBack() {
+		final NullDevice first = new NullDevice();
+		final ShapeRenderer shapes = new ShapeRenderer();
+		try (Frame frame = first.beginFrame(); ViewPass pass = ViewPass.open(first, frame, new PixelRect(0, 0, 64, 64))) {
+			shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+			assertTrue(shapes.lines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 0f, 1f), null, true, false));
+		}
+		final ShaderProgram program = shapes.program();
+		final NullDevice second = new NullDevice();
+		try (Frame frame = second.beginFrame(); ViewPass pass = ViewPass.open(second, frame, new PixelRect(0, 0, 64, 64))) {
+			shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+			assertTrue(shapes.lines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 0f, 1f), null, true, false));
+		}
+		assertNotSame(program, shapes.program(), "made again on the other device");
+		assertEquals(1, second.drawCalls());
+		shapes.release();
+		assertNull(shapes.program());
+		assertEquals(0, shapes.pipelineCount());
+	}
+
+	@Test
+	void aProgramThatDoesNotLoadIsNotDrawnWithOneWarning() {
+		final NullDevice device = new NullDevice();
+		device.registerProgram(new Uri("DATA", "shapeNative.vert", "ege"), new Uri("DATA", "shapeNative.frag", "ege"), ProgramReflection.EMPTY);
+		final ShapeRenderer shapes = new ShapeRenderer();
+		final Logger logger = (Logger) LoggerFactory.getLogger(ShapeRenderer.class);
+		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.start();
+		logger.addAppender(appender);
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 64, 64))) {
+			for (int i = 0; i < 5; i++) {
+				shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+				assertFalse(shapes.lines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 0f, 1f), null, true, false));
+			}
+			assertFalse(pass.hasBegun(), "nothing was recorded");
+		} finally {
+			logger.detachAppender(appender);
+		}
+		assertEquals(0, device.drawCalls());
+		final long warnings = appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count();
+		assertEquals(1, warnings, "one warning, not one per frame");
+	}
+}

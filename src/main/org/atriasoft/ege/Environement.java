@@ -476,6 +476,9 @@ public class Environement {
 		if (this.engineSkybox != null) {
 			this.engineSkybox.release();
 		}
+		if (getEngine(EnginePhysics.ENGINE_NAME) instanceof final EnginePhysics physics) {
+			physics.release();
+		}
 	}
 
 	/**

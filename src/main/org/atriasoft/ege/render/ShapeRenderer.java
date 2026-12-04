@@ -1,0 +1,303 @@
+package org.atriasoft.ege.render;
+
+import java.lang.foreign.ValueLayout;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.atriasoft.etk.Color;
+import org.atriasoft.etk.Uri;
+import org.atriasoft.etk.math.Matrix4f;
+import org.atriasoft.etk.math.Vector3f;
+import org.atriasoft.gale.render.BlendState;
+import org.atriasoft.gale.render.CompareFunc;
+import org.atriasoft.gale.render.DepthState;
+import org.atriasoft.gale.render.Pipeline;
+import org.atriasoft.gale.render.PipelineState;
+import org.atriasoft.gale.render.RasterState;
+import org.atriasoft.gale.render.RenderDevice;
+import org.atriasoft.gale.render.RenderException;
+import org.atriasoft.gale.render.RenderPassEncoder;
+import org.atriasoft.gale.render.ShaderProgram;
+import org.atriasoft.gale.render.SetLayout;
+import org.atriasoft.gale.render.Topology;
+import org.atriasoft.gale.render.TransientSlice;
+import org.atriasoft.gale.render.UniformData;
+import org.atriasoft.gale.render.UniformRef;
+import org.atriasoft.gale.render.VertexAttribute;
+import org.atriasoft.gale.render.VertexBinding;
+import org.atriasoft.gale.render.VertexFormat;
+import org.atriasoft.gale.render.VertexLayout;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Debug shapes through gale's render API (lot R4.3f of gale/doc/RENDER_R4.md): triangles and lines in one colour, which the
+ * debug drawing of ege's engines ({@link org.atriasoft.ege.engines.EnginePhysics} and the components that draw their own
+ * debug view) used to draw with the facade's coloured 3D object of gale. The program is the native twin of that object's
+ * ({@code shapeNative}: the projection and the view in the Draw block, the transformation and the colour as push constants),
+ * the vertices of each draw are written into the ring of the frame ({@code Frame.transientVertices}, valid in this frame
+ * only), a pipeline is made for each topology and each depth test / depth write / blending combination, at the first draw that
+ * needs it (a handful for the whole engine).
+ * <p>
+ * The state is the one that object gave a draw: {@code depthTest} true tests {@code LESS} and writes the
+ * depth only when {@code depthWrite} is true; {@code depthTest} false does not test (the facade left the test as the caller had
+ * it: every view of ege has it on, this one says what it means); a colour whose alpha is under 1 is blended
+ * ({@code SRC_ALPHA, ONE_MINUS_SRC_ALPHA}), an opaque one is not; no culling; filled polygons; lines of one pixel.
+ * <p>
+ * {@link #begin} gives the pass of the view, the projection (in [-1, 1], as the facade's: converted once by
+ * {@link ClipSpace#zeroToOne}) and the view matrix of the draws that follow, until {@link #end}. Nothing is drawn, with one
+ * warning, when there is no pass of the view with pixels, or the device cannot draw the program (a build without the native
+ * shaders): there is no facade fallback, the facade's drawer is gone from ege with this class. Rendering thread only.
+ */
+public final class ShapeRenderer {
+	private static final Logger LOGGER = LoggerFactory.getLogger(ShapeRenderer.class);
+	/** The shader stages, in the data folder of ege. */
+	private static final Uri VERTEX = new Uri("DATA", "shapeNative.vert", "ege");
+	private static final Uri FRAGMENT = new Uri("DATA", "shapeNative.frag", "ege");
+	/** One stream of positions, 3 floats, at location 0. */
+	private static final VertexLayout LAYOUT = new VertexLayout(List.of(new VertexBinding(0, 3 * Float.BYTES, false)),
+			List.of(new VertexAttribute(0, 0, VertexFormat.FLOAT3, 0)));
+	private static final ValueLayout.OfFloat FLOAT = ValueLayout.JAVA_FLOAT_UNALIGNED;
+
+	/** What a pipeline is made for. */
+	private record Key(Topology topology, boolean depthTest, boolean depthWrite, boolean blend) {
+	}
+
+	/** The device the objects below belong to, null before the first draw. */
+	private RenderDevice device;
+	/** The program cannot be drawn on {@link #device} (reported once). */
+	private boolean unusable;
+	private ShaderProgram program;
+	private UniformData draw;
+	private UniformData push;
+	private UniformRef projectionRef;
+	private UniformRef viewRef;
+	private UniformRef transformRef;
+	private UniformRef colorRef;
+	private final Map<Key, Pipeline> pipelines = new HashMap<>();
+	private final Set<Key> failedKeys = new HashSet<>();
+	private ViewPass pass;
+	private Matrix4f projection;
+	private Matrix4f view;
+	private boolean warnedNoPass;
+	private int drawn;
+
+	/**
+	 * Start the draws of a view: until {@link #end} the shapes go into its pass.
+	 * @param viewPass the pass of the view being drawn, null for none (nothing is drawn, one warning)
+	 * @param projectionMatrix the projection of the view, in [-1, 1] as the facade's
+	 * @param viewMatrix the view matrix (the camera's)
+	 */
+	public void begin(final ViewPass viewPass, final Matrix4f projectionMatrix, final Matrix4f viewMatrix) {
+		this.pass = viewPass;
+		this.projection = projectionMatrix;
+		this.view = viewMatrix;
+	}
+
+	/** The draws of the view are done. */
+	public void end() {
+		this.pass = null;
+		this.projection = null;
+		this.view = null;
+	}
+
+	/**
+	 * Draw triangles (three vertices each).
+	 * @param vertices the corners, in the local space of {@code transform}
+	 * @param color the colour; an alpha under 1 blends
+	 * @param transform the place of the shape in the world
+	 * @param depthTest whether the depth test ({@code LESS}) applies
+	 * @param depthWrite whether the shape writes its depth (with the test only)
+	 * @return true when the shape was recorded
+	 */
+	public boolean triangles(final List<Vector3f> vertices, final Color color, final Matrix4f transform, final boolean depthTest,
+			final boolean depthWrite) {
+		return shape(Topology.TRIANGLES, vertices, color, transform, depthTest, depthWrite);
+	}
+
+	/**
+	 * Draw lines (two vertices each).
+	 * @param vertices the ends, in the local space of {@code transform}
+	 * @param color the colour; an alpha under 1 blends
+	 * @param transform the place of the shape in the world
+	 * @param depthTest whether the depth test ({@code LESS}) applies
+	 * @param depthWrite whether the shape writes its depth (with the test only)
+	 * @return true when the shape was recorded
+	 */
+	public boolean lines(final List<Vector3f> vertices, final Color color, final Matrix4f transform, final boolean depthTest,
+			final boolean depthWrite) {
+		return shape(Topology.LINES, vertices, color, transform, depthTest, depthWrite);
+	}
+
+	private boolean shape(final Topology topology, final List<Vector3f> vertices, final Color color, final Matrix4f transform,
+			final boolean depthTest, final boolean depthWrite) {
+		if (vertices.isEmpty()) {
+			return false;
+		}
+		final ViewPass current = this.pass;
+		if (current == null || current.isEmpty() || this.projection == null) {
+			if (!this.warnedNoPass) {
+				this.warnedNoPass = true;
+				LOGGER.warn("A debug shape is drawn outside the pass of a view with pixels (or without a projection): not drawn");
+			}
+			return false;
+		}
+		this.warnedNoPass = false;
+		if (!ready(current.device())) {
+			return false;
+		}
+		final boolean blend = color.a() < 1.0f;
+		final Pipeline pipeline = pipeline(new Key(topology, depthTest, depthTest && depthWrite, blend));
+		if (pipeline == null) {
+			return false;
+		}
+		final Matrix4f world = transform == null ? Matrix4f.IDENTITY : transform;
+		this.draw.set(this.projectionRef, ClipSpace.zeroToOne(this.projection));
+		this.draw.set(this.viewRef, this.view);
+		this.push.set(this.transformRef, world);
+		this.push.set(this.colorRef, color);
+		// the vertices go into the ring of the frame: written now, valid in this frame only
+		final long bytes = (long) vertices.size() * 3 * Float.BYTES;
+		final TransientSlice slice = current.frame().transientVertices(bytes);
+		long at = 0;
+		for (final Vector3f vertex : vertices) {
+			slice.memory().set(ShapeRenderer.FLOAT, at, vertex.x());
+			slice.memory().set(ShapeRenderer.FLOAT, at + Float.BYTES, vertex.y());
+			slice.memory().set(ShapeRenderer.FLOAT, at + 2L * Float.BYTES, vertex.z());
+			at += 3L * Float.BYTES;
+		}
+		final RenderPassEncoder encoder = current.encoder();
+		encoder.setPipeline(pipeline);
+		encoder.setVertexBuffer(0, slice);
+		encoder.setDrawUniforms(this.draw);
+		encoder.pushConstants(this.push);
+		encoder.draw(vertices.size(), 0);
+		this.drawn++;
+		return true;
+	}
+
+	private Pipeline pipeline(final Key key) {
+		Pipeline found = this.pipelines.get(key);
+		if (found == null) {
+			if (this.failedKeys.contains(key)) {
+				return null;
+			}
+			try {
+				found = this.device.pipeline(new PipelineState(this.program, ShapeRenderer.LAYOUT, key.topology(), RasterState.DEFAULT,
+						new DepthState(key.depthTest(), key.depthWrite(), CompareFunc.LESS),
+						key.blend() ? BlendState.ALPHA : BlendState.OPAQUE), "ege.shapes");
+			} catch (final RuntimeException e) {
+				LOGGER.error("No pipeline for the debug shapes on this device for {}: they are not drawn", key, e);
+				this.failedKeys.add(key);
+				return null;
+			}
+			this.pipelines.put(key, found);
+		}
+		return found;
+	}
+
+	/**
+	 * How many shapes were recorded, for the tests and the probes.
+	 * @return the count
+	 */
+	public int drawCount() {
+		return this.drawn;
+	}
+
+	/**
+	 * How many pipelines were made, for the tests.
+	 * @return the count
+	 */
+	int pipelineCount() {
+		return this.pipelines.size();
+	}
+
+	/**
+	 * The state of the pipeline made for a kind of draw, for the tests.
+	 * @param topology the topology
+	 * @param depthTest whether the depth test applies
+	 * @param depthWrite whether the depth is written (only with the test)
+	 * @param blend whether the colour is blended
+	 * @return the state, null when no such pipeline was made
+	 */
+	PipelineState pipelineStateOf(final Topology topology, final boolean depthTest, final boolean depthWrite, final boolean blend) {
+		final Pipeline found = this.pipelines.get(new Key(topology, depthTest, depthTest && depthWrite, blend));
+		return found == null ? null : found.state();
+	}
+
+	/**
+	 * The push constants as the last draw wrote them, for the tests.
+	 * @return the values, null before the first draw
+	 */
+	UniformData pushData() {
+		return this.push;
+	}
+
+	/**
+	 * The program, for the tests.
+	 * @return the program, null before the first draw or when it cannot be drawn
+	 */
+	ShaderProgram program() {
+		return this.program;
+	}
+
+	/** The objects on {@code current}, made again when the device changed; false when the program cannot be drawn there. */
+	private boolean ready(final RenderDevice current) {
+		if (current == null) {
+			return false;
+		}
+		if (this.device == current && (this.unusable || this.program != null && !this.program.isDestroyed())) {
+			return !this.unusable;
+		}
+		release();
+		try {
+			this.program = current.loadProgram(ShapeRenderer.VERTEX, ShapeRenderer.FRAGMENT);
+			final SetLayout drawSet = this.program.reflection().set(2);
+			if (drawSet == null || !drawSet.hasRingBlock() || this.program.reflection().pushConstants() == null) {
+				throw new RenderException(this.program.label(), "no Draw block (set 2) or no push constants: the program reads the view and the colour there", "");
+			}
+			this.draw = UniformData.forBinding(2, drawSet.binding(0));
+			this.push = UniformData.forPushConstants(this.program.reflection().pushConstants());
+			this.projectionRef = this.program.uniform("in_matrixProjection");
+			this.viewRef = this.program.uniform("in_matrixView");
+			this.transformRef = this.program.uniform("in_matrixTransformation");
+			this.colorRef = this.program.uniform("in_colors");
+			this.device = current;
+			this.unusable = false;
+			LOGGER.info("{}: the debug shapes are drawn through the render API", this.program.label());
+			return true;
+		} catch (final RuntimeException e) {
+			LOGGER.warn("The debug shapes cannot be drawn through the render API (a build without the native shaders?), they are not drawn: {}",
+					e.getMessage());
+			final ShaderProgram made = this.program;
+			release();
+			if (made != null && !made.isDestroyed()) {
+				current.destroyLater(made);
+			}
+			this.device = current;
+			this.unusable = true;
+			return false;
+		}
+	}
+
+	/** Give the program (and its pipelines) back to its device, and forget the objects. */
+	public void release() {
+		if (this.device != null && this.program != null && !this.program.isDestroyed()) {
+			this.device.destroyLater(this.program);
+		}
+		this.device = null;
+		this.program = null;
+		this.draw = null;
+		this.push = null;
+		this.projectionRef = null;
+		this.viewRef = null;
+		this.transformRef = null;
+		this.colorRef = null;
+		this.pipelines.clear();
+		this.failedKeys.clear();
+		this.unusable = false;
+	}
+}

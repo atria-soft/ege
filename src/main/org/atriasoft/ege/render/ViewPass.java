@@ -420,6 +420,14 @@ public final class ViewPass implements AutoCloseable {
 	}
 
 	/**
+	 * The frame the view is drawn in: where a drawer takes the vertices of a draw ({@code Frame.transientVertices}).
+	 * @return the frame, null outside one
+	 */
+	public Frame frame() {
+		return this.frame;
+	}
+
+	/**
 	 * The viewport of the view (under OpenGL, read from the facade now when no pass is open).
 	 * @return the viewport, null outside a frame
 	 */

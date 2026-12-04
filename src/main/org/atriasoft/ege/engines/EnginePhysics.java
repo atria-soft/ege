@@ -9,11 +9,11 @@ import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.components.ComponentPhysics;
 import org.atriasoft.ege.render.ScenePasses;
+import org.atriasoft.ege.render.SceneView;
+import org.atriasoft.ege.render.ShapeRenderer;
 import org.atriasoft.ege.render.Step;
 import org.atriasoft.ephysics.engine.DynamicsWorld;
 import org.atriasoft.etk.math.Vector3f;
-import org.atriasoft.ewol.resource.OwnedResources;
-import org.atriasoft.gale.resource.ResourceColored3DObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,10 +24,8 @@ public class EnginePhysics extends Engine {
 	private float accumulator = 0;
 	private final EngineGravity gravity;
 	private final List<ComponentPhysics> components = new ArrayList<>();
-	/** The OpenGL resources of the engine, released once (by gale) when the engine is collected. */
-	private final OwnedResources resources = new OwnedResources(this);
-	/** Debug drawing of the bodies, created at the first frame drawn. */
-	private ResourceColored3DObject debugDrawProperty = null;
+	/** Debug drawing of the bodies, through the render API (its objects are made at the first shape drawn). */
+	private final ShapeRenderer shapes = new ShapeRenderer();
 	private final DynamicsWorld dynamicsWorld;
 
 	public EnginePhysics(final Environement env) {
@@ -103,12 +101,19 @@ public class EnginePhysics extends Engine {
 		if (this.components.isEmpty()) {
 			return;
 		}
-		if (this.debugDrawProperty == null) {
-			this.debugDrawProperty = this.resources.own(ResourceColored3DObject.create());
+		this.shapes.begin(this.env.getViewPass(), SceneView.fromFacade(ENGINE_NAME, camera).projection(), camera.getConvertionMatrix());
+		try {
+			for (final ComponentPhysics it : this.components) {
+				it.renderDebug(this.shapes);
+			}
+		} finally {
+			this.shapes.end();
 		}
-		for (final ComponentPhysics it : this.components) {
-			it.renderDebug(this.debugDrawProperty);
-		}
+	}
+
+	/** Give the objects of the debug drawing back to the device ({@code destroyLater}); the next shape makes them again. */
+	public void release() {
+		this.shapes.release();
 	}
 
 	@Override

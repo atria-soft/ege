@@ -20,6 +20,7 @@ import org.atriasoft.ege.shadow.ShadowCascade;
 import org.atriasoft.ege.shadow.ShadowConfig;
 import org.atriasoft.ege.shadow.ShadowDepthDrawer;
 import org.atriasoft.ege.shadow.ShadowMapResources;
+import org.atriasoft.ege.render.DepthThumbnailDrawer;
 import org.atriasoft.ege.render.PassContext;
 import org.atriasoft.ege.render.Phase;
 import org.atriasoft.ege.render.ScenePass;
@@ -29,20 +30,17 @@ import org.atriasoft.ege.render.Step;
 import org.atriasoft.ege.render.TargetPool;
 import org.atriasoft.ege.render.TargetSize;
 import org.atriasoft.ege.render.TargetSpec;
-import org.atriasoft.etk.Uri;
+import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.etk.math.Matrix4f;
-import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
-import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.render.Frame;
+import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.RenderDevice;
 import org.atriasoft.gale.render.RenderTarget;
 import org.atriasoft.gale.render.StoreOp;
 import org.atriasoft.gale.render.TextureFormat;
-import org.atriasoft.gale.resource.ResourceProgram;
-import org.atriasoft.gale.resource.ResourceVirtualArrayObject;
 import org.atriasoft.loader3d.resources.ResourceStaticMesh;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -128,9 +126,7 @@ public class EngineShadow extends Engine {
 	
 	// Debug thumbnail rendering
 	private boolean debugThumbnailEnabled = false;
-	private ResourceProgram debugProgram;
-	private int debugDepthTexUniform = -1;
-	private ResourceVirtualArrayObject debugQuadVao;
+	private final DepthThumbnailDrawer thumbnails = new DepthThumbnailDrawer();
 	
 	public EngineShadow(final Environement env, final CelestialSystem celestialSystem) {
 		this(env, celestialSystem, new ShadowConfig());
@@ -426,81 +422,32 @@ public class EngineShadow extends Engine {
 		if (this.activeShadowCasterCount == 0 || this.released) {
 			return;
 		}
-		initDebugResources();
-		if (this.debugProgram == null || this.debugQuadVao == null) {
+		final ViewPass pass = this.env.getViewPass();
+		if (!this.thumbnails.usable(pass)) {
+			if (pass == null || !pass.isEmpty()) {
+				LOGGER.warn("The thumbnails of the shadow maps need the pass of a view with pixels and the native shaders: not drawn");
+			}
 			return;
 		}
-		
 		final int cascadeCount = this.config.getCascadeCount();
 		final int totalMaps = this.activeShadowCasterCount * cascadeCount;
 		final int thumbnailSize = 600;
 		final int padding = 10;
-		
-		final Vector2f viewportSize = OpenGL.getViewportSize();
-		final int viewW = (int) viewportSize.x();
-		final int viewH = (int) viewportSize.y();
-		
-		// Disable depth test for overlay
-		OpenGL.disable(OpenGL.Flag.flag_depthTest);
-		OpenGL.updateAllFlags();
-		
-		this.debugProgram.use();
-		
+		final PixelRect viewport = pass.viewport();
+		final int viewW = viewport.width();
 		for (int i = 0; i < totalMaps && i < MAX_SHADOW_CASTERS * MAX_CASCADES; i++) {
-			final int texId = this.activeShadowTextureIds[i];
-			if (texId <= 0) {
+			final ShadowCascade cascade = getCascade(i / cascadeCount, i % cascadeCount);
+			if (cascade == null) {
 				continue;
 			}
-
-			// Position: bottom-right corner, stacked vertically
-			final int x = viewW - thumbnailSize - padding;
-			final int y = padding + i * (thumbnailSize + padding);
-
-			OpenGL.setViewPort(new Vector2f(x, y), new Vector2f(thumbnailSize, thumbnailSize));
-
-			// Bind depth texture to unit 0
-			this.debugProgram.setTexture(this.debugDepthTexUniform, texId, 0);
-			// Temporarily disable shadow compare mode so the debug shader
-			// can read raw depth values with sampler2D
-			OpenGL.setTexture2DCompareNone();
-
-			this.debugQuadVao.bindForRendering();
-			OpenGL.updateAllFlags();
-			this.debugQuadVao.render(OpenGL.RenderMode.TRIANGLE);
-			this.debugQuadVao.unBindForRendering();
-
-			// Restore shadow compare mode
-			OpenGL.setTexture2DShadowCompare();
+			// Position: bottom-right corner of the view, stacked vertically
+			final int x = viewport.x() + viewW - thumbnailSize - padding;
+			final int y = viewport.y() + padding + i * (thumbnailSize + padding);
+			this.thumbnails.draw(pass, cascade.getResources().getDepthTexture(), new PixelRect(x, y, thumbnailSize, thumbnailSize));
 		}
-		
-		this.debugProgram.unUse();
-		
-		// Restore viewport and depth test
-		OpenGL.setViewPort(new Vector2f(0, 0), viewportSize);
-		OpenGL.enable(OpenGL.Flag.flag_depthTest);
-		OpenGL.updateAllFlags();
+		this.thumbnails.finish(pass);
 	}
-	
-	private void initDebugResources() {
-		if (this.debugProgram != null) {
-			return;
-		}
-		this.debugProgram = ResourceProgram.create(new Uri("DATA", "postprocess/fullscreenQuad.vert", "ege"),
-				new Uri("DATA", "shadow/debugDepth.frag", "ege"));
-		if (this.debugProgram != null) {
-			this.debugDepthTexUniform = this.debugProgram.getUniform("in_depthTexture");
-		} else {
-			LOGGER.error("Failed to create shadow debug shader program");
-		}
-		
-		// Create a fullscreen quad
-		final float[] positions = { -1.0f, -1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f, -1.0f, 1.0f, 0.0f };
-		final float[] texCoords = { 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f };
-		final int[] indices = { 0, 1, 2, 0, 2, 3 };
-		this.debugQuadVao = ResourceVirtualArrayObject.create(positions, texCoords, null, indices);
-		this.debugQuadVao.updateContext();
-	}
-	
+
 	private List<MeshPositionPair> collectMeshPairs() {
 		final List<Entity> entities = this.env.getEntity();
 		final List<MeshPositionPair> meshPairs = new ArrayList<>();
@@ -573,16 +520,7 @@ public class EngineShadow extends Engine {
 				}
 			}
 		}
-		final ResourceProgram debug = this.debugProgram;
-		final ResourceVirtualArrayObject quad = this.debugQuadVao;
-		this.debugProgram = null;
-		this.debugQuadVao = null;
-		if (debug != null) {
-			debug.release();
-		}
-		if (quad != null) {
-			quad.release();
-		}
+		this.thumbnails.release();
 		final TargetPool targets = this.pool;
 		this.pool = null;
 		if (!made.isEmpty() || targets != null) {

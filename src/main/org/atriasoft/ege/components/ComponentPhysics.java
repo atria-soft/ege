@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.atriasoft.ege.Component;
+import org.atriasoft.ege.render.ShapeRenderer;
 import org.atriasoft.ege.engines.EnginePhysics;
 import org.atriasoft.ephysics.body.BodyType;
 import org.atriasoft.ephysics.body.RigidBody;
@@ -11,7 +12,6 @@ import org.atriasoft.ephysics.collision.shapes.CollisionShape;
 import org.atriasoft.ephysics.engine.DynamicsWorld;
 import org.atriasoft.etk.math.Transform3D;
 import org.atriasoft.etk.math.Vector3f;
-import org.atriasoft.gale.resource.ResourceColored3DObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -298,8 +298,8 @@ public class ComponentPhysics extends Component {
 		this.rigidBody.setTransform(this.position.getTransform());
 	}
 
-	public void renderDebug(final ResourceColored3DObject debugDrawProperty) {
-		// Could render collision shape wireframes here
+	public void renderDebug(final ShapeRenderer shapes) {
+		// Could render collision shape wireframes here: draws nothing today, as before (a shape would change every scene with bodies)
 	}
 
 	private static BodyType toEphysicsBodyType(final PhysicBodyType type) {

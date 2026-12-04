@@ -34,7 +34,7 @@ The engine implements cascaded shadow mapping for directional lights (celestial 
 ### Key files
 
 - Depth shaders: `src/resources/resources/ege/data/shadow/depthPassNative.vert/.frag` (`#version 450`, the render API's) and `depthPass.vert/.frag` (legacy, the facade casters')
-- Debug visualization: `src/resources/resources/ege/data/shadow/debugDepth.frag`
+- Debug visualization: `src/resources/resources/ege/data/shadow/debugDepthNative.frag` (the legacy `debugDepth.frag` is no longer used, kept until the legacy dialect leaves ege)
 - Built-in lit shaders: `src/main/shaders/static.vert/frag`, `terrain.vert/frag`
 - Sample shaders: `samples/src/resources/resources/shadowTest/data/shadowMaterial.vert/frag`, `basicPalette.vert/frag`
 - Tests: `src/test/org/atriasoft/ege/shadow/TestShadowCascadeMatrix.java`, `engines/TestEngineShadowPass.java` (the passes on the null device of a headless gale: the casters of the render API, their pipelines, push constants and the order with the facade's)
@@ -140,6 +140,14 @@ The 7 `ComponentRender*` (coloured, flat colour, palette, textured, textured wit
 - **The cube map is asked early and retried**: the `skybox.prepare` pass of `AHEAD` loads it (`prepareCubeMap`, rendering thread, outside any pass); a frame whose cube is not sent yet draws no sky (neither API nor facade) and asks again at the next one.
 - **Fallback** (as the shadow casters and the render components): the facade's draw (legacy `skybox.vert/frag`, its cube made at the first fallback only) runs when no pass of the view with pixels is open, or the native program does not load (a build without the native shaders: one warning from `SkyboxDrawer`). Under an API where the facade cannot run (`SceneView.facadeUsable()` false, Vulkan) there is no fallback: no sky, one warning. `ResourceTextureCubeMap` of gale still reads `OpenGL.hasContext()` when it is made, which throws under Vulkan: gale's, for lot R4.3h.
 - Tests (null device): `SkyboxDrawerTest` (the real reflection of the build: one indexed draw, Draw block, state, set made again with the cube, no draw for a missing or destroyed cube, new device, `release`, a program that does not load: one warning), `TestEngineSkyboxPass` (a headless gale: the sky is one draw in one pass, and nothing is drawn, with one warning, where the facade cannot run).
+
+### Debug views on the render API (lot R4.3f)
+
+The debug drawing of the engines goes into the pass of the view through gale's render API, with no facade fallback (nothing of ege names `ResourceColored3DObject` any more).
+
+- **`render/ShapeRenderer`** (triangles and lines of one colour; native program `shapeNative.vert/.frag`, twin of gale's `simple3D`: alpha 0.3 in the vertex stage as before, projection and view in the Draw block of set 2, transformation and colour as push constants). Call `begin(env.getViewPass(), projection, view)`, then `triangles(...)` or `lines(...)`, then `end()`. The vertices go into the ring of the frame (`Frame.transientVertices`, written per draw, valid in this frame only), one pipeline per topology and per (depth test, depth write, blend): `depthTest` tests `LESS`, `depthWrite` only counts with the test, a colour with alpha under 1 blends (`ALPHA`), no culling, filled. Without a pass of a view with pixels, or without a projection, or when the program does not load: not drawn, one warning. `EnginePhysics` owns one (released by `Environement.release()`), `ComponentPhysics.renderDebug(ShapeRenderer)` takes it and still draws nothing (it drew nothing before; drawing its shapes would change every scene with bodies).
+- **`render/DepthThumbnailDrawer`** (the thumbnails of the shadow maps of `EngineShadow.renderDebugThumbnails`; `fullscreenQuadNative.vert` + `shadow/debugDepthNative.frag`, one quad of 6 vertices in a static buffer, one set 1 per map in a `SetCache`, no depth, no blend, the viewport of the pass set per thumbnail and given back by `finish`). The map is read by a sampler that does not compare: `LINEAR_CLAMP` on an OpenGL device, because the facade read the map linearly (its own filter, only the compare mode off) and a nearest read is 53 px away from the committed picture in scene-check; `NEAREST_CLAMP` on any other device, since a depth format is not guaranteed to filter linearly elsewhere (Vulkan).
+- Tests (null device): `ShapeRendererTest` (real reflection of the build: draws in one pass, push constants, state and one pipeline per state, nothing drawn without pass / projection / vertices with one warning, new device and `release`, a program that does not load), `DepthThumbnailDrawerTest` (one draw per map, overlay state, one set per map, absent or destroyed map, new device, one warning).
 
 ### Scene-check (`tools/scene-check.sh`)
 

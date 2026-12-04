@@ -25,6 +25,8 @@ import org.atriasoft.ege.components.ComponentStaticMesh;
 import org.atriasoft.ege.components.ComponentTexture;
 import org.atriasoft.ege.components.ComponentTexturePalette;
 import org.atriasoft.ege.engines.EngineShadow;
+import org.atriasoft.ege.render.ShapeRenderer;
+import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.ege.postprocess.OutlineEffect;
 import org.atriasoft.ege.postprocess.TintOverlayEffect;
 import org.atriasoft.ege.render.WireframeRenderer;
@@ -35,7 +37,6 @@ import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Transform3D;
 import org.atriasoft.etk.math.Vector3f;
-import org.atriasoft.gale.resource.ResourceColored3DObject;
 import org.atriasoft.loader3d.model.LightData;
 import org.atriasoft.loader3d.resources.ResourceMesh;
 
@@ -67,7 +68,7 @@ final class SceneCheckScene {
 	private final Environement env = new Environement();
 	private final Matrix4f projection;
 	private final Color background;
-	private ResourceColored3DObject debugDraw;
+	private final ShapeRenderer shapes = new ShapeRenderer();
 	private CelestialBody sun;
 
 	SceneCheckScene(final String name) {
@@ -150,13 +151,16 @@ final class SceneCheckScene {
 		if (!"debug".equals(this.name)) {
 			return;
 		}
-		if (this.debugDraw == null) {
-			this.debugDraw = ResourceColored3DObject.create();
-		}
 		final Vector3f direction = this.sun.getDirection();
-		this.debugDraw.drawLine(List.of(new Vector3f(0, 0.1f, 0),
-				new Vector3f(direction.x() * 8.0f, direction.y() * 8.0f + 0.1f, direction.z() * 8.0f)), new Color(1.0f, 1.0f, 0.0f, 1.0f),
-				Matrix4f.IDENTITY, false, true);
+		// inside the pass of the view, as the physics engine draws its shapes: the view is the camera's, the projection the scene's
+		this.shapes.begin(ViewPass.current(), this.projection, this.env.getCamera(SceneCheckScene.CAMERA).getConvertionMatrix());
+		try {
+			this.shapes.lines(List.of(new Vector3f(0, 0.1f, 0),
+					new Vector3f(direction.x() * 8.0f, direction.y() * 8.0f + 0.1f, direction.z() * 8.0f)), new Color(1.0f, 1.0f, 0.0f, 1.0f),
+					Matrix4f.IDENTITY, true, false);
+		} finally {
+			this.shapes.end();
+		}
 		this.env.getEngineShadow().renderDebugThumbnails();
 	}
 

@@ -423,11 +423,13 @@ public class Environement {
 	}
 
 	/**
-	 * The pass of gale's render API of the view being drawn.
-	 * @return the pass given to {@link #render(long, String, ViewPass)} while it draws, null otherwise
+	 * The pass of gale's render API of the view being drawn: the one given to {@link #render(long, String, ViewPass)} while it
+	 * draws, else the pass open on this thread ({@link ViewPass#current()}), so that an engine a caller calls directly inside its
+	 * own pass (dementia's insets) finds it as the ones {@code render} runs do.
+	 * @return the pass, null when none is given nor open
 	 */
 	public ViewPass getViewPass() {
-		return this.viewPass;
+		return this.viewPass != null ? this.viewPass : ViewPass.current();
 	}
 
 	/**

@@ -14,6 +14,9 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import org.atriasoft.ege.camera.Camera;
+import org.atriasoft.ege.components.ComponentRender;
+import org.atriasoft.ege.components.part.RenderContext;
+import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.ege.render.Phase;
 import org.atriasoft.ege.render.ScenePass;
 import org.atriasoft.ege.render.ScenePasses;
@@ -141,6 +144,41 @@ class EnvironementPassesTest {
 			env.render(1, "default");
 			assertNull(spy.views.get(4), "closed: not found any more");
 			assertNull(env.getViewPass(), "only while it draws");
+		});
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
+	/** A component of the render API that notes the pass its engine gives it. */
+	private static final class NotingComponent extends ComponentRender {
+		final List<ViewPass> views = new ArrayList<>();
+
+		@Override
+		public void render(final RenderContext context) {
+			this.views.add(context.getViewPass());
+		}
+	}
+
+	@Test
+	void anEngineCalledDirectlyInsideAnOpenPassTakesIt() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
+			final NotingComponent component = new NotingComponent();
+			final Entity entity = new Entity(env);
+			entity.addComponent(component);
+			env.addEntity(entity);
+			final EngineRender engine = (EngineRender) env.getEngine(EngineRender.ENGINE_NAME);
+			engine.render(1, camera);
+			assertNull(component.views.get(0), "no pass open: none");
+			try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), new PixelRect(0, 0, 64, 64))) {
+				// the way dementia's InsetRenderer calls the engines: no env.render, no pass given
+				engine.render(1, camera);
+				assertSame(pass, component.views.get(1), "the engine reads the pass that is open, as env.render gives it");
+				assertSame(pass, env.getViewPass());
+			}
+			engine.render(1, camera);
+			assertNull(component.views.get(2), "closed: none");
 		});
 		assertNull(failure, () -> String.valueOf(failure));
 	}

@@ -18,6 +18,7 @@ import org.atriasoft.ege.components.ComponentMesh;
 import org.atriasoft.ege.components.ComponentPosition;
 import org.atriasoft.ege.components.ComponentPostProcess;
 import org.atriasoft.ege.components.ComponentRenderColoredStaticMesh;
+import org.atriasoft.ege.components.ComponentRenderMeshWireframe;
 import org.atriasoft.ege.components.ComponentRenderMeshPalette;
 import org.atriasoft.ege.components.ComponentRenderTexturedMaterialsStaticMesh;
 import org.atriasoft.ege.components.ComponentStaticMesh;
@@ -26,6 +27,7 @@ import org.atriasoft.ege.components.ComponentTexturePalette;
 import org.atriasoft.ege.engines.EngineShadow;
 import org.atriasoft.ege.postprocess.OutlineEffect;
 import org.atriasoft.ege.postprocess.TintOverlayEffect;
+import org.atriasoft.ege.render.WireframeRenderer;
 import org.atriasoft.ege.skybox.SkyboxConfig;
 import org.atriasoft.ege.tools.MeshGenerator;
 import org.atriasoft.etk.Color;
@@ -47,7 +49,8 @@ import org.atriasoft.loader3d.resources.ResourceMesh;
  * tree with a palette ({@link ComponentRenderMeshPalette}), a street lamp, a sun with 3 cascades and a 3x3 PCF;</li>
  * <li>{@code skybox}: the same cubes under a cube map;</li>
  * <li>{@code postprocess}: two overlapping towers, one with an outline, the other with a tint;</li>
- * <li>{@code debug}: the thumbnails of the shadow maps, the grid ({@code wireColor}) and a line of the debug drawer.</li>
+ * <li>{@code debug}: the thumbnails of the shadow maps, the grid ({@code wireColor}), a line of the debug drawer and a tower as
+ * lines ({@link ComponentRenderMeshWireframe}: the render API drawing inside the pass of the view, among the facade's draws).</li>
  * </ul>
  */
 final class SceneCheckScene {
@@ -162,6 +165,13 @@ final class SceneCheckScene {
 			grid.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColor.vert", "ege"),
 					new Uri("DATA", "wireColor.frag", "ege")));
 			this.env.addEntity(grid);
+			// a mesh as lines through the render API, into the pass of the view (the path of the editors' wireframe)
+			final Entity wire = new Entity(this.env);
+			wire.addComponent(new ComponentPosition(new Transform3D(new Vector3f(-1.5f, 0, 6.0f))));
+			wire.addComponent(new ComponentMesh(new Uri("DATA", "tower.emf")));
+			wire.addComponent(new ComponentRenderMeshWireframe(
+					new WireframeRenderer(new Uri("DATA", "wireCheck.vert"), new Uri("DATA", "wireCheck.frag"), false)));
+			this.env.addEntity(wire);
 		}
 		default -> throw new IllegalArgumentException("unknown scene " + this.name + ", scenes: " + SceneCheckScene.NAMES);
 		}

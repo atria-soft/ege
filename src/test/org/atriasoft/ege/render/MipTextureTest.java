@@ -1,5 +1,6 @@
 package org.atriasoft.ege.render;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -17,6 +18,7 @@ import javax.imageio.ImageIO;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
+import org.atriasoft.gale.render.CullMode;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.GpuTexture;
 import org.atriasoft.gale.render.PixelRect;
@@ -149,5 +151,20 @@ class MipTextureTest {
 			scene.prepare(device, frame);
 		}
 		assertTrue(texture.hasFailed());
+	}
+
+	@Test
+	void anImageWithoutAlphaCullsTheBackFaces(@TempDir final Path folder) throws IOException {
+		final SceneDraw scene = new SceneDraw();
+		final MipTexture opaque = scene.mipTexture(MipTextureTest.png(folder, "opaque.png", false));
+		final MipTexture translucent = scene.mipTexture(MipTextureTest.png(folder, "translucent.png", true));
+		final NullDevice device = new NullDevice();
+		try (Frame frame = device.beginFrame()) {
+			scene.prepare(device, frame);
+		}
+		assertFalse(opaque.hasAlpha());
+		assertEquals(CullMode.BACK, opaque.cull());
+		assertTrue(translucent.hasAlpha());
+		assertEquals(CullMode.NONE, translucent.cull());
 	}
 }

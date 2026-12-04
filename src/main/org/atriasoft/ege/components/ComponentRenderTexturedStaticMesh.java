@@ -9,7 +9,6 @@ import org.atriasoft.ege.render.MaterialSets;
 import org.atriasoft.ege.render.MeshDrawer;
 import org.atriasoft.ege.render.MipTexture;
 import org.atriasoft.ege.render.SceneDraw;
-import org.atriasoft.gale.render.CullMode;
 import org.atriasoft.gale.resource.ResourceProgram;
 import org.atriasoft.loader3d.resources.MeshDraw;
 
@@ -111,7 +110,7 @@ public class ComponentRenderTexturedStaticMesh extends ComponentRender {
 		this.sets.texture("in_textureBase", image.texture(), MipTexture.SAMPLER);
 		return drawer.draw(scene, new MeshDrawer.Request().mesh(draw, false)
 				.transform(this.renderTransform.getPositionning().getTransform().getOpenGLMatrix()).material(this.sets)
-				.cull(image.hasAlpha() ? CullMode.NONE : CullMode.BACK));
+				.cull(image.cull()));
 	}
 
 	/** The mesh through the facade (the legacy path, kept until R4.6). */

@@ -19,6 +19,7 @@ import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.gale.backend3d.FacadeMode;
+import org.atriasoft.gale.render.CullMode;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.RenderApi;
@@ -79,7 +80,7 @@ class ComponentRenderApiTest {
 				return false;
 			}
 			this.sets.texture("in_textureBase", image.texture(), SamplerDesc.LINEAR_MIPMAP_REPEAT);
-			return drawer.draw(scene, new MeshDrawer.Request().mesh(this.mesh, false).material(this.sets));
+			return drawer.draw(scene, new MeshDrawer.Request().mesh(this.mesh, false).material(this.sets).cull(image.cull()));
 		}
 
 		@Override
@@ -92,8 +93,12 @@ class ComponentRenderApiTest {
 	}
 
 	static Uri png(final Path folder, final String name) throws IOException {
+		return ComponentRenderApiTest.png(folder, name, true);
+	}
+
+	static Uri png(final Path folder, final String name, final boolean alpha) throws IOException {
 		final Path file = folder.resolve(name);
-		ImageIO.write(new BufferedImage(8, 4, BufferedImage.TYPE_INT_ARGB), "png", file.toFile());
+		ImageIO.write(new BufferedImage(8, 4, alpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB), "png", file.toFile());
 		return new Uri("FILE", file.toString());
 	}
 
@@ -202,5 +207,20 @@ class ComponentRenderApiTest {
 		}
 		assertEquals(baseline, device.liveObjectCount(), "100 components added and removed leave no object on the device");
 		assertEquals(0, device.pendingDestroyCount());
+	}
+
+	@Test
+	void theFacesAreCulledWhenTheImageHasNoAlpha(@TempDir final Path folder) throws IOException {
+		final NullDevice device = MeshDrawerTest.device(MeshDrawerTest.litProgram("in_textureBase"));
+		final MeshDraw mesh = MeshDrawerTest.mesh(device, false);
+		for (final boolean alpha : new boolean[] { true, false }) {
+			final EngineRender engine = new EngineRender(null);
+			final Probe probe = new Probe(ComponentRenderApiTest.png(folder, alpha ? "with.png" : "without.png", alpha), mesh);
+			engine.componentAdd(probe);
+			ComponentRenderApiTest.frame(device, engine, true, probe);
+			assertEquals(1, probe.apiDraws);
+			final CullMode cull = engine.getSceneDraw().drawer(MeshDrawerTest.VERTEX, MeshDrawerTest.FRAGMENT).lastPipeline().state().raster().cull();
+			assertEquals(alpha ? CullMode.NONE : CullMode.BACK, cull, alpha ? "an image with alpha: both faces" : "no alpha: the back faces are culled, as the facade does");
+		}
 	}
 }

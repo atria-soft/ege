@@ -23,6 +23,11 @@ import org.atriasoft.etk.Color;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
+import org.atriasoft.gale.backend3d.CompareFunc;
+import org.atriasoft.gale.backend3d.FacadeMode;
+import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.gale.backend3d.OpenGL.Flag;
+import org.atriasoft.gale.backend3d.PolygonMode;
 import org.atriasoft.gale.render.BindingKind;
 import org.atriasoft.gale.render.BindingLayout;
 import org.atriasoft.gale.render.BlendState;
@@ -31,6 +36,7 @@ import org.atriasoft.gale.render.BufferDesc;
 import org.atriasoft.gale.render.BufferUpdate;
 import org.atriasoft.gale.render.BufferUsage;
 import org.atriasoft.gale.render.CullMode;
+import org.atriasoft.gale.render.DepthBias;
 import org.atriasoft.gale.render.DepthState;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.GpuBuffer;
@@ -39,6 +45,7 @@ import org.atriasoft.gale.render.IndexType;
 import org.atriasoft.gale.render.PipelineState;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.ProgramReflection;
+import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.SamplerDesc;
 import org.atriasoft.gale.render.SetLayout;
 import org.atriasoft.gale.render.ShaderDialect;
@@ -189,7 +196,37 @@ class MeshDrawerTest {
 	}
 
 	@Test
-	void theStateIsTheOneOfTheFacadesDraws() {
+	void theStateIsTheOneTheFacadeAppliesToTheseDraws() {
+		// the state the facade draws a render component with once its flags are applied (flushFacadeFlags): the depth test the 3D
+		// widget turns on and the blend it leaves off, tracked by the facade under the null backend (which calls no OpenGL)
+		final RenderApi before = FacadeMode.set(RenderApi.NONE);
+		final boolean blend;
+		final boolean depthTest;
+		final boolean cullFace;
+		final CompareFunc depthFunc;
+		final boolean depthMask;
+		final PolygonMode polygon;
+		final float offsetFactor;
+		final float offsetUnits;
+		try {
+			OpenGL.disable(Flag.flag_blend);
+			OpenGL.enable(Flag.flag_depthTest);
+			OpenGL.disable(Flag.flag_cullFace);
+			OpenGL.depthFunc(CompareFunc.LESS);
+			OpenGL.depthMask(true);
+			OpenGL.polygonMode(PolygonMode.FILL);
+			OpenGL.updateAllFlags();
+			blend = OpenGL.isEnabled(Flag.flag_blend);
+			depthTest = OpenGL.isEnabled(Flag.flag_depthTest);
+			cullFace = OpenGL.isEnabled(Flag.flag_cullFace);
+			depthFunc = OpenGL.getDepthFunc();
+			depthMask = OpenGL.isDepthMask();
+			polygon = OpenGL.getPolygonMode();
+			offsetFactor = OpenGL.getPolygonOffsetFactor();
+			offsetUnits = OpenGL.getPolygonOffsetUnits();
+		} finally {
+			FacadeMode.set(before);
+		}
 		final NullDevice device = MeshDrawerTest.device(MeshDrawerTest.litProgram("in_textureBase"));
 		final MeshDrawer drawer = new MeshDrawer(MeshDrawerTest.VERTEX, MeshDrawerTest.FRAGMENT);
 		final MaterialSets sets = new MaterialSets();
@@ -204,8 +241,16 @@ class MeshDrawerTest {
 		final PipelineState state = drawer.lastPipeline().state();
 		assertEquals(CullMode.BACK, state.raster().cull());
 		assertEquals(Topology.TRIANGLES, state.topology());
-		assertEquals(DepthState.LESS_WRITE, state.depth(), "the depth test of the facade");
-		assertEquals(BlendState.OPAQUE, state.blend(), "the facade draws these components with the blend off");
+		// each field of the pipeline is what the facade tracked: the same function of the same state
+		assertEquals(blend ? BlendState.ALPHA : BlendState.OPAQUE, state.blend(), "no blending where the facade blends nothing");
+		assertTrue(depthTest && depthFunc == CompareFunc.LESS && depthMask, "the facade tests LESS and writes");
+		assertEquals(DepthState.LESS_WRITE, state.depth(), "the depth test of the facade: LESS, written");
+		assertFalse(cullFace, "the facade culls nothing itself: the culling is the texture's choice (MipTexture.cull)");
+		assertEquals("FILL", polygon.name());
+		assertEquals(polygon.name(), state.raster().polygonMode().name(), "filled, as the facade");
+		assertEquals(0f, offsetFactor);
+		assertEquals(0f, offsetUnits);
+		assertEquals(DepthBias.NONE, state.raster().depthBias(), "no polygon offset");
 		assertEquals(3, state.vertexLayout().attributes().size(), "the position, the texture coordinates and the normal the program reads");
 		assertEquals(2, device.drawCalls());
 		assertEquals(2L * MeshDrawerTest.VERTICES, device.drawnVertexCount(), "by vertex count when the mesh has no index");

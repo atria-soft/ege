@@ -17,7 +17,6 @@ import org.atriasoft.ege.render.MaterialSets;
 import org.atriasoft.ege.render.MeshDrawer;
 import org.atriasoft.ege.render.MipTexture;
 import org.atriasoft.ege.render.SceneDraw;
-import org.atriasoft.gale.render.CullMode;
 import org.atriasoft.gale.resource.ResourceProgram;
 import org.atriasoft.loader3d.resources.MeshDraw;
 import org.atriasoft.loader3d.resources.ResourceStaticMesh;
@@ -157,7 +156,7 @@ public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender
 			requests.add(new MeshDrawer.Request().mesh(draw, false)
 					.transform(this.renderTransform.getPositionning().getTransform().getOpenGLMatrix())
 					.lights(nearestLights(context, this.renderTransform.getPositionning())).material(set)
-					.cull(image.hasAlpha() ? CullMode.NONE : CullMode.BACK));
+					.cull(image.cull()));
 		}
 		if (!drawer.canDrawAll(scene, requests)) {
 			return false;

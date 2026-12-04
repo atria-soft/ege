@@ -6,6 +6,7 @@ import java.util.EnumSet;
 
 import org.atriasoft.etk.Uri;
 import org.atriasoft.gale.render.BorderColor;
+import org.atriasoft.gale.render.CullMode;
 import org.atriasoft.gale.render.Filter;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.GpuTexture;
@@ -77,6 +78,15 @@ public final class MipTexture {
 	 */
 	public boolean hasAlpha() {
 		return this.hasAlpha;
+	}
+
+	/**
+	 * The faces a mesh textured by this image does not draw: the facade culls the back faces when the image has no alpha
+	 * ({@code ResourceTexture.bindForRendering}) and none otherwise.
+	 * @return {@link CullMode#NONE} for an image with alpha, {@link CullMode#BACK} without
+	 */
+	public CullMode cull() {
+		return this.hasAlpha ? CullMode.NONE : CullMode.BACK;
 	}
 
 	/**

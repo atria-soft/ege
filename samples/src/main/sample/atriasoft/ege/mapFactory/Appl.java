@@ -24,7 +24,7 @@ public class Appl implements EwolApplication {
 		// Create the windows
 		MainWindows basicWindows = new MainWindows();
 		// configure the ewol context to use the new windows
-		context.setWindows(basicWindows);
+		context.show(basicWindows);
 	}
 	
 	@Override

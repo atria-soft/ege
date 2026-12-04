@@ -21,7 +21,7 @@ public class MapFactoryMain {
 		//Uri.addLibrary("loxelEngine", MapFactoryMain.class, "/resources/testDataLoxelEngine");
 		//Uri.addLibrary("plop", Appl.class, "/resources/mapFactory");
 		Uri.setApplication(Appl.class, "resources/mapFactory");
-		Ewol.run(new Appl(), args);
+		Ewol.run(args, new Appl());
 	}
 
 	private MapFactoryMain() {}

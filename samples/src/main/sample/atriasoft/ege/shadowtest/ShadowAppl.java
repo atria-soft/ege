@@ -18,7 +18,7 @@ public class ShadowAppl implements EwolApplication {
 		LOGGER.info("ShadowAppl onCreate: [BEGIN]");
 		context.setSize(new Vector2f(1280, 800));
 		final ShadowWindows windows = new ShadowWindows();
-		context.setWindows(windows);
+		context.show(windows);
 		LOGGER.info("ShadowAppl onCreate: [ END ]");
 	}
 

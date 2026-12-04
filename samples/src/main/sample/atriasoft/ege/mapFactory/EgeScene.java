@@ -1,5 +1,7 @@
 package sample.atriasoft.ege.mapFactory;
 
+import java.time.Duration;
+
 import org.atriasoft.ege.Entity;
 import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
@@ -9,15 +11,12 @@ import org.atriasoft.ege.components.ComponentPosition;
 import org.atriasoft.ege.components.ComponentRenderColoredStaticMesh;
 import org.atriasoft.ege.components.ComponentStaticMesh;
 import org.atriasoft.ege.tools.MeshGenerator;
-import org.atriasoft.esignal.Connection;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Transform3D;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.ewol.event.EventEntry;
 import org.atriasoft.ewol.event.EventInput;
-import org.atriasoft.ewol.event.EventTime;
-import org.atriasoft.ewol.object.EwolObject;
 import org.atriasoft.ewol.widget.Widget;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
@@ -27,23 +26,12 @@ import org.slf4j.LoggerFactory;
 public class EgeScene extends Widget {
 	final static private Logger LOGGER = LoggerFactory.getLogger(EgeScene.class);
 	
-	/**
-	 * Periodic call to update grapgic display
-	 * @param _event Time generic event
-	 */
-	protected static void periodicCall(final EgeScene self, final EventTime event) {
-		self.markToRedraw();
-	}
-	
 	// Widget display camera
 	public Camera mainView;
 	// Widget view mode
 	public ProjectionInterface projection;
 	// Environment model system.
 	protected Environement env;
-	
-	/// Periodic call handle to remove it when needed
-	protected Connection periodicConnectionHanble = new Connection();
 	
 	/**
 	 * Constructor
@@ -64,10 +52,9 @@ public class EgeScene extends Widget {
 
 		this.projection = new ProjectionPerspective();
 
-		// Connect to periodic callback to ensure the 3D scene is refreshed
-		// even when no other widget triggers a redraw
-		this.periodicConnectionHanble = EwolObject.getObjectManager().periodicCall
-				.connect(this, EgeScene::periodicCall);
+		// Ensure the 3D scene is refreshed even when no other widget triggers a redraw: a timer of this widget (it
+		// runs while the view is in the displayed window and stops with the widget)
+		every(Duration.ofMillis(100), this::markToRedraw);
 	}
 	
 	public Environement getEnvironement() {

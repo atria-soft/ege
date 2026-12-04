@@ -7,7 +7,7 @@ import org.atriasoft.ewol.widget.Select;
  * the panel gives it, the item shortened with {@code ...} when it is longer,
  * never pushing the panel wider nor clipped. Its list opens as ewol's.
  */
-final class LabSelect extends Select {
+final class LabSelect extends Select<String> {
 
 	/** The item shown ({@code null} while ewol's constructor runs). */
 	private final LabLabel shown;

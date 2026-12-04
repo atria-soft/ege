@@ -1,5 +1,7 @@
 package org.atriasoft.ege.widget;
 
+import java.time.Duration;
+
 import org.atriasoft.ege.Entity;
 import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
@@ -10,15 +12,12 @@ import org.atriasoft.ege.components.ComponentRenderColoredStaticMesh;
 import org.atriasoft.ege.components.ComponentStaticMesh;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.ege.tools.MeshGenerator;
-import org.atriasoft.esignal.Connection;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Transform3D;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.ewol.event.EventEntry;
 import org.atriasoft.ewol.event.EventInput;
-import org.atriasoft.ewol.event.EventTime;
-import org.atriasoft.ewol.object.EwolObject;
 import org.atriasoft.ewol.widget.Widget;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
@@ -34,24 +33,12 @@ import org.atriasoft.gale.render.PixelRect;
  */
 public class Ege3DSceneWidget extends Widget {
 
-	/**
-	 * Periodic call to update graphic display
-	 * @param self the scene instance
-	 * @param event Time generic event
-	 */
-	protected static void periodicCall(final Ege3DSceneWidget self, final EventTime event) {
-		self.markToRedraw();
-	}
-
 	// Widget display camera
 	public Camera mainView;
 	// Widget view mode
 	public ProjectionInterface projection;
 	// Environment model system.
 	protected Environement env;
-
-	// Periodic call handle to remove it when needed
-	protected Connection periodicConnectionHandle = new Connection();
 
 	/**
 	 * Constructor
@@ -73,16 +60,13 @@ public class Ege3DSceneWidget extends Widget {
 
 		this.projection = new ProjectionPerspective();
 
-		// Connect to periodic callback to ensure the 3D scene is refreshed
-		// even when no other widget triggers a redraw
-		this.periodicConnectionHandle = EwolObject.getObjectManager().periodicCall
-				.connect(this, Ege3DSceneWidget::periodicCall);
+		// Ensure the 3D scene is refreshed even when no other widget triggers a redraw: a timer of this widget (it runs
+		// while the view is in the displayed window and stops with the widget)
+		every(Duration.ofMillis(100), this::markToRedraw);
 	}
 
 	@Override
 	public void destroy() {
-		// Stop the periodic redraw: the connection is not tied to the widget's life otherwise.
-		this.periodicConnectionHandle.close();
 		// the targets of the passes of the views, back to the device (destroyLater)
 		this.env.release();
 		super.destroy();

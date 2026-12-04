@@ -57,7 +57,7 @@ public final class LabApplication implements EwolApplication {
 		Ege.init();
 		Uri.setGroup("DATA", "data");
 		Uri.setApplication(application, resources);
-		return Ewol.run(new LabApplication(factory), args);
+		return Ewol.run(args, new LabApplication(factory));
 	}
 
 	@Override
@@ -66,7 +66,7 @@ public final class LabApplication implements EwolApplication {
 		Configs.getConfigFonts().set("FreeSherif", 13);
 		// The lab is made by the window: a factory that throws is shown there, the window stays.
 		this.window = new LabWindow(this.factory);
-		context.setWindows(this.window);
+		context.show(this.window);
 	}
 
 	@Override

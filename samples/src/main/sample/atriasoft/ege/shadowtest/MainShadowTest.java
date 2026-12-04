@@ -17,6 +17,6 @@ public class MainShadowTest {
 		Ege.init();
 		Uri.setGroup("DATA", "data");
 		Uri.setApplication(MainShadowTest.class, "resources/shadowTest");
-		Ewol.run(new ShadowAppl(), args);
+		Ewol.run(args, new ShadowAppl());
 	}
 }

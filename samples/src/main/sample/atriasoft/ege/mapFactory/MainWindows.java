@@ -34,7 +34,7 @@ public class MainWindows extends Window {
 	private static final Color TOOLBAR_NORMAL_COLOR = new Color(0.2f, 0.2f, 0.2f, 1.0f);
 
 	ApplScene scene;
-	Select toolSelect;
+	Select<String> toolSelect;
 	LinearLayout sizerMenu;
 	ScrollView rightScrollView;
 	List<MapToolInterface> tools = new ArrayList<>();

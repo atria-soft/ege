@@ -2,6 +2,7 @@ package org.atriasoft.ege.render;
 
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.etk.math.Matrix4f;
+import org.atriasoft.gale.backend3d.FacadeMode;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.render.PixelRect;
 
@@ -45,7 +46,20 @@ public record SceneView(String name, Camera camera, Matrix4f projection, PixelRe
 	 */
 	@Deprecated
 	public static SceneView fromFacade(final String name, final Camera camera) {
-		return new SceneView(name, camera, OpenGL.getMatrix(), null);
+		// under an API the facade cannot run on, its stack throws: the view has no projection and nothing draws through it
+		// (what the callers give as the projection is lot R4.3h's)
+		return new SceneView(name, camera, facadeUsable() ? OpenGL.getMatrix() : null, null);
+	}
+
+	/**
+	 * Whether the facade may be called: under OpenGL (it draws) and under the null backend (it does nothing). Under an API it
+	 * cannot run on (Vulkan) every entry of the facade throws: nothing of ege may fall back to it there.
+	 * @return false when the facade throws
+	 * @deprecated goes with the facade (lot R4.6)
+	 */
+	@Deprecated
+	public static boolean facadeUsable() {
+		return FacadeMode.isUsable();
 	}
 
 	/**

@@ -71,8 +71,8 @@ import org.slf4j.LoggerFactory;
  */
 class MeshDrawerTest {
 	private static final ValueLayout.OfFloat FLOAT = ValueLayout.JAVA_FLOAT_UNALIGNED;
-	private static final Uri VERTEX = new Uri("DATA", "meshDrawerTest.vert");
-	private static final Uri FRAGMENT = new Uri("DATA", "meshDrawerTest.frag");
+	static final Uri VERTEX = new Uri("DATA", "meshDrawerTest.vert");
+	static final Uri FRAGMENT = new Uri("DATA", "meshDrawerTest.frag");
 	private static final int VERTICES = 6;
 
 	private static BlockLayout lightStruct() {
@@ -82,7 +82,7 @@ class MeshDrawerTest {
 	}
 
 	/** What the build says of a lit textured native program of ege: view, material, lights, the transform pushed. */
-	private static ProgramReflection litProgram(final String sampler) {
+	static ProgramReflection litProgram(final String sampler) {
 		final BlockLayout factors = BlockLayout.builder("MaterialFactors").add("ambientFactor", UniformType.VEC3)
 				.add("diffuseFactor", UniformType.VEC3).add("specularFactor", UniformType.VEC3).add("shininess", UniformType.FLOAT).buildStruct();
 		final BlockLayout material = BlockLayout.builder("Material").addStruct("in_material", factors, 0).build();
@@ -98,7 +98,7 @@ class MeshDrawerTest {
 				push);
 	}
 
-	private static NullDevice device(final ProgramReflection program) {
+	static NullDevice device(final ProgramReflection program) {
 		final NullDevice device = new NullDevice();
 		if (program != null) {
 			device.registerProgram(MeshDrawerTest.VERTEX, MeshDrawerTest.FRAGMENT, program);
@@ -106,7 +106,7 @@ class MeshDrawerTest {
 		return device;
 	}
 
-	private static MeshDraw mesh(final NullDevice device, final boolean indexed) {
+	static MeshDraw mesh(final NullDevice device, final boolean indexed) {
 		final List<GpuBuffer> streams = new ArrayList<>(Arrays.asList(new GpuBuffer[4]));
 		streams.set(0, device.createBuffer(new BufferDesc("positions", MeshDrawerTest.VERTICES * 12L, EnumSet.of(BufferUsage.VERTEX), BufferUpdate.STATIC),
 				MemorySegment.ofArray(new float[MeshDrawerTest.VERTICES * 3])));
@@ -122,7 +122,7 @@ class MeshDrawerTest {
 		return new MeshDraw(VertexLayout.SEPARATE_STREAMS, streams, indices, IndexType.UINT32, MeshDrawerTest.VERTICES, Topology.TRIANGLES, null);
 	}
 
-	private static GpuTexture texture(final NullDevice device, final String name) {
+	static GpuTexture texture(final NullDevice device, final String name) {
 		return device.createTexture(new TextureDesc(name, TextureKind.TEXTURE_2D, TextureFormat.RGBA8, 4, 4, 1, 1, 1,
 				EnumSet.of(TextureUsage.SAMPLED)));
 	}
@@ -133,7 +133,7 @@ class MeshDrawerTest {
 		return light;
 	}
 
-	private static SceneDraw scene(final NullDevice device, final Frame frame, final ViewPass pass) {
+	static SceneDraw scene(final NullDevice device, final Frame frame, final ViewPass pass) {
 		final SceneDraw scene = new SceneDraw();
 		scene.prepare(device, frame);
 		scene.begin(pass, new SceneView("main", new Camera(), Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f), null), null);

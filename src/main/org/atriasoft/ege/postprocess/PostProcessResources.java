@@ -9,7 +9,6 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.gale.backend3d.FramebufferAttachment;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
-import org.atriasoft.gale.backend3d.OpenGL.RenderMode;
 import org.atriasoft.gale.backend3d.TextureFormat;
 import org.atriasoft.gale.resource.ResourceProgram;
 import org.atriasoft.gale.resource.ResourceVirtualArrayObject;

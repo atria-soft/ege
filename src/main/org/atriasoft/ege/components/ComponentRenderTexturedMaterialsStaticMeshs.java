@@ -85,6 +85,7 @@ public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender
 		}
 		if (component instanceof ComponentTextures refTyped) {
 			this.textures = refTyped;
+			askTextures();
 		}
 		if (component instanceof ComponentMaterials refTyped) {
 			this.renderMaterials.setMaterial(refTyped);
@@ -99,13 +100,22 @@ public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender
 	}
 
 	@Override
+	protected void requestTextures(final SceneDraw scene) {
+		if (this.textures != null) {
+			for (final Uri file : this.textures.getUris()) {
+				scene.mipTexture(file);
+			}
+		}
+	}
+
+	@Override
 	public void removeFriendComponent(final Component component) {
 		// nothing to do.
 	}
 
 	@Override
 	public void render(final RenderContext context) {
-		if (!renderThroughApi(context)) {
+		if (!renderThroughApi(context) && facadeUsable("ComponentRenderTexturedMaterialsStaticMeshs")) {
 			renderThroughFacade(context);
 		}
 	}
@@ -123,15 +133,23 @@ public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender
 		final SceneDraw scene = context.getScene();
 		final Set<String> keys = this.meshs.getKeys();
 		final List<MeshDrawer.Request> requests = new ArrayList<>();
+		// every texture is asked for before one is found missing: they are made together by the next renderAhead
+		boolean ready = true;
 		for (final String key : keys) {
-			final ResourceStaticMesh mesh = this.meshs.getMesh(key);
 			final Uri file = this.textures.getUri(key);
-			if (mesh == null || file == null) {
+			if (file == null || this.meshs.getMesh(key) == null) {
 				return false;
 			}
-			final MipTexture image = scene.mipTexture(file);
+			ready &= scene.mipTexture(file).texture() != null;
+		}
+		if (!ready) {
+			return false;
+		}
+		for (final String key : keys) {
+			final ResourceStaticMesh mesh = this.meshs.getMesh(key);
+			final MipTexture image = scene.mipTexture(this.textures.getUri(key));
 			final MeshDraw draw = mesh.drawInfo();
-			if (image.texture() == null || draw == null) {
+			if (draw == null) {
 				return false;
 			}
 			final MaterialSets set = this.sets.computeIfAbsent(key, name -> new MaterialSets());

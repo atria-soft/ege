@@ -87,7 +87,7 @@ public class ComponentRenderMeshFlatColor extends ComponentRender {
 
 	@Override
 	public void render(final RenderContext context) {
-		if (!renderThroughApi(context)) {
+		if (!renderThroughApi(context) && facadeUsable("ComponentRenderMeshFlatColor")) {
 			renderThroughFacade(context);
 		}
 	}

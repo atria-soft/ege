@@ -33,12 +33,18 @@ public class EngineRender extends Engine {
 		if (ref instanceof ComponentRender == false) {
 			return;
 		}
-		this.components.add((ComponentRender) ref);
+		final ComponentRender component = (ComponentRender) ref;
+		this.components.add(component);
+		// its textures are asked for now: the next renderAhead prepares them, and the first frame draws through the render API
+		component.attachScene(this.sceneDraw);
 	}
 
 	@Override
 	public void componentRemove(final Component ref) {
 		this.components.remove(ref);
+		if (ref instanceof ComponentRender component) {
+			component.attachScene(null);
+		}
 	}
 
 	/** The components of the scene, the opaque draws of the view. */

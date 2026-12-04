@@ -73,7 +73,7 @@ public class ComponentRenderColoredStaticMesh extends ComponentRender {
 	
 	@Override
 	public void render(final RenderContext context) {
-		if (!renderThroughApi(context)) {
+		if (!renderThroughApi(context) && facadeUsable("ComponentRenderColoredStaticMesh")) {
 			renderThroughFacade(context);
 		}
 	}

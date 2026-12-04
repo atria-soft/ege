@@ -84,6 +84,7 @@ public class ComponentRenderTexturedMaterialsStaticMesh extends ComponentRender 
 		}
 		if (component instanceof ComponentTexture refTyped) {
 			this.texture = refTyped;
+			askTextures();
 		}
 		if (component instanceof ComponentMaterial refTyped) {
 			this.renderMaterial.setMaterial(refTyped);
@@ -98,13 +99,20 @@ public class ComponentRenderTexturedMaterialsStaticMesh extends ComponentRender 
 	}
 
 	@Override
+	protected void requestTextures(final SceneDraw scene) {
+		if (this.texture != null) {
+			scene.mipTexture(this.texture.getUri());
+		}
+	}
+
+	@Override
 	public void removeFriendComponent(final Component component) {
 		// nothing to do.
 	}
 
 	@Override
 	public void render(final RenderContext context) {
-		if (!renderThroughApi(context)) {
+		if (!renderThroughApi(context) && facadeUsable("ComponentRenderTexturedMaterialsStaticMesh")) {
 			renderThroughFacade(context);
 		}
 	}

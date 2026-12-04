@@ -1,6 +1,8 @@
 package org.atriasoft.ege.components;
 
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.atriasoft.ege.Component;
@@ -46,6 +48,14 @@ public class ComponentTextures extends Component {
 	 */
 	public Uri getUri(final String name) {
 		return this.uris.get(name);
+	}
+
+	/**
+	 * The files of all the textures, for the render API.
+	 * @return the uris
+	 */
+	public Collection<Uri> getUris() {
+		return List.copyOf(this.uris.values());
 	}
 
 	public void unBindForRendering(final String name) {

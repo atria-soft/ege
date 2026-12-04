@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 public class ComponentTextures extends Component {
 	static final Logger LOGGER = LoggerFactory.getLogger(ComponentTextures.class);
 	private final Map<String, ResourceTexture> textures = new HashMap<>();
+	private final Map<String, Uri> uris = new HashMap<>();
 
 	public ComponentTextures() {
 
@@ -35,6 +36,16 @@ public class ComponentTextures extends Component {
 			return;
 		}
 		this.textures.put(name, texture);
+		this.uris.put(name, textureName);
+	}
+
+	/**
+	 * The file of a texture, for the render API.
+	 * @param name the name given to {@link #setTexture}
+	 * @return the uri, null for an unknown name
+	 */
+	public Uri getUri(final String name) {
+		return this.uris.get(name);
 	}
 
 	public void unBindForRendering(final String name) {

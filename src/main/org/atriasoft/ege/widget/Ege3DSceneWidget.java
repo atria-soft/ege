@@ -98,7 +98,8 @@ public class Ege3DSceneWidget extends Widget {
 		gird.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0, 0))));
 		gird.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));
 		gird.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColor.vert", "ege"),
-				new Uri("DATA", "wireColor.frag", "ege")));
+				new Uri("DATA", "wireColor.frag", "ege"), new Uri("DATA", "wireColorNative.vert", "ege"),
+				new Uri("DATA", "wireColorNative.frag", "ege")));
 		this.env.addEntity(gird);
 		return gird;
 	}

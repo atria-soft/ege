@@ -1,5 +1,7 @@
 package org.atriasoft.ege.components;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 import org.atriasoft.ege.Component;
@@ -9,8 +11,14 @@ import org.atriasoft.ege.components.part.PositionningInterface;
 import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.components.part.TransformRender;
 import org.atriasoft.etk.Uri;
-import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.ege.render.MaterialSets;
+import org.atriasoft.ege.render.MeshDrawer;
+import org.atriasoft.ege.render.MipTexture;
+import org.atriasoft.ege.render.SceneDraw;
+import org.atriasoft.gale.render.CullMode;
 import org.atriasoft.gale.resource.ResourceProgram;
+import org.atriasoft.loader3d.resources.MeshDraw;
+import org.atriasoft.loader3d.resources.ResourceStaticMesh;
 
 public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender {
 	ComponentStaticMeshs meshs = null;
@@ -22,14 +30,50 @@ public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender
 	TransformRender renderTransform = null;
 	private boolean lightInitialized = false;
 
+	private Uri legacyVertex;
+	private Uri legacyFragment;
+	private ComponentMaterials materialsComponent = null;
+	/** The set 1 of each key (its texture and its material). */
+	private final Map<String, MaterialSets> sets = new HashMap<>();
+
+	/**
+	 * Meshes drawn with a legacy program: through the render API when the program can, through the facade otherwise.
+	 * @param vertexShader the vertex stage
+	 * @param fragmentShader the fragment stage
+	 */
 	public ComponentRenderTexturedMaterialsStaticMeshs(final Uri vertexShader, final Uri fragmentShader) {
 		this.renderTransform = new TransformRender();
 		this.renderMaterials = new MaterialsRender();
-		this.program = ResourceProgram.create(vertexShader, fragmentShader);
-		if (this.program != null) {
-			this.renderTransform.init(this.program);
-			this.renderMaterials.init(this.program);
+		this.legacyVertex = vertexShader;
+		this.legacyFragment = fragmentShader;
+		setApiProgram(vertexShader, fragmentShader);
+		ensureFacade();
+	}
+
+	/**
+	 * Meshes drawn with a native program through the render API; the legacy stages are the fallback.
+	 * @param legacyVertex the legacy vertex stage (null for none)
+	 * @param legacyFragment the legacy fragment stage
+	 * @param nativeVertex the native vertex stage
+	 * @param nativeFragment the native fragment stage
+	 */
+	public ComponentRenderTexturedMaterialsStaticMeshs(final Uri legacyVertex, final Uri legacyFragment, final Uri nativeVertex, final Uri nativeFragment) {
+		this.renderTransform = new TransformRender();
+		this.renderMaterials = new MaterialsRender();
+		this.legacyVertex = legacyVertex;
+		this.legacyFragment = legacyFragment;
+		setApiProgram(nativeVertex, nativeFragment);
+	}
+
+	private boolean ensureFacade() {
+		if (this.program == null && this.legacyVertex != null) {
+			this.program = ResourceProgram.create(this.legacyVertex, this.legacyFragment);
+			if (this.program != null) {
+				this.renderTransform.init(this.program);
+				this.renderMaterials.init(this.program);
+			}
 		}
+		return this.program != null;
 	}
 
 	@Override
@@ -42,6 +86,7 @@ public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender
 		}
 		if (component instanceof ComponentMaterials refTyped) {
 			this.renderMaterials.setMaterial(refTyped);
+			this.materialsComponent = refTyped;
 		}
 		if (component instanceof PositionningInterface refTyped) {
 			this.renderTransform.setPositionning(refTyped);
@@ -58,6 +103,59 @@ public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender
 
 	@Override
 	public void render(final RenderContext context) {
+		if (!renderThroughApi(context)) {
+			renderThroughFacade(context);
+		}
+	}
+
+	/**
+	 * Every mesh through gale's render API; false (nothing drawn) when the facade has to draw them all: a frame never mixes the two
+	 * for one component, so the meshes of a key that cannot be drawn leave the others to the facade as well.
+	 */
+	private boolean renderThroughApi(final RenderContext context) {
+		final MeshDrawer drawer = apiDrawer(context);
+		if (drawer == null || this.meshs == null || this.textures == null || this.materialsComponent == null
+				|| this.renderTransform.getPositionning() == null) {
+			return false;
+		}
+		final SceneDraw scene = context.getScene();
+		final Set<String> keys = this.meshs.getKeys();
+		final java.util.List<MeshDrawer.Request> requests = new java.util.ArrayList<>();
+		for (final String key : keys) {
+			final ResourceStaticMesh mesh = this.meshs.getMesh(key);
+			final org.atriasoft.etk.Uri file = this.textures.getUri(key);
+			if (mesh == null || file == null) {
+				return false;
+			}
+			final MipTexture image = scene.mipTexture(file);
+			final MeshDraw draw = mesh.drawInfo();
+			if (image.texture() == null || draw == null) {
+				return false;
+			}
+			final MaterialSets set = this.sets.computeIfAbsent(key, name -> new MaterialSets());
+			set.texture("in_textureBase", image.texture(), MipTexture.SAMPLER);
+			set.material(this.materialsComponent.getMaterial(key));
+			requests.add(new MeshDrawer.Request().mesh(draw, false)
+					.transform(this.renderTransform.getPositionning().getTransform().getOpenGLMatrix())
+					.lights(nearestLights(context, this.renderTransform.getPositionning())).material(set)
+					.cull(image.hasAlpha() ? CullMode.NONE : CullMode.BACK));
+		}
+		if (!drawer.canDrawAll(scene, requests)) {
+			return false;
+		}
+		for (final MeshDrawer.Request request : requests) {
+			drawer.draw(scene, request);
+		}
+		return true;
+	}
+
+	/** The meshes through the facade (the legacy path, kept until R4.6). */
+	@Deprecated
+	private void renderThroughFacade(final RenderContext context) {
+		if (!ensureFacade()) {
+			warnNoFallback("ComponentRenderTexturedMaterialsStaticMeshs");
+			return;
+		}
 		// Lazy init of LightRender on first render
 		if (!this.lightInitialized && context.getEngineLight() != null && this.program != null) {
 			this.renderLight = new LightRender();
@@ -81,7 +179,7 @@ public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender
 			this.textures.bindForRendering(key);
 			this.renderMaterials.bindForRendering(this.program, key);
 			// update of flags is done asynchronously ==> need update before drawing...
-			OpenGL.updateAllFlags();
+			flushFacadeFlags();
 			// Request the draw all the elements:
 			this.meshs.render(key);
 			// remove all element to render:

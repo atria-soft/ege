@@ -97,8 +97,8 @@ class EnvironementPassesTest {
 			assertTrue(names.indexOf("render") < names.indexOf("postprocess"), "the components, then the effects " + names);
 			assertTrue(names.indexOf("postprocess") < names.indexOf("physics"), "the effects, then the debug drawing " + names);
 			assertTrue(names.indexOf("physics") < names.indexOf("particle"), names.toString());
-			// the maps can be drawn ahead of the view
-			assertEquals(List.of("shadow.ahead"),
+			// the maps can be drawn ahead of the view, and what the components of the render API need ahead of it
+			assertEquals(List.of("shadow.ahead", "render.prepare"),
 					env.passes().passes().stream().filter(pass -> pass.phase() == Phase.AHEAD).map(ScenePass::name).toList());
 		});
 		assertNull(failure, () -> String.valueOf(failure));

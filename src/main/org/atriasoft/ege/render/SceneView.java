@@ -2,6 +2,7 @@ package org.atriasoft.ege.render;
 
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.etk.math.Matrix4f;
+import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.render.PixelRect;
 
 /**
@@ -30,6 +31,21 @@ public record SceneView(String name, Camera camera, Matrix4f projection, PixelRe
 	 */
 	public static SceneView legacy(final String name, final Camera camera) {
 		return new SceneView(name, camera, null, null);
+	}
+
+	/**
+	 * The view of a caller that gives its projection to the facade (the matrix stack, as ewol's widgets and dementia do): the
+	 * projection is the facade's current matrix, in [-1, 1], the camera is the given one. The rectangle is not known here (null).
+	 * OpenGL only: on another backend the facade's stack is not the caller's. Goes with the facade (lots R4.5 and R4.6: the
+	 * callers give a {@code SceneView} of their own).
+	 * @param name the name of the view
+	 * @param camera the camera
+	 * @return a view with the facade's projection
+	 * @deprecated give a {@code SceneView} with its own projection
+	 */
+	@Deprecated
+	public static SceneView fromFacade(final String name, final Camera camera) {
+		return new SceneView(name, camera, OpenGL.getMatrix(), null);
 	}
 
 	/**

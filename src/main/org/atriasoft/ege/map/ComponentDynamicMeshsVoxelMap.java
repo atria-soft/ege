@@ -4,7 +4,7 @@ import org.atriasoft.ege.components.ComponentDynamicMeshs;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.etk.math.Vector3i;
-import org.atriasoft.gale.backend3d.OpenGL.RenderMode;
+import org.atriasoft.gale.render.Topology;
 import org.atriasoft.loader3d.resources.ResourceListTexturedMesh;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,10 +12,10 @@ import org.slf4j.LoggerFactory;
 public class ComponentDynamicMeshsVoxelMap extends ComponentDynamicMeshs {
 	static final Logger LOGGER = LoggerFactory.getLogger(ComponentDynamicMeshsVoxelMap.class);
 	private final VoxelChunk chunk;
-	ResourceListTexturedMesh unbreakable = ResourceListTexturedMesh.create(RenderMode.TRIANGLE);
-	ResourceListTexturedMesh stone = ResourceListTexturedMesh.create(RenderMode.TRIANGLE);
-	ResourceListTexturedMesh dirt = ResourceListTexturedMesh.create(RenderMode.TRIANGLE);
-	ResourceListTexturedMesh grass = ResourceListTexturedMesh.create(RenderMode.TRIANGLE);
+	ResourceListTexturedMesh unbreakable = ResourceListTexturedMesh.create(Topology.TRIANGLES);
+	ResourceListTexturedMesh stone = ResourceListTexturedMesh.create(Topology.TRIANGLES);
+	ResourceListTexturedMesh dirt = ResourceListTexturedMesh.create(Topology.TRIANGLES);
+	ResourceListTexturedMesh grass = ResourceListTexturedMesh.create(Topology.TRIANGLES);
 
 	public ComponentDynamicMeshsVoxelMap(final VoxelChunk chunk) {
 		this.chunk = chunk;

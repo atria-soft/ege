@@ -5,6 +5,8 @@ import java.awt.image.BufferedImage;
 
 import org.atriasoft.ege.Component;
 import org.atriasoft.etk.Uri;
+import org.atriasoft.gale.render.GpuTexture;
+import org.atriasoft.gale.render.SamplerDesc;
 import org.atriasoft.gale.resource.ResourceTexture2;
 import org.atriasoft.loader3d.resources.ResourcePaletteFile;
 import org.slf4j.Logger;
@@ -36,6 +38,22 @@ public class ComponentTexturePalette extends Component {
 		this.texture.set(img);
 	}
 	
+	/**
+	 * The texture of the palette on the render device, for the render API.
+	 * @return the texture, null until it was sent
+	 */
+	public GpuTexture getGpuTexture() {
+		return this.texture == null ? null : this.texture.getTexture();
+	}
+
+	/**
+	 * How the texture of the palette is sampled (what the facade applies to it).
+	 * @return the description
+	 */
+	public SamplerDesc getSamplerDesc() {
+		return this.texture.samplerDesc();
+	}
+
 	public void bindForRendering() {
 		this.texture.bindForRendering(0);
 		

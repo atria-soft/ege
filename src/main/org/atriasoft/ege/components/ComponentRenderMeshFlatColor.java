@@ -7,8 +7,9 @@ import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.components.part.ShadowRender;
 import org.atriasoft.ege.components.part.TransformRender;
 import org.atriasoft.etk.Uri;
-import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.ege.render.MeshDrawer;
 import org.atriasoft.gale.resource.ResourceProgram;
+import org.atriasoft.loader3d.resources.MeshDraw;
 
 /**
  * Flat-shaded terrain renderer: per-vertex RGBA color attribute, no texture,
@@ -25,12 +26,45 @@ public class ComponentRenderMeshFlatColor extends ComponentRender {
 	private boolean lightInitialized = false;
 	private boolean shadowInitialized = false;
 
+	/** The legacy stages the facade draws with, made when it first does (null for a component that has none). */
+	private Uri legacyVertex;
+	private Uri legacyFragment;
+
+	/**
+	 * A flat-colour mesh drawn with a legacy program: through the render API when the program can, through the facade otherwise.
+	 * @param vertexShader the vertex stage
+	 * @param fragmentShader the fragment stage
+	 */
 	public ComponentRenderMeshFlatColor(final Uri vertexShader, final Uri fragmentShader) {
 		this.renderTransform = new TransformRender();
-		this.program = ResourceProgram.create(vertexShader, fragmentShader);
-		if (this.program != null) {
-			this.renderTransform.init(this.program);
+		this.legacyVertex = vertexShader;
+		this.legacyFragment = fragmentShader;
+		setApiProgram(vertexShader, fragmentShader);
+		ensureFacade();
+	}
+
+	/**
+	 * A flat-colour mesh drawn with a native program through the render API; the legacy stages are the fallback.
+	 * @param legacyVertex the legacy vertex stage (null for none)
+	 * @param legacyFragment the legacy fragment stage
+	 * @param nativeVertex the native vertex stage
+	 * @param nativeFragment the native fragment stage
+	 */
+	public ComponentRenderMeshFlatColor(final Uri legacyVertex, final Uri legacyFragment, final Uri nativeVertex, final Uri nativeFragment) {
+		this.renderTransform = new TransformRender();
+		this.legacyVertex = legacyVertex;
+		this.legacyFragment = legacyFragment;
+		setApiProgram(nativeVertex, nativeFragment);
+	}
+
+	private boolean ensureFacade() {
+		if (this.program == null && this.legacyVertex != null) {
+			this.program = ResourceProgram.create(this.legacyVertex, this.legacyFragment);
+			if (this.program != null) {
+				this.renderTransform.init(this.program);
+			}
 		}
+		return this.program != null;
 	}
 
 	@Override
@@ -53,7 +87,27 @@ public class ComponentRenderMeshFlatColor extends ComponentRender {
 
 	@Override
 	public void render(final RenderContext context) {
-		if (this.program == null || this.mesh == null) {
+		if (!renderThroughApi(context)) {
+			renderThroughFacade(context);
+		}
+	}
+
+	/** The mesh through gale's render API; false when the facade has to draw it. */
+	private boolean renderThroughApi(final RenderContext context) {
+		final MeshDrawer drawer = apiDrawer(context);
+		if (drawer == null || this.mesh == null || this.mesh.getMesh() == null || this.renderTransform.getPositionning() == null) {
+			return false;
+		}
+		final MeshDraw draw = this.mesh.getMesh().drawInfo();
+		return drawer.draw(context.getScene(), new MeshDrawer.Request().mesh(draw, true)
+				.transform(this.renderTransform.getPositionning().getTransform().getOpenGLMatrix())
+				.lights(nearestLights(context, this.renderTransform.getPositionning())));
+	}
+
+	/** The mesh through the facade (the legacy path, kept until R4.6). */
+	@Deprecated
+	private void renderThroughFacade(final RenderContext context) {
+		if (!ensureFacade() || this.mesh == null) {
 			// Shader not loaded, or no mesh component on the entity (yet): nothing to draw.
 			return;
 		}
@@ -79,7 +133,7 @@ public class ComponentRenderMeshFlatColor extends ComponentRender {
 			this.renderShadow.bindForRendering(this.program, context.getEngineShadow());
 		}
 		this.renderTransform.bindForRendering(this.program);
-		OpenGL.updateAllFlags();
+		flushFacadeFlags();
 		this.mesh.renderArrays();
 		this.renderTransform.unBindForRendering();
 		if (this.renderShadow != null) {

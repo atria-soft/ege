@@ -2,6 +2,7 @@ package org.atriasoft.ege.components.part;
 
 import org.atriasoft.ege.engines.EngineLight;
 import org.atriasoft.ege.engines.EngineShadow;
+import org.atriasoft.ege.render.SceneDraw;
 import org.atriasoft.ege.render.ViewPass;
 
 /**
@@ -18,6 +19,8 @@ public class RenderContext {
 	private final EngineShadow engineShadow;
 	/** The pass of the view being drawn, null when the view opened none. */
 	private ViewPass viewPass = null;
+	/** What the components share to draw through the render API, null when the view cannot be drawn that way. */
+	private SceneDraw scene = null;
 
 	public RenderContext(final EngineLight engineLight, final EngineShadow engineShadow) {
 		this.engineLight = engineLight;
@@ -47,5 +50,22 @@ public class RenderContext {
 	 */
 	public void setViewPass(final ViewPass viewPass) {
 		this.viewPass = viewPass;
+	}
+
+	/**
+	 * What the components draw through gale's render API with ({@link org.atriasoft.ege.render.MeshDrawer}): the view being drawn.
+	 * @return the scene, null when the view cannot be drawn through the render API this frame (no pass, no device, nothing
+	 *         prepared: the component then draws through the facade)
+	 */
+	public SceneDraw getScene() {
+		return this.scene != null && this.scene.canDraw() ? this.scene : null;
+	}
+
+	/**
+	 * Set what the components draw through the render API with (by {@link org.atriasoft.ege.engines.EngineRender}).
+	 * @param scene the scene, null for none
+	 */
+	public void setScene(final SceneDraw scene) {
+		this.scene = scene;
 	}
 }

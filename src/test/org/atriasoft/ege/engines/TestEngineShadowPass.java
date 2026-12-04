@@ -202,10 +202,12 @@ class TestEngineShadowPass {
 			env.addCamera("default", camera);
 			final EngineShadow shadow = env.getEngineShadow();
 			final int cascades = shadow.getCascadeCount();
-			final long start = device.passCount();
+			final long first = device.passCount();
 
 			env.renderShadowMaps("default");
-			assertEquals(start + cascades, device.passCount(), "drawn before the view");
+			// the cascades, and once the pass that makes the dummy shadow map of the components of the render API (render.prepare)
+			assertEquals(first + cascades + 1, device.passCount(), "drawn before the view");
+			final long start = first + 1;
 			assertEquals(1, shadow.getActiveShadowCasterCount());
 			shadow.render(20L, camera);
 			assertEquals(start + cascades, device.passCount(), "the render of the view (Environement.render) draws nothing more");

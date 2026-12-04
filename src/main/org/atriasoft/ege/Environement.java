@@ -469,6 +469,10 @@ public class Environement {
 		if (this.passes != null) {
 			this.passes.release();
 		}
+		final Engine render = getEngine(EngineRender.ENGINE_NAME);
+		if (render instanceof final EngineRender engineRender) {
+			engineRender.release();
+		}
 	}
 
 	/**

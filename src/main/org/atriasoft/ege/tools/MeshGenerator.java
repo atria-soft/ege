@@ -5,7 +5,7 @@ import java.util.List;
 
 import org.atriasoft.etk.Color;
 import org.atriasoft.etk.math.Vector3f;
-import org.atriasoft.gale.backend3d.OpenGL.RenderMode;
+import org.atriasoft.gale.render.Topology;
 import org.atriasoft.loader3d.resources.ResourceStaticColoredMesh;
 
 class MeshData {
@@ -123,7 +123,7 @@ public class MeshGenerator {
 				meshData.addLine(new Vector3f(iii, 0, -lineCount), new Vector3f(iii, 0, lineCount), colorGray);
 			}
 		}
-		return ResourceStaticColoredMesh.create(meshData.getListOfVertices(), meshData.getListOfColors(), null, meshData.getListOfIndices(), RenderMode.LINE);
+		return ResourceStaticColoredMesh.create(meshData.getListOfVertices(), meshData.getListOfColors(), null, meshData.getListOfIndices(), Topology.LINES);
 	}
 	
 	private MeshGenerator() {}

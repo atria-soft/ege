@@ -8,8 +8,11 @@ import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.components.ComponentRender;
 import org.atriasoft.ege.components.part.RenderContext;
+import org.atriasoft.ege.render.SceneDraw;
 import org.atriasoft.ege.render.ScenePasses;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.Step;
+import org.atriasoft.ege.render.ViewPass;
 
 public class EngineRender extends Engine {
 	public static final String ENGINE_NAME = "render";
@@ -18,6 +21,8 @@ public class EngineRender extends Engine {
 	private final Vector<ComponentRender> components = new Vector<ComponentRender>();
 	private final Vector<ResultNearestElement> displayElementOrdered = new Vector<ResultNearestElement>();
 	private RenderContext renderContext;
+	/** What the components share to draw through the render API (drawers, set 0 of the view, textures). */
+	private final SceneDraw sceneDraw = new SceneDraw();
 
 	public EngineRender(final Environement env) {
 		super(env);
@@ -39,7 +44,22 @@ public class EngineRender extends Engine {
 	/** The components of the scene, the opaque draws of the view. */
 	@Override
 	public void declare(final ScenePasses.Builder builder) {
+		// what the components of the render API need outside any pass: the dummy shadow map of the set 0, the levels of the textures
+		builder.ahead("render.prepare", context -> this.sceneDraw.prepare(context.device(), context.frame()));
 		declareLegacy(builder, Step.OPAQUE);
+	}
+
+	/**
+	 * What the components draw through the render API with.
+	 * @return the scene (drawers, set 0, textures)
+	 */
+	public SceneDraw getSceneDraw() {
+		return this.sceneDraw;
+	}
+
+	/** Give the objects of the render API back to their device ({@code destroyLater}); the next frame makes them again. */
+	public void release() {
+		this.sceneDraw.release();
 	}
 
 	@Override
@@ -56,12 +76,19 @@ public class EngineRender extends Engine {
 			this.renderContext = new RenderContext(engineLight, engineShadow);
 		}
 		// the pass of the view being drawn, for the components that draw through gale's render API
-		this.renderContext.setViewPass(this.env.getViewPass());
+		final ViewPass pass = this.env.getViewPass();
+		this.renderContext.setViewPass(pass);
+		// the projection is the one the caller gave the facade (ewol's widgets, dementia): in [-1, 1], converted by the drawers
+		final SceneView view = SceneView.fromFacade(ENGINE_NAME, camera);
+		this.sceneDraw.begin(pass, view, this.renderContext.getEngineShadow());
+		this.renderContext.setScene(this.sceneDraw);
 		try {
 			for (final ComponentRender it : this.components) {
 				it.render(this.renderContext);
 			}
 		} finally {
+			this.renderContext.setScene(null);
+			this.sceneDraw.end();
 			this.renderContext.setViewPass(null);
 		}
 	}

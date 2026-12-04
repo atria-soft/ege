@@ -79,7 +79,12 @@ final class LabRenderer {
 	static final Vector3f SKY_AMBIENT = new Vector3f(0.42f, 0.46f, 0.52f);
 	static final Vector3f GROUND_AMBIENT = new Vector3f(0.25f, 0.24f, 0.20f);
 	static final float SHADOW_STRENGTH = 0.8f;
-	/** The ground: a square of this half side, metres, around the origin. */
+	/**
+	 * The ground: a square of this half side, metres, around the origin, two triangles. Its depth is the one of its plane at each
+	 * pixel, worked out by the fragment stage of {@code labLitNative} (the near plane cuts these triangles, and the depth the
+	 * rasterizer interpolates from such a cut is off by up to 100 units of the 24 bits); smaller tiles would leave the depth right
+	 * too, but they move the grid lines by a level on thousands of pixels (gale/doc/RENDER_R4.md 8.9).
+	 */
 	static final float GROUND_HALF = 2000.0f;
 	static final Color GROUND = new Color(0x9A / 255.0f, 0xAE / 255.0f, 0x72 / 255.0f, 1.0f);
 

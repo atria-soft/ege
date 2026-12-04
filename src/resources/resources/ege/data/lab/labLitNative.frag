@@ -6,6 +6,10 @@
 // through the origin: X (east) red, Z (south) blue.
 // The shadows are the set 0 of gale (the light-space matrices, the splits, the counts and the maps: a view with no shadow, such
 // as one along an axis, says so by in_shadowCasterCount = 0); the constants, computeBias and selectCascade are csm_view.glsl.
+// The ground writes the depth of its plane at the pixel, from its interpolated world position: its quad of 4 km is cut by the
+// near plane, and the depth the rasterizer interpolates from the vertices that cut makes in floating point is off by up to 100
+// units of a 24-bit buffer in a view of the lab, in front of the plane (the ground then took the pixels where a wall or a trunk
+// meets it). The other triangles write the depth of the rasterizer as before.
 #include "gale:view_scene.glsl"
 #include "ege:shadow/csm_view.glsl"
 
@@ -132,4 +136,10 @@ void main(void) {
 	vec3 ambient = mix(in_groundAmbient, in_skyAmbient, 0.5 + 0.5 * normal.y);
 	vec3 direct = in_sunColor * (max(dot(normal, in_toSun), 0.0) * (1.0 - in_shadowStrength * shadow));
 	out_Color = vec4(albedo * (ambient + direct), io_color.a);
+	if (io_grid != 0) {
+		vec4 clip = in_matrixProjection * (in_matrixView * vec4(io_worldPosition, 1.0));
+		gl_FragDepth = clip.z / clip.w;
+	} else {
+		gl_FragDepth = gl_FragCoord.z;
+	}
 }

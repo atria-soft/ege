@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.atriasoft.ege.engines.EngineShadow.MeshPositionPair;
 import org.atriasoft.ege.engines.ShadowCaster;
+import org.atriasoft.ege.render.ClipSpace;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.gale.backend3d.GlState;
@@ -14,14 +15,11 @@ import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.GpuTexture;
 import org.atriasoft.gale.render.LoadOp;
 import org.atriasoft.gale.render.RenderDevice;
-import org.atriasoft.gale.render.RenderException;
 import org.atriasoft.gale.render.RenderPassDesc;
 import org.atriasoft.gale.render.RenderPassEncoder;
 import org.atriasoft.gale.render.RenderTarget;
-import org.atriasoft.gale.render.RenderTargetDesc;
 import org.atriasoft.gale.render.SamplerDesc;
 import org.atriasoft.gale.render.StoreOp;
-import org.atriasoft.gale.render.TextureFormat;
 import org.atriasoft.gale.render.TextureView;
 import org.atriasoft.gale.render.gl.GlDevice;
 import org.atriasoft.gale.render.gl.GlInterop;
@@ -30,45 +28,47 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * GPU resources for a single shadow map: a depth-only target of gale's render
- * API (one DEPTH24 texture, sampled with comparison), the pass that draws
- * into it, and the depth-pass shader program.
+ * GPU resources for a single shadow map: the depth-only target of gale's render API it is drawn into (one DEPTH24
+ * texture, sampled with comparison, made and resized by the target pool of the scene passes: {@link #attach}), the pass
+ * that draws into it, and the depth program the casters of the facade draw with.
  * <p>
- * The pass is a pass of the render API (gale/doc/RENDER_API.md, pilot 1 of
- * R4): depth only, cleared to 1, stored. What casts still draws through the
- * OpenGL facade inside it (the casters are not migrated yet, section 4 of the
- * document): the depth test, the polygon offset and the depth program are
- * those of the facade, set when the pass opens. The receivers sample the map
- * through the facade too, by its OpenGL name ({@link #getDepthTextureId()}),
- * which carries the parameters of the {@link SamplerDesc#SHADOW} sampler
- * (linear, white border, hardware comparison LEQUAL).
+ * The pass is a pass of the render API (gale/doc/RENDER_API.md, pilot 1 of R4): depth only, cleared to 1, stored. What
+ * casts draws in it, first through the render API ({@link ShadowDepthDraw}: the meshes of the entities, and the
+ * {@link ShadowCaster}s that draw through it; a pipeline per vertex layout with a depth bias of 1 and 1, the light matrix
+ * with a depth in [0, 1] as push constants), then, when a caster still draws through the OpenGL facade (dementia,
+ * eMapRender, the lab: they move in lots R4.4, R4.5 and R4.3g), through the facade with its depth test, its polygon offset
+ * (1, 1: the same bias) and its program, set only when such a caster comes ({@link #beginFacadeDraws}). The receivers
+ * sample the map through the facade too, by its OpenGL name ({@link #getDepthTextureId()}), which carries the parameters
+ * of the {@link SamplerDesc#SHADOW} sampler (linear, white border, hardware comparison LEQUAL), or through the set 0 of
+ * the view.
  * <p>
- * One instance is created per cascade of each shadow caster.
+ * One instance is created per cascade of each shadow caster. The light matrix it keeps ({@link #getLightSpaceMatrix()})
+ * is the one of the receivers, with a depth in [-1, 1]: only the draws of the render API get it converted.
  *
  * @see org.atriasoft.ege.engines.EngineShadow
  */
 public class ShadowMapResources {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ShadowMapResources.class);
-	/** Label of the targets and of the passes, for the debug tools. */
+	/** Label of the passes, for the debug tools. */
 	private static final String LABEL = "ege.shadowMap";
 
-	// Depth-pass shader
+	// Depth-pass shader of the casters of the facade
 	private ResourceProgram depthProgram;
 	private int depthMatTransform = -1;
 	private int depthLightSpaceMatrix = -1;
 
-	/** The depth target, on {@link #device}; null before the first pass and after {@link #destroy()}. */
+	/** The depth target, made by the pool of the scene passes; null before the first pass and after {@link #destroy()}. */
 	private RenderTarget target;
-	/** The device the target was made on. */
-	private RenderDevice device;
 	/** The generation of the target whose OpenGL name is {@link #depthTextureId}, 0 for none. */
-	private int namedGeneration = 0;
+	private long namedGeneration = 0;
 	/** OpenGL name of the depth texture, for the receivers of the facade; -1 when there is none (no target, or no OpenGL). */
 	private int depthTextureId = -1;
-	/** The size whose failure was logged, 0 when the last attempt worked: a size the device refuses is logged once. */
-	private int loggedFailureSize = 0;
 	/** The pass begun by {@link #beginDepthPass} and not ended yet. */
 	private RenderPassEncoder pass;
+	/** What the casters of the render API draw with in the open pass, null when the program cannot be drawn on the device. */
+	private ShadowDepthDraw draw;
+	/** Whether the state of the facade is set for its casters in the open pass. */
+	private boolean facadeBegun;
 
 	// The light-space matrix computed for this shadow map
 	private Matrix4f lightSpaceMatrix = Matrix4f.IDENTITY;
@@ -77,7 +77,7 @@ public class ShadowMapResources {
 	}
 
 	/**
-	 * Initialize the depth-pass shader program.
+	 * Initialize the depth-pass shader program of the casters of the facade.
 	 * Must be called once before rendering (requires OpenGL context).
 	 */
 	public void init() {
@@ -93,74 +93,88 @@ public class ShadowMapResources {
 	}
 
 	/**
-	 * Ensure the depth target exists on {@code renderDevice} and has the requested size: made at the first call, made
-	 * again on another device (a context made again) or at another size (the old texture goes through
-	 * {@code destroyLater}: a frame in flight may still sample it). Each new texture gets the parameters of the
-	 * {@link SamplerDesc#SHADOW} sampler for the receivers of the facade.
+	 * Take the depth target the pool of the scene passes made (or resized, or made again) for this frame. A target made
+	 * again (another generation) gets the parameters of the {@link SamplerDesc#SHADOW} sampler for the receivers of the
+	 * facade, which have no sampler: a texture the facade samples carries them.
 	 *
 	 * @param renderDevice the device of the frame
-	 * @param width        Shadow map width in pixels
-	 * @param height       Shadow map height in pixels
-	 * @throws RenderException when the device cannot make the texture
+	 * @param depthTarget  the target of this map, null when the pool could not make it (the map is not drawn then)
+	 * @param generation   its generation in the pool, it changes whenever its texture was made again
 	 */
-	public void ensureTarget(final RenderDevice renderDevice, final int width, final int height) {
-		if (this.target != null && this.device != renderDevice) {
-			dropTarget();
+	public void attach(final RenderDevice renderDevice, final RenderTarget depthTarget, final long generation) {
+		final RenderTarget before = this.target;
+		this.target = depthTarget;
+		if (depthTarget == null) {
+			this.namedGeneration = 0;
+			this.depthTextureId = -1;
+			return;
 		}
-		if (this.target == null) {
-			this.target = RenderTarget.create(renderDevice,
-					new RenderTargetDesc(LABEL, width, height, List.of(), TextureFormat.DEPTH24, 1));
-			this.device = renderDevice;
-			LOGGER.debug("Created shadow map target: {}x{}", width, height);
-		} else if (this.target.ensureSize(width, height)) {
-			LOGGER.debug("Resized shadow map target: {}x{}", width, height);
-		}
-		if (this.namedGeneration != this.target.generation()) {
-			this.namedGeneration = this.target.generation();
-			// The receivers bind the texture through the facade, which has no sampler: the texture carries the parameters
-			// of the comparison sampler (no OpenGL name, nothing to sample through the facade, under another device).
+		// another target object is another texture, whatever its generation: pools count their own generations
+		if (before != depthTarget || this.namedGeneration != generation) {
+			this.namedGeneration = generation;
+			// no OpenGL name, nothing to sample through the facade, under another device
 			this.depthTextureId = renderDevice instanceof GlDevice
-					? GlInterop.glName(this.target.depth(), SamplerDesc.SHADOW)
+					? GlInterop.glName(depthTarget.depth(), SamplerDesc.SHADOW)
 					: -1;
 		}
 	}
 
-	private void dropTarget() {
-		if (this.target != null) {
-			this.target.destroy();
-			this.target = null;
-		}
-		this.device = null;
-		this.namedGeneration = 0;
-		this.depthTextureId = -1;
-	}
-
 	/**
-	 * Render a single mesh into the shadow map depth buffer.
+	 * Render a single mesh into the shadow map depth buffer through the render API.
 	 *
 	 * @param pair The mesh+position pair to render
 	 */
 	public void renderMeshDepth(final MeshPositionPair pair) {
-		if (this.depthProgram == null || pair == null) {
+		if (this.draw == null || pair == null) {
 			return;
 		}
-		final Matrix4f transformMatrix = pair.position.getTransform().getOpenGLMatrix();
-		this.depthProgram.uniformMatrix(this.depthMatTransform, transformMatrix);
-
-		pair.bind.run();
-		OpenGL.updateAllFlags();
-		pair.render.run();
-		pair.unbind.run();
+		this.draw.draw(pair.position.getTransform().getOpenGLMatrix(), pair.mesh.drawInfo());
 	}
 
 	/**
-	 * Draw the depth of a registered {@link ShadowCaster} into the pass begun
-	 * by a successful {@link #beginDepthPass}.
+	 * Draw the depth of a registered {@link ShadowCaster} that draws through the render API
+	 * ({@link ShadowCaster#drawsThroughRenderApi()}) into the pass begun by a successful {@link #beginDepthPass}.
 	 *
 	 * @param caster the geometry to draw
 	 */
 	public void renderCasterDepth(final ShadowCaster caster) {
-		if (this.depthProgram == null || caster == null) {
+		if (this.draw == null || caster == null) {
+			return;
+		}
+		caster.renderShadowDepth(this.draw);
+	}
+
+	/**
+	 * Set the state of the facade for the casters that still draw through it: the depth test, the polygon offset (factor
+	 * 1, units 1: the bias of the pipelines of the render API) and the depth program with the light matrix of the
+	 * receivers (a depth in [-1, 1]: the facade draws in it). Called once per pass, after the draws of the render API and
+	 * only when a caster of the facade comes: a pass the facade alone draws costs no hand-back, and the facade is not
+	 * touched by a pass that has no caster of its own. The state is given back by {@link #endDepthPass()} and, for the
+	 * caller, by {@link CallerState#restore()}.
+	 */
+	public void beginFacadeDraws() {
+		if (this.pass == null || this.facadeBegun || this.depthProgram == null) {
+			return;
+		}
+		this.facadeBegun = true;
+		// Small polygon offset to prevent shadow acne on angled surfaces; keep values low to avoid a visible gap between
+		// objects and their shadows.
+		OpenGL.enable(Flag.flag_depthTest);
+		OpenGL.enable(Flag.flag_polygonOffsetFill);
+		OpenGL.polygonOffset(1.0f, 1.0f);
+		OpenGL.updateAllFlags();
+		this.depthProgram.use();
+		this.depthProgram.uniformMatrix(this.depthLightSpaceMatrix, this.lightSpaceMatrix);
+	}
+
+	/**
+	 * Draw the depth of a registered {@link ShadowCaster} that still draws through the facade into the pass begun by a
+	 * successful {@link #beginDepthPass}, after {@link #beginFacadeDraws()}.
+	 *
+	 * @param caster the geometry to draw
+	 */
+	public void renderFacadeCasterDepth(final ShadowCaster caster) {
+		if (!this.facadeBegun || caster == null) {
 			return;
 		}
 		this.depthProgram.uniformMatrix(this.depthMatTransform, caster.getShadowTransform());
@@ -169,65 +183,43 @@ public class ShadowMapResources {
 	}
 
 	/**
-	 * Begin a shadow depth pass: open a depth-only pass of the render API on the
-	 * target (made or resized first; the pass binds it, sets the viewport to
-	 * the whole map and clears the depth to 1), then set what the casters of
-	 * the facade draw with: the depth test, the polygon offset (factor 1, units
-	 * 1) and the depth program.
+	 * Begin a shadow depth pass: open a depth-only pass of the render API on the target (the viewport is the whole map,
+	 * the depth is cleared to 1), ready for the draws of the render API ({@link #renderMeshDepth},
+	 * {@link #renderCasterDepth}); the casters of the facade follow with {@link #beginFacadeDraws()}.
 	 * <p>
-	 * The state of the facade is NOT saved here: capture it once with
-	 * {@link CallerState#capture()} before the depth passes of a frame and
-	 * restore it once after the last {@link #endDepthPass()} (in a
-	 * {@code finally}, after ending a pass left open by an exception). The
-	 * framebuffers, the viewport, the scissor box and the program are given
-	 * back by the pass itself when it closes.
+	 * The state of the facade is NOT saved here: capture it once with {@link CallerState#capture()} before the depth
+	 * passes of a frame and restore it once after the last {@link #endDepthPass()} (in a {@code finally}, after ending a
+	 * pass left open by an exception). The framebuffers, the viewport, the scissor box and the program are given back by
+	 * the pass itself when it closes.
 	 *
 	 * @param frame            the frame of the device being drawn
 	 * @param renderDevice     the device of the frame
-	 * @param resolution       Shadow map resolution (width = height)
-	 * @param lightSpaceMatrix The light's view-projection matrix
-	 * @return whether the pass is open: only then draw the meshes and call {@link #endDepthPass()}; false without
-	 *         program, for a resolution of 0 or less, or for a map the device cannot make (logged)
+	 * @param depthTarget      the target of the map from the pool of the scene passes, null when it could not be made
+	 * @param generation       its generation in the pool
+	 * @param lightSpaceMatrix The light's view-projection matrix, with a depth in [-1, 1]: converted for the draws of the
+	 *                         render API, given as it is to the casters of the facade and kept for the receivers
+	 * @param drawer           the depth program and the pipelines of the casters of the render API
+	 * @return whether the pass is open: only then draw the meshes and call {@link #endDepthPass()}; false without a target
+	 *         (logged by the pool)
 	 */
-	public boolean beginDepthPass(final Frame frame, final RenderDevice renderDevice, final int resolution,
-			final Matrix4f lightSpaceMatrix) {
+	public boolean beginDepthPass(final Frame frame, final RenderDevice renderDevice, final RenderTarget depthTarget, final long generation,
+			final Matrix4f lightSpaceMatrix, final ShadowDepthDrawer drawer) {
 		this.lightSpaceMatrix = lightSpaceMatrix;
-		if (this.depthProgram == null || resolution <= 0) {
+		attach(renderDevice, depthTarget, generation);
+		if (depthTarget == null) {
 			return false;
 		}
-		try {
-			ensureTarget(renderDevice, resolution, resolution);
-			this.pass = frame.encoder().beginPass(new RenderPassDesc(LABEL, List.of(),
-					new DepthAttachment(TextureView.of(this.target.depth()), LoadOp.CLEAR, StoreOp.STORE, 1.0f, null, null),
-					null));
-			this.loggedFailureSize = 0;
-		} catch (final RenderException ex) {
-			// a size above the limit of the device fails again each cascade of each frame: say it once per size
-			if (this.loggedFailureSize != resolution) {
-				this.loggedFailureSize = resolution;
-				LOGGER.error("Failed to make the shadow map target ({}x{})", resolution, resolution, ex);
-			}
-			dropTarget();
-			return false;
-		}
-		// The casters draw through the facade inside the pass (gale/doc/RENDER_API.md section 4): their depth test, their
-		// polygon offset and their program are the facade's. Small polygon offset to prevent shadow acne on angled
-		// surfaces; keep values low to avoid a visible gap between objects and their shadows.
-		OpenGL.enable(Flag.flag_depthTest);
-		OpenGL.enable(Flag.flag_polygonOffsetFill);
-		OpenGL.polygonOffset(1.0f, 1.0f);
-		OpenGL.updateAllFlags();
-		this.depthProgram.use();
-		this.depthProgram.uniformMatrix(this.depthLightSpaceMatrix, lightSpaceMatrix);
+		this.pass = frame.encoder().beginPass(new RenderPassDesc(LABEL, List.of(),
+				new DepthAttachment(TextureView.of(depthTarget.depth()), LoadOp.CLEAR, StoreOp.STORE, 1.0f, null, null), null));
+		this.draw = drawer.ready(renderDevice) ? new ShadowDepthDraw(drawer, this.pass, ClipSpace.zeroToOne(lightSpaceMatrix)) : null;
+		this.facadeBegun = false;
 		return true;
 	}
 
 	/**
-	 * End a depth pass begun by a successful {@link #beginDepthPass}: unbind
-	 * the depth program, turn the polygon offset off, then close the pass of
-	 * the render API (which binds again the framebuffers, the viewport, the
-	 * scissor box and the program the facade had). Calling it again changes
-	 * nothing more.
+	 * End a depth pass begun by a successful {@link #beginDepthPass}: unbind the depth program and turn the polygon offset
+	 * off if the facade drew, then close the pass of the render API (which binds again the framebuffers, the viewport, the
+	 * scissor box and the program the facade had). Calling it again changes nothing more.
 	 */
 	public void endDepthPass() {
 		if (this.pass == null) {
@@ -235,27 +227,30 @@ public class ShadowMapResources {
 		}
 		final RenderPassEncoder open = this.pass;
 		this.pass = null;
+		this.draw = null;
 		try {
-			if (this.depthProgram != null) {
+			if (this.facadeBegun) {
+				this.facadeBegun = false;
 				this.depthProgram.unUse();
+				// Restore polygon offset state
+				OpenGL.disable(Flag.flag_polygonOffsetFill);
+				OpenGL.polygonOffset(0.0f, 0.0f);
+				OpenGL.updateAllFlags();
 			}
-			// Restore polygon offset state
-			OpenGL.disable(Flag.flag_polygonOffsetFill);
-			OpenGL.polygonOffset(0.0f, 0.0f);
-			OpenGL.updateAllFlags();
 		} finally {
 			open.close();
 		}
 	}
 
 	/**
-	 * Release all GPU resources: the depth texture (through
-	 * {@code destroyLater}, once the frames in flight are over) and the
-	 * reference to the depth program. Nothing is drawn afterwards
-	 * ({@link #isReady()} is false).
+	 * Forget the depth target (the pool of the scene passes gives it back, {@code EngineShadow.release()} drops it there)
+	 * and give back the reference to the depth program. Nothing is drawn afterwards ({@link #isReady()} is false).
 	 */
 	public void destroy() {
-		dropTarget();
+		this.target = null;
+		this.namedGeneration = 0;
+		this.depthTextureId = -1;
+		this.draw = null;
 		if (this.depthProgram != null) {
 			this.depthProgram.release();
 			this.depthProgram = null;
@@ -282,9 +277,9 @@ public class ShadowMapResources {
 		return this.lightSpaceMatrix;
 	}
 
-	/** @return true if the target is made and the depth program ready */
+	/** @return true if the target is made */
 	public boolean isReady() {
-		return this.target != null && this.depthProgram != null;
+		return this.target != null;
 	}
 
 	/**

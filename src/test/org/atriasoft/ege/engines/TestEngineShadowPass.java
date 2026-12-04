@@ -2,6 +2,8 @@ package org.atriasoft.ege.engines;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -10,8 +12,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.foreign.ValueLayout;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -20,23 +24,42 @@ import java.util.function.Consumer;
 import org.atriasoft.ege.Ege;
 import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
+import org.atriasoft.ege.Entity;
+import org.atriasoft.ege.components.ComponentPosition;
+import org.atriasoft.ege.components.ComponentStaticMesh;
+import org.atriasoft.ege.render.ClipSpace;
+import org.atriasoft.ege.shadow.ShadowDepthDraw;
 import org.atriasoft.ege.celestial.CelestialBody;
 import org.atriasoft.ege.celestial.CelestialBodyType;
 import org.atriasoft.etk.Color;
+import org.atriasoft.etk.math.Matrix4f;
+import org.atriasoft.etk.math.Transform3D;
+import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.GaleApplication;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.context.WindowContext;
+import org.atriasoft.gale.render.BlendState;
+import org.atriasoft.gale.render.BufferDesc;
+import org.atriasoft.gale.render.BufferUpdate;
+import org.atriasoft.gale.render.BufferUsage;
 import org.atriasoft.gale.render.CommandEncoder;
+import org.atriasoft.gale.render.CullMode;
+import org.atriasoft.gale.render.DepthBias;
+import org.atriasoft.gale.render.DepthState;
 import org.atriasoft.gale.render.DepthAttachment;
 import org.atriasoft.gale.render.Filter;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.GpuBuffer;
 import org.atriasoft.gale.render.GpuTexture;
 import org.atriasoft.gale.render.LoadOp;
+import org.atriasoft.gale.render.IndexType;
+import org.atriasoft.gale.render.Pipeline;
+import org.atriasoft.gale.render.PipelineState;
 import org.atriasoft.gale.render.PixelData;
 import org.atriasoft.gale.render.PixelRect;
+import org.atriasoft.gale.render.PolygonMode;
 import org.atriasoft.gale.render.ReadbackTicket;
 import org.atriasoft.gale.render.RenderPassDesc;
 import org.atriasoft.gale.render.RenderPassEncoder;
@@ -44,11 +67,19 @@ import org.atriasoft.gale.render.StoreOp;
 import org.atriasoft.gale.render.TextureFormat;
 import org.atriasoft.gale.render.TextureUsage;
 import org.atriasoft.gale.render.TextureView;
+import org.atriasoft.gale.render.Topology;
+import org.atriasoft.gale.render.UniformData;
+import org.atriasoft.gale.render.UniformRef;
+import org.atriasoft.gale.render.VertexAttribute;
+import org.atriasoft.gale.render.VertexBinding;
+import org.atriasoft.gale.render.VertexFormat;
+import org.atriasoft.gale.render.VertexLayout;
 import org.atriasoft.gale.render.TransientSlice;
 import org.atriasoft.gale.render.WindowTarget;
 import org.atriasoft.gale.render.nil.NullBackendProvider;
 import org.atriasoft.gale.render.nil.NullDevice;
 import org.atriasoft.gale.window.headless.HeadlessWindow;
+import org.atriasoft.loader3d.resources.ResourceStaticColoredMesh;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -223,6 +254,140 @@ class TestEngineShadowPass {
 		assertTrue(checked[0], "the first frame ran its checks");
 	}
 
+	/**
+	 * The casters of the render API (lot R4.3b): the mesh of an entity and a {@link ShadowCaster} that draws through
+	 * {@link ShadowDepthDraw} are recorded into the pass of each cascade, with the pipelines of the depth program (one per
+	 * vertex layout and topology, a depth bias of 1 and 1, no culling, depth test LESS with write, no colour), the light
+	 * matrix with a depth in [0, 1] and the transformation as push constants; the receivers keep the matrix in [-1, 1]. A
+	 * caster of the facade in the same pass comes after them.
+	 */
+	@Test
+	void theCastersOfTheRenderApiAreRecordedWithTheDepthBiasAndThePushConstantsBeforeThoseOfTheFacade() {
+		final boolean[] checked = { false };
+		final Object[] scene = new Object[2];
+		final List<String> log = new ArrayList<>();
+		final Throwable failure = runHeadless(context -> {
+			if (checked[0]) {
+				return;
+			}
+			final NullDevice device = (NullDevice) context.getRenderDevice();
+			if (scene[0] == null) {
+				final Environement env = new Environement();
+				env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
+				env.getCelestialSystem().update(0L);
+				// the mesh of an entity: one indexed triangle, sent to the device by the update of the next frame
+				final Entity entity = new Entity(env);
+				entity.addComponent(new ComponentPosition(new Transform3D(new Vector3f(1.0f, 2.0f, 3.0f))));
+				entity.addComponent(new ComponentStaticMesh(ResourceStaticColoredMesh.create(new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 },
+						new float[] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, null, new int[] { 0, 1, 2 }, Topology.TRIANGLES)));
+				env.addEntity(entity);
+				final GpuBuffer positions = device.createBuffer(
+						new BufferDesc("caster", 128, EnumSet.of(BufferUsage.VERTEX), BufferUpdate.DYNAMIC), null);
+				final ApiCaster api = new ApiCaster(positions, log);
+				env.getEngineShadow().addShadowCaster(api);
+				env.getEngineShadow().addShadowCaster(() -> log.add("facade"));
+				scene[0] = env;
+				scene[1] = api;
+				return;
+			}
+			if (context.getFrame().index() < 2) {
+				return;
+			}
+			checked[0] = true;
+			final Environement env = (Environement) scene[0];
+			final EngineShadow shadow = env.getEngineShadow();
+			final int cascades = shadow.getCascadeCount();
+			final RecordingFrame frame = new RecordingFrame(context.getFrame(), log);
+			final long pipelinesBefore = device.pipelineCount();
+			log.clear();
+			shadow.renderMaps(new Camera(), device, frame);
+			assertEquals(1, shadow.getActiveShadowCasterCount());
+
+			// per cascade: the entity mesh (indexed, 3 indices), the caster of the render API (4 vertices as lines), then the facade
+			final List<String> expected = new ArrayList<>();
+			for (int i = 0; i < cascades; i++) {
+				expected.addAll(List.of("pipeline TRIANGLES [0]", "push", "drawIndexed 3", "pipeline LINES [0]", "push", "draw 4", "facade"));
+			}
+			assertEquals(expected, log, "the casters of the render API first, in the order of the pass, then the facade's");
+			assertEquals(2, device.pipelineCount() - pipelinesBefore, "a pipeline per layout and topology, shared by the cascades");
+
+			final List<Pipeline> pipelines = frame.pipelines();
+			assertEquals(2 * cascades, pipelines.size());
+			for (final Pipeline pipeline : pipelines) {
+				final PipelineState state = pipeline.state();
+				assertEquals(new DepthBias(1f, 1f, 0f), state.raster().depthBias(), "the facade's polygonOffset(1, 1)");
+				assertEquals(CullMode.NONE, state.raster().cull());
+				assertEquals(PolygonMode.FILL, state.raster().polygonMode());
+				assertEquals(DepthState.LESS_WRITE, state.depth());
+				assertEquals(BlendState.OPAQUE, state.blend());
+				assertEquals(1, state.vertexLayout().attributes().size(), "the program reads the position only");
+				assertEquals(0, state.vertexLayout().attributes().get(0).location());
+				assertEquals(128, state.program().reflection().pushConstants().size(), "the two matrices, the limit Vulkan guarantees");
+			}
+			assertSame(pipelines.get(0), pipelines.get(2), "the mesh of the entity uses the same pipeline in each cascade");
+			assertNotSame(pipelines.get(0), pipelines.get(1), "another layout and topology, another pipeline");
+
+			// the push constants: the light matrix of the cascade with a depth in [0, 1], then the transformation
+			final ApiCaster api = (ApiCaster) scene[1];
+			final List<byte[]> pushes = frame.pushes();
+			assertEquals(2 * cascades, pushes.size());
+			for (int cascade = 0; cascade < cascades; cascade++) {
+				final Matrix4f receivers = shadow.getLightSpaceMatrix(cascade);
+				assertNotEquals(ClipSpace.zeroToOne(receivers), receivers, "the receivers keep their matrix in [-1, 1]");
+				final ShaderProgramRefs refs = new ShaderProgramRefs(pipelines.get(2 * cascade).state());
+				assertArrayEquals(refs.expected(ClipSpace.zeroToOne(receivers), new Transform3D(new Vector3f(1.0f, 2.0f, 3.0f)).getOpenGLMatrix()),
+						pushes.get(2 * cascade), "the entity: the light matrix in [0, 1], its place");
+				assertArrayEquals(refs.expected(ClipSpace.zeroToOne(receivers), api.transform),
+						pushes.get(2 * cascade + 1), "the caster: the light matrix in [0, 1], its transformation");
+			}
+			shadow.release();
+		});
+		assertNull(failure, () -> "the checks failed: " + failure);
+		assertTrue(checked[0], "the checks ran");
+	}
+
+	/** A caster of the render API with a layout of its own (an interleaved position and colour), drawn as lines. */
+	private static final class ApiCaster implements ShadowCaster {
+		private static final VertexLayout INTERLEAVED = new VertexLayout(List.of(new VertexBinding(0, 28, false)),
+				List.of(new VertexAttribute(0, 0, VertexFormat.FLOAT3, 0), new VertexAttribute(3, 0, VertexFormat.FLOAT4, 12)));
+		final Matrix4f transform = new Transform3D(new Vector3f(-4.0f, 0.5f, 7.0f)).getOpenGLMatrix();
+		private final GpuBuffer buffer;
+		private final List<String> log;
+
+		ApiCaster(final GpuBuffer buffer, final List<String> log) {
+			this.buffer = buffer;
+			this.log = log;
+		}
+
+		@Override
+		public boolean drawsThroughRenderApi() {
+			return true;
+		}
+
+		@Override
+		public void renderShadowDepth() {
+			this.log.add("the facade contract of a caster of the render API is never called");
+		}
+
+		@Override
+		public void renderShadowDepth(final ShadowDepthDraw draw) {
+			draw.draw(this.transform, ApiCaster.INTERLEAVED, List.of(this.buffer), null, IndexType.UINT32, 4, Topology.LINES);
+		}
+	}
+
+	/** The names of the push constants of a program, to write what a draw should have pushed. */
+	private record ShaderProgramRefs(PipelineState state) {
+		/** The bytes the push constants hold for these two matrices. */
+		byte[] expected(final Matrix4f lightSpace, final Matrix4f transformation) {
+			final UniformData data = UniformData.forPushConstants(this.state.program().reflection().pushConstants());
+			final UniformRef light = this.state.program().uniform("in_lightSpaceMatrix");
+			final UniformRef transform = this.state.program().uniform("in_matrixTransformation");
+			data.set(light, lightSpace);
+			data.set(transform, transformation);
+			return data.data().toArray(ValueLayout.JAVA_BYTE);
+		}
+	}
+
 	/** Check the passes of one round: depth only, cleared to 1, stored, each on its own DEPTH24 texture; gives the textures. */
 	private static List<GpuTexture> checkDepthPasses(final List<RenderPassDesc> passes, final int cascades, final int resolution) {
 		assertEquals(cascades, passes.size(), "passes recorded");
@@ -297,13 +462,32 @@ class TestEngineShadowPass {
 	private static final class RecordingFrame implements Frame {
 		private final Frame frame;
 		private final List<RenderPassDesc> passes = new ArrayList<>();
+		private final List<Pipeline> pipelines = new ArrayList<>();
+		private final List<byte[]> pushes = new ArrayList<>();
+		/** What the passes record, in order: the pipelines set, the pushes, the draws; null to keep none. */
+		private final List<String> log;
 
 		RecordingFrame(final Frame frame) {
+			this(frame, null);
+		}
+
+		RecordingFrame(final Frame frame, final List<String> log) {
 			this.frame = frame;
+			this.log = log;
 		}
 
 		List<RenderPassDesc> passes() {
 			return this.passes;
+		}
+
+		/** The pipelines set by the passes, in order. */
+		List<Pipeline> pipelines() {
+			return this.pipelines;
+		}
+
+		/** The push constants as each draw had them, in order. */
+		List<byte[]> pushes() {
+			return this.pushes;
 		}
 
 		@Override
@@ -323,7 +507,7 @@ class TestEngineShadowPass {
 				@Override
 				public RenderPassEncoder beginPass(final RenderPassDesc desc) {
 					RecordingFrame.this.passes.add(desc);
-					return encoder.beginPass(desc);
+					return RecordingFrame.this.log == null ? encoder.beginPass(desc) : new RecordingPass(encoder.beginPass(desc));
 				}
 
 				@Override
@@ -383,6 +567,107 @@ class TestEngineShadowPass {
 		@Override
 		public void captureWindow(final Consumer<PixelData> consumer) {
 			this.frame.captureWindow(consumer);
+		}
+
+		/** A pass whose pipelines, push constants and draws are noted, and forwarded. */
+		private final class RecordingPass implements RenderPassEncoder {
+			private final RenderPassEncoder pass;
+
+			RecordingPass(final RenderPassEncoder pass) {
+				this.pass = pass;
+			}
+
+			@Override
+			public void setPipeline(final Pipeline pipeline) {
+				RecordingFrame.this.pipelines.add(pipeline);
+				RecordingFrame.this.log.add("pipeline " + pipeline.state().topology() + " "
+						+ pipeline.state().vertexLayout().bindings().stream().map(binding -> Integer.toString(binding.binding())).toList());
+				this.pass.setPipeline(pipeline);
+			}
+
+			@Override
+			public void pushConstants(final UniformData values) {
+				RecordingFrame.this.pushes.add(values.data().toArray(ValueLayout.JAVA_BYTE));
+				RecordingFrame.this.log.add("push");
+				this.pass.pushConstants(values);
+			}
+
+			@Override
+			public void draw(final int vertexCount, final int firstVertex) {
+				RecordingFrame.this.log.add("draw " + vertexCount);
+				this.pass.draw(vertexCount, firstVertex);
+			}
+
+			@Override
+			public void drawIndexed(final int indexCount, final int firstIndex, final int baseVertex) {
+				RecordingFrame.this.log.add("drawIndexed " + indexCount);
+				this.pass.drawIndexed(indexCount, firstIndex, baseVertex);
+			}
+
+			@Override
+			public void setVertexBuffer(final int binding, final GpuBuffer buffer, final long offset) {
+				this.pass.setVertexBuffer(binding, buffer, offset);
+			}
+
+			@Override
+			public void setVertexBuffer(final int binding, final TransientSlice slice) {
+				this.pass.setVertexBuffer(binding, slice);
+			}
+
+			@Override
+			public void setIndexBuffer(final GpuBuffer buffer, final long offset, final IndexType type) {
+				this.pass.setIndexBuffer(buffer, offset, type);
+			}
+
+			@Override
+			public void setIndexBuffer(final TransientSlice slice, final IndexType type) {
+				this.pass.setIndexBuffer(slice, type);
+			}
+
+			@Override
+			public void bindSet(final int set, final org.atriasoft.gale.render.ResourceSet resources) {
+				this.pass.bindSet(set, resources);
+			}
+
+			@Override
+			public void bindSet(final int set, final org.atriasoft.gale.render.ResourceSet resources, final UniformData ringBlock) {
+				this.pass.bindSet(set, resources, ringBlock);
+			}
+
+			@Override
+			public void setDrawUniforms(final UniformData block) {
+				this.pass.setDrawUniforms(block);
+			}
+
+			@Override
+			public void setViewport(final PixelRect rect) {
+				this.pass.setViewport(rect);
+			}
+
+			@Override
+			public void setScissor(final PixelRect rect) {
+				this.pass.setScissor(rect);
+			}
+
+			@Override
+			public void setBlendConstant(final float r, final float g, final float b, final float a) {
+				this.pass.setBlendConstant(r, g, b, a);
+			}
+
+			@Override
+			public void clearColor(final PixelRect rect, final int attachment, final Color color) {
+				this.pass.clearColor(rect, attachment, color);
+			}
+
+			@Override
+			public void clearDepth(final PixelRect rect, final float depth) {
+				this.pass.clearDepth(rect, depth);
+			}
+
+			@Override
+			public void close() {
+				this.pass.close();
+			}
 		}
 
 		@Override

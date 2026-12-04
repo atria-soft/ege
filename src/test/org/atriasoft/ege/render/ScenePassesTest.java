@@ -14,6 +14,7 @@ import java.util.List;
 
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.gale.render.Frame;
+import org.atriasoft.gale.render.GpuTexture;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.RenderTarget;
 import org.atriasoft.gale.render.StoreOp;
@@ -385,5 +386,49 @@ class ScenePassesTest {
 			passes.renderAhead(device, frame, view, 0);
 		}
 		assertNotNull(passes.target("s", view));
+	}
+
+	@Test
+	void dropGivesBackTheTargetOfANameAndOnlyIt() {
+		final TargetPool pool = new TargetPool();
+		final NullDevice device = new NullDevice();
+		try (Frame frame = device.beginFrame()) {
+			pool.ensure(device, frame.index(), ScenePassesTest.shadowMap("shadowMap.0.0", 64), null, 0, 0);
+			pool.ensure(device, frame.index(), ScenePassesTest.shadowMap("shadowMap.0.1", 64), null, 0, 0);
+			final RenderTarget first = pool.target("shadowMap.0.0", null);
+			final GpuTexture firstDepth = first.depth();
+			assertNotNull(pool.target("shadowMap.0.1", null));
+			pool.drop("shadowMap.0.0");
+			assertEquals(1, pool.size());
+			assertNull(pool.target("shadowMap.0.0", null));
+			assertNotNull(pool.target("shadowMap.0.1", null), "the other map stays");
+			assertTrue(firstDepth.isDestroyed(), "given back to the device");
+			pool.drop("never made");
+			assertEquals(1, pool.size());
+		}
+	}
+
+	@Test
+	void aSizeTheDeviceRefusesLeavesNoTargetAndGivesBackWhatWasThere() {
+		final TargetPool pool = new TargetPool();
+		final NullDevice device = new NullDevice();
+		final TargetSpec fine = ScenePassesTest.shadowMap("m", 64);
+		final int tooBig = device.capabilities().maxTextureSize() * 2;
+		try (Frame frame = device.beginFrame()) {
+			pool.ensure(device, frame.index(), fine, null, 0, 0);
+			final RenderTarget made = pool.target("m", null);
+			assertNotNull(made);
+			final GpuTexture madeDepth = made.depth();
+			pool.ensure(device, frame.index(), ScenePassesTest.shadowMap("m", tooBig), null, 0, 0);
+			assertNull(pool.target("m", null), "no target for a size the device refuses");
+			assertEquals(0, pool.generation("m", null));
+			assertEquals(0, pool.size());
+			assertTrue(madeDepth.isDestroyed(), "what was there is given back");
+			// the same refusal again, then a size the device makes: the target is back
+			pool.ensure(device, frame.index(), ScenePassesTest.shadowMap("m", tooBig), null, 0, 0);
+			assertNull(pool.target("m", null));
+			pool.ensure(device, frame.index(), fine, null, 0, 0);
+			assertNotNull(pool.target("m", null));
+		}
 	}
 }

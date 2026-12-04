@@ -18,9 +18,17 @@ import org.atriasoft.ege.components.ComponentStaticMesh;
 import org.atriasoft.ege.components.part.PositionningInterface;
 import org.atriasoft.ege.shadow.ShadowCascade;
 import org.atriasoft.ege.shadow.ShadowConfig;
+import org.atriasoft.ege.shadow.ShadowDepthDrawer;
 import org.atriasoft.ege.shadow.ShadowMapResources;
+import org.atriasoft.ege.render.PassContext;
+import org.atriasoft.ege.render.Phase;
+import org.atriasoft.ege.render.ScenePass;
 import org.atriasoft.ege.render.ScenePasses;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.Step;
+import org.atriasoft.ege.render.TargetPool;
+import org.atriasoft.ege.render.TargetSize;
+import org.atriasoft.ege.render.TargetSpec;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector2f;
@@ -30,8 +38,12 @@ import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.RenderDevice;
+import org.atriasoft.gale.render.RenderTarget;
+import org.atriasoft.gale.render.StoreOp;
+import org.atriasoft.gale.render.TextureFormat;
 import org.atriasoft.gale.resource.ResourceProgram;
 import org.atriasoft.gale.resource.ResourceVirtualArrayObject;
+import org.atriasoft.loader3d.resources.ResourceStaticMesh;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,10 +68,15 @@ import org.slf4j.LoggerFactory;
  * Each depth pass is a depth-only pass of gale's render API on the depth
  * texture of its cascade (gale/doc/RENDER_API.md, pilot 1 of R4), recorded
  * into the frame being drawn: outside a frame no shadow is drawn. The
- * casters still draw through the OpenGL facade inside it. The state the
- * passes change (framebuffers, viewport, scissor box, depth test, polygon
- * offset, program) is given back to the caller after them, even when a pass
- * fails with an exception.
+ * textures are the fixed targets {@code shadowMap.<body>.<cascade>} of the
+ * target pool of the environment's {@link ScenePasses}. The meshes of the
+ * entities and the {@link ShadowCaster}s of the render API draw through it
+ * (lot R4.3b of gale/doc/RENDER_R4.md); the casters of the OpenGL facade
+ * (dementia, eMapRender, the lab) draw after them, in the same pass, with the
+ * facade's depth test, polygon offset and program, set only when one comes.
+ * The state the passes change (framebuffers, viewport, scissor box, depth
+ * test, polygon offset, program) is given back to the caller after them, even
+ * when a pass fails with an exception.
  * <p>
  * The shadow data (per-cascade depth textures, light-space matrices, split distances)
  * is accessed by {@link org.atriasoft.ege.components.part.ShadowRender}
@@ -83,6 +100,10 @@ public class EngineShadow extends Engine {
 	private boolean warnedNoFrame = false;
 	/** The camera {@link #renderAhead} drew the maps for, until the {@link #render} of its view; null when none waits. */
 	private Camera drawnAhead = null;
+	/** The depth program and the pipelines of the casters of the render API, shared by the passes of the cascades. */
+	private final ShadowDepthDrawer drawer = new ShadowDepthDrawer();
+	/** The pool the targets of the maps were last made in: where {@link #release()} gives them back. */
+	private volatile TargetPool pool = null;
 	
 	// Cascades: [casterIndex][cascadeIndex]
 	private final ShadowCascade[][] cascades = new ShadowCascade[MAX_SHADOW_CASTERS][MAX_CASCADES];
@@ -125,8 +146,69 @@ public class EngineShadow extends Engine {
 	 */
 	@Override
 	public void declare(final ScenePasses.Builder builder) {
-		builder.ahead("shadow.ahead", context -> renderAhead(context.camera()));
+		builder.add(new ShadowAheadPass());
 		declareLegacy(builder, Step.BACKGROUND);
+	}
+
+	/** The name of the target of a map in the pool of the scene passes: the body that casts and the cascade. */
+	static String targetName(final int casterIndex, final int cascadeIndex) {
+		return "shadowMap." + casterIndex + "." + cascadeIndex;
+	}
+
+	/** The target a map is drawn into: fixed, a depth of the size of the shadow maps, stored (the receivers sample it). */
+	private TargetSpec targetSpec(final int casterIndex, final int cascadeIndex, final int resolution) {
+		return new TargetSpec(EngineShadow.targetName(casterIndex, cascadeIndex), TextureFormat.DEPTH24, TargetSize.fixed(resolution, resolution), 1,
+				StoreOp.STORE);
+	}
+
+	/** The pass the engine declares: the depth passes of the maps, ahead of the view, writing the targets of the maps. */
+	private final class ShadowAheadPass implements ScenePass {
+		@Override
+		public String name() {
+			return "shadow.ahead";
+		}
+
+		@Override
+		public Phase phase() {
+			return Phase.AHEAD;
+		}
+
+		@Override
+		public Step step() {
+			return Step.OPAQUE;
+		}
+
+		@Override
+		public List<String> reads() {
+			return List.of();
+		}
+
+		/** The maps the engine draws now: a body that casts, a cascade of the config, the resolution of the config. */
+		@Override
+		public List<TargetSpec> writes() {
+			final int resolution = EngineShadow.this.config.getShadowMapResolution();
+			if (EngineShadow.this.released || resolution <= 0) {
+				return List.of();
+			}
+			final int casterCount = Math.min(EngineShadow.this.celestialSystem.getActiveShadowCasters().size(), MAX_SHADOW_CASTERS);
+			final List<TargetSpec> specs = new ArrayList<>();
+			for (int casterIdx = 0; casterIdx < casterCount; casterIdx++) {
+				for (int cascadeIdx = 0; cascadeIdx < EngineShadow.this.config.getCascadeCount(); cascadeIdx++) {
+					specs.add(targetSpec(casterIdx, cascadeIdx, resolution));
+				}
+			}
+			return specs;
+		}
+
+		@Override
+		public boolean wanted(final SceneView view) {
+			return true;
+		}
+
+		@Override
+		public void record(final PassContext context) {
+			renderAhead(context.camera());
+		}
 	}
 
 	@Override
@@ -222,6 +304,18 @@ public class EngineShadow extends Engine {
 		final List<MeshPositionPair> meshPairs = collectMeshPairs();
 
 		this.activeCascadeSplitDistances = this.config.getCascadeSplitDistances();
+		// The targets of the maps are the fixed targets of the pool of the scene passes: made at the first pass, resized by a
+		// new resolution (the old texture goes to destroyLater), made again on another device. The renderAhead of the
+		// scene passes made them already; a direct call (an inset view, a test) makes them here.
+		final TargetPool targets = this.env.passes().pool();
+		this.pool = targets;
+		final int resolution = this.config.getShadowMapResolution();
+		// the casters of the render API first, then those of the facade
+		final List<ShadowCaster> apiCasters = new ArrayList<>();
+		final List<ShadowCaster> facadeCasters = new ArrayList<>();
+		for (final ShadowCaster shadowCaster : this.shadowCasters) {
+			(shadowCaster.drawsThroughRenderApi() ? apiCasters : facadeCasters).add(shadowCaster);
+		}
 		boolean allReady = true;
 		// The caller may draw into an off-screen target or a sub-rectangle of the window: each pass gives back its
 		// framebuffers, viewport, scissor box and program when it closes; the depth test, the polygon offset and the
@@ -248,17 +342,30 @@ public class EngineShadow extends Engine {
 					// Compute light-space matrix fitted to this frustum slice
 					final Matrix4f lightSpaceMatrix = cascade.computeLightSpaceMatrix(lightDir, orbitalAngle,
 							orbitalInclination, camera, this.cameraFovY, this.cameraAspectRatio,
-							this.config.isStabilized() ? this.config.getShadowMapResolution() : 0);
+							this.config.isStabilized() ? resolution : 0);
+
+					// The target of the map in the pool: none for a size of nothing, or one the device refuses (said once by the pool)
+					final String name = EngineShadow.targetName(casterIdx, cascadeIdx);
+					if (resolution > 0) {
+						targets.ensure(device, frame.index(), targetSpec(casterIdx, cascadeIdx, resolution), null, 0, 0);
+					}
+					final RenderTarget depth = resolution > 0 ? targets.target(name, null) : null;
 
 					// Render depth pass (ended in the finally when anything throws once it may be open, its set-up included)
 					final ShadowMapResources resources = cascade.getResources();
 					openPass = resources;
-					if (resources.beginDepthPass(frame, device, this.config.getShadowMapResolution(), lightSpaceMatrix)) {
+					if (resources.beginDepthPass(frame, device, depth, targets.generation(name, null), lightSpaceMatrix, this.drawer)) {
 						for (final MeshPositionPair pair : meshPairs) {
 							resources.renderMeshDepth(pair);
 						}
-						for (final ShadowCaster shadowCaster : this.shadowCasters) {
+						for (final ShadowCaster shadowCaster : apiCasters) {
 							resources.renderCasterDepth(shadowCaster);
+						}
+						if (!facadeCasters.isEmpty()) {
+							resources.beginFacadeDraws();
+							for (final ShadowCaster shadowCaster : facadeCasters) {
+								resources.renderFacadeCasterDepth(shadowCaster);
+							}
 						}
 						resources.endDepthPass();
 					} else {
@@ -402,14 +509,10 @@ public class EngineShadow extends Engine {
 					position = typedPos;
 				}
 			}
-			if (staticMesh != null && position != null) {
-				final ComponentStaticMesh meshRef = staticMesh;
-				meshPairs.add(new MeshPositionPair(position, meshRef::bindForRendering, meshRef::render,
-						meshRef::unBindForRendering));
-			} else if (dynamicMesh != null && position != null) {
-				final ComponentMesh meshRef = dynamicMesh;
-				meshPairs.add(new MeshPositionPair(position, meshRef::bindForRendering, meshRef::render,
-						meshRef::unBindForRendering));
+			if (staticMesh != null && position != null && staticMesh.getMesh() != null) {
+				meshPairs.add(new MeshPositionPair(position, staticMesh.getMesh()));
+			} else if (dynamicMesh != null && position != null && dynamicMesh.getMesh() != null) {
+				meshPairs.add(new MeshPositionPair(position, dynamicMesh.getMesh()));
 			}
 		}
 		return meshPairs;
@@ -466,11 +569,22 @@ public class EngineShadow extends Engine {
 		if (quad != null) {
 			quad.release();
 		}
-		if (!made.isEmpty()) {
+		final TargetPool targets = this.pool;
+		this.pool = null;
+		if (!made.isEmpty() || targets != null) {
 			Gale.getContext().getResourcesManager().runOnGlThread(() -> {
 				for (final ShadowCascade cascade : made) {
 					cascade.destroy();
 				}
+				if (targets != null) {
+					// the maps of the pool go through destroyLater; the pool may be released already (a rebuilt graph)
+					for (int casterIdx = 0; casterIdx < MAX_SHADOW_CASTERS; casterIdx++) {
+						for (int cascadeIdx = 0; cascadeIdx < MAX_CASCADES; cascadeIdx++) {
+							targets.drop(EngineShadow.targetName(casterIdx, cascadeIdx));
+						}
+					}
+				}
+				this.drawer.release();
 			});
 		}
 	}
@@ -643,21 +757,16 @@ public class EngineShadow extends Engine {
 	}
 	
 	/**
-	 * Pairs a positioned entity with its mesh rendering callbacks for the depth pass.
-	 * Supports both ComponentStaticMesh (OBJ) and ComponentMesh (EMF) via method references.
+	 * Pairs a positioned entity with its mesh for the depth pass: the mesh of a {@code ComponentStaticMesh} (OBJ) or of a
+	 * {@code ComponentMesh} (EMF), which the pass draws through the render API from its {@code drawInfo()}.
 	 */
 	public static class MeshPositionPair {
 		public final PositionningInterface position;
-		public final Runnable bind;
-		public final Runnable render;
-		public final Runnable unbind;
-		
-		MeshPositionPair(final PositionningInterface position, final Runnable bind, final Runnable render,
-				final Runnable unbind) {
+		public final ResourceStaticMesh mesh;
+
+		MeshPositionPair(final PositionningInterface position, final ResourceStaticMesh mesh) {
 			this.position = position;
-			this.bind = bind;
-			this.render = render;
-			this.unbind = unbind;
+			this.mesh = mesh;
 		}
 	}
 }

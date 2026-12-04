@@ -50,6 +50,8 @@ public final class TargetPool {
 	}
 
 	private final Map<Key, Entry> entries = new HashMap<>();
+	/** The size (width, height) of the last attempt that failed, by target: a size the device refuses is said once. */
+	private final Map<Key, List<Integer>> failures = new HashMap<>();
 	private RenderDevice device;
 	/** Counts the (re)makes of any target: never repeats, even for a target made again from nothing. */
 	private long makes;
@@ -92,9 +94,20 @@ public final class TargetPool {
 			} else if (entry.target.ensureSize(w, h)) {
 				entry.generation = ++this.makes;
 			}
+			this.failures.remove(key);
 		} catch (final RuntimeException e) {
-			// a size or a format the device refuses: said once per attempt, the target does not exist (a reader finds none)
-			LOGGER.error("The target {} ({}x{}) cannot be made on this device", key.label(), w, h, e);
+			// a size or a format the device refuses: said once per size, the target does not exist (a reader finds none)
+			if (!List.of(w, h).equals(this.failures.put(key, List.of(w, h)))) {
+				LOGGER.error("The target {} ({}x{}) cannot be made on this device", key.label(), w, h, e);
+			}
+			if (entry.target != null) {
+				// a target whose resize failed has lost its textures: give back what is left of it
+				try {
+					entry.target.destroy();
+				} catch (final RuntimeException again) {
+					LOGGER.debug("The target {} that could not be resized was not given back", key.label(), again);
+				}
+			}
 			this.entries.remove(key);
 		}
 	}
@@ -181,6 +194,24 @@ public final class TargetPool {
 		}
 	}
 
+	/**
+	 * Give back the target of a name, for every view (a pass that is gone: the shadow maps of a released engine).
+	 * @param name the name of a {@link TargetSpec}
+	 */
+	public void drop(final String name) {
+		final Iterator<Entry> it = this.entries.values().iterator();
+		while (it.hasNext()) {
+			final Entry entry = it.next();
+			if (entry.spec.name().equals(name)) {
+				if (entry.target != null) {
+					entry.target.destroy();
+				}
+				it.remove();
+			}
+		}
+		this.failures.keySet().removeIf(key -> key.name().equals(name));
+	}
+
 	/** Give every target back ({@code destroyLater}, once the frames in flight are over). */
 	public void release() {
 		for (final Entry entry : this.entries.values()) {
@@ -193,6 +224,7 @@ public final class TargetPool {
 			}
 		}
 		this.entries.clear();
+		this.failures.clear();
 		this.device = null;
 	}
 }

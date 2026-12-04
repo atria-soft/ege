@@ -18,25 +18,26 @@ The engine implements cascaded shadow mapping for directional lights (celestial 
 
 | Component | Role |
 |-----------|------|
-| `EngineShadow` | Orchestrates depth passes, manages cascades, renders debug thumbnails; `release()` gives the shadow maps back (no shadow afterwards) |
+| `EngineShadow` | Orchestrates depth passes, manages cascades, renders debug thumbnails; declares the `shadow.ahead` pass that writes the fixed targets `shadowMap.<body>.<cascade>` of the pool of `Environement.passes()`; `release()` gives the shadow maps back (no shadow afterwards) |
 | `ShadowConfig` | Cascade count (1-4), resolution, shadow distance, PCF kernel size, split lambda |
 | `ShadowCascade` | One cascade: computes light-space matrix from camera frustum slice |
-| `ShadowMapResources` | GPU resources of one cascade: a depth-only `RenderTarget` of gale's render API (DEPTH24, sampled), its depth-only pass, the depth program; the OpenGL name the receivers bind carries the `SamplerDesc.SHADOW` parameters (hardware comparison) |
+| `ShadowMapResources` | One cascade: takes its depth-only `RenderTarget` (DEPTH24, sampled) from the pool of the scene passes (`attach`), opens its depth-only pass, draws the casters of the render API then those of the facade; the OpenGL name the receivers bind carries the `SamplerDesc.SHADOW` parameters (hardware comparison) |
+| `ShadowDepthDrawer` / `ShadowDepthDraw` | The casters of the render API (lot R4.3b): the native program `shadow/depthPassNative` (push constants `in_lightSpaceMatrix` + `in_matrixTransformation`, 128 bytes), a pipeline per vertex layout and topology (`DepthBias(1, 1, 0)`, no culling, `LESS` with write, no colour); `ShadowDepthDraw` is what a `ShadowCaster` gets for one cascade |
 | `ShadowRender` | Binds shadow maps + light-space matrices to shader uniforms during main pass |
 
 ### Rendering pipeline
 
-1. **Depth pass** (`EngineShadow.render()`): for each celestial body × cascade, a depth-only pass of gale's render API (`RenderPassDesc`: no colour, depth `CLEAR 1.0` / `STORE`, in the frame being drawn: outside a frame there is no shadow) on the cascade's texture; the casters (entity meshes, `ShadowCaster`s) still draw through the facade inside it, with the facade's depth test, polygon offset and `depthPass.vert/frag` (pilot 1 of R4, `gale/doc/RENDER_API.md` §8: the bias moves into a `PipelineState` and the light-space matrices to [0, 1] with the casters). A view drawn in a pass of the render API draws its maps first: `Environement.renderShadowMaps(cameraName)` (`EngineShadow.renderAhead`) before opening the view, then `env.render` of the same camera draws none (once: the next render draws again; another camera, an inset view, draws its own); dementia's scene and lab do
+1. **Depth pass** (`EngineShadow.render()`): for each celestial body × cascade, a depth-only pass of gale's render API (`RenderPassDesc`: no colour, depth `CLEAR 1.0` / `STORE`, in the frame being drawn: outside a frame there is no shadow) on the cascade's texture, a fixed target of the `TargetPool` (`shadowMap.<body>.<cascade>`, made at the first pass, resized by a new resolution, the old texture to `destroyLater`; a size the device refuses is logged once and the map is not drawn). Casters, in this order inside the pass: the mesh of every entity with a mesh and a position (`ResourceStaticMesh.drawInfo()` through `ShadowDepthDraw`, the position stream alone, indexed or not, the topology of the mesh), then the `ShadowCaster`s that answer `drawsThroughRenderApi()` (`renderShadowDepth(ShadowDepthDraw)`), then, only if one is registered, the casters of the facade (`renderShadowDepth()`: dementia, eMapRender, the lab, until R4.4, R4.5 and R4.3g), with the facade's depth test, polygon offset (1, 1) and the legacy `depthPass.vert/frag` set once per pass after the API draws (one hand-back per cascade that has both; a pass the facade alone draws costs none). **Depth [0, 1]**: only the API casters get the light matrix converted (`ClipSpace.zeroToOne`, pushed as a constant); the matrix the receivers read (`getLightSpaceMatrix`), the cascades and the facade casters stay in [-1, 1]. A view drawn in a pass of the render API draws its maps first: `Environement.renderShadowMaps(cameraName)` (`EngineShadow.renderAhead`) before opening the view, then `env.render` of the same camera draws none (once: the next render draws again; another camera, an inset view, draws its own); dementia's scene and lab do
 2. **Main pass**: `ShadowRender.bindForRendering()` sends shadow maps (texture units 2+) and matrices to the fragment shader
 3. **Fragment shader**: selects cascade by distance, samples `sampler2DShadow` with PCF, blends between adjacent cascades
 
 ### Key files
 
-- Depth shaders: `src/resources/resources/ege/data/shadow/depthPass.vert`, `depthPass.frag`
+- Depth shaders: `src/resources/resources/ege/data/shadow/depthPassNative.vert/.frag` (`#version 450`, the render API's) and `depthPass.vert/.frag` (legacy, the facade casters')
 - Debug visualization: `src/resources/resources/ege/data/shadow/debugDepth.frag`
 - Built-in lit shaders: `src/main/shaders/static.vert/frag`, `terrain.vert/frag`
 - Sample shaders: `samples/src/resources/resources/shadowTest/data/shadowMaterial.vert/frag`, `basicPalette.vert/frag`
-- Tests: `src/test/org/atriasoft/ege/shadow/TestShadowCascadeMatrix.java`, `engines/TestEngineShadowPass.java` (the passes on the null device of a headless gale)
+- Tests: `src/test/org/atriasoft/ege/shadow/TestShadowCascadeMatrix.java`, `engines/TestEngineShadowPass.java` (the passes on the null device of a headless gale: the casters of the render API, their pipelines, push constants and the order with the facade's)
 
 ### Shared GLSL (`#include`)
 
@@ -128,7 +129,8 @@ The base the engines and drawers move onto, lot by lot (design: `gale/doc/RENDER
 
 ### Shadow mapping
 - **Hardware shadow comparison**: Depth textures use `GL_COMPARE_R_TO_TEXTURE` + `GL_LEQUAL`. Shaders must use `sampler2DShadow`, not `sampler2D`. To visualize raw depth (debug thumbnails), temporarily set `GL_TEXTURE_COMPARE_MODE = GL_NONE`.
-- **Polygon offset**: Enabled during depth pass (`glPolygonOffset(1.0, 1.0)`, through the facade, since the casters draw through it) to prevent shadow acne. Keep values low to avoid visible gap between objects and their shadows. Its render API form is `DepthBias(1, 1, 0)` (constant 1, slope 1: the same `glPolygonOffset(1, 1)` on GL), for when the casters move to the API.
+- **Polygon offset**: Enabled during depth pass to prevent shadow acne: `DepthBias(1, 1, 0)` in the pipelines of the render API casters, `glPolygonOffset(1.0, 1.0)` through the facade for the facade casters (the same bias: constant 1 and slope 1 make the factor and units of `glPolygonOffset` equal, measured on llvmpipe: the same 4683 units of depth on a flat map). Keep values low to avoid visible gap between objects and their shadows.
+- **Shadow maps are not bit-identical to the facade's**: the casters of the render API write the same depth to within one unit of the 24-bit buffer (0 px on every scene; the light matrix is converted before the product, and a clipped triangle is clipped in [0, w] instead of [-w, w]). Do not compare a map to a facade map bit for bit.
 - **Shader bias**: Use adaptive slope-scaled bias `max(0.001 * (1.0 - cosTheta), 0.0002)`. Higher values cause objects to appear floating.
 - **Z range extension**: `ShadowCascade` extends the light-space AABB Z range beyond the frustum to capture shadow casters behind the camera. `maxZ += max(zRange * 2.0, 50.0)` (toward light), `minZ -= max(zRange * 0.5, 10.0)` (away from light).
 - **LookAt matrix**: Use `ShadowCascade.buildLookAtMatrix()`, not `Matrix4f.createMatrixLookAt()` (which is rotation-only and produces incorrect translation for shadow mapping).
@@ -138,4 +140,5 @@ The base the engines and drawers move onto, lot by lot (design: `gale/doc/RENDER
 - **General rule:** any OpenGL state changed during a render pass (`blendFunc`, `depthFunc`, `stencilOp`, `cullFace`, etc.) must be restored before returning. OpenGL is global mutable state — treat every setter as requiring a matching restore.
 
 ### Build
+- **Native shaders** (`#version 450`, `shadow/depthPassNative.*`): the pom has the `shader-check` (validate) and `shader-build` (compile) executions of dementia's and gale's, which need `glslc` and `spirv-cross` on the PATH (`mvn -Dgale.glslc=PATH -Dgale.spirvcross=PATH`, or `-Dexec.skip=true` for a build with no native outputs: the tests that load a native program then fail, as dementia's do). The outputs (`.spv`, `.refl.json`, `.gl`) land in `target/classes` and in the jar.
 - **Tests:** all pass since 2026-11-18 (`TestTransformation3D` and `TestShadowCascadeMatrix` fixed): a failing test is a regression.

@@ -38,9 +38,11 @@ class FacadeRatchetTest {
 	/**
 	 * Uses of {@code OpenGL.} allowed: debt to remove by lot R4 of gale/doc/RENDER_BACKENDS.md. 166 since dementia's view pass
 	 * and ege's are one, in ege: the 8 uses of the facade the pass of a view makes ({@code clearFacadeView}, the blend function
-	 * and flags given back to the facade after the API drew) came from dementia's, which lost them.
+	 * and flags given back to the facade after the API drew) came from dementia's, which lost them. 165 since lot R4.3b: the
+	 * meshes of the entities and the casters of the render API draw the shadow maps through gale's render API, the facade is
+	 * only set for the casters that still draw through it (one {@code updateAllFlags} less, in {@code ShadowMapResources}).
 	 */
-	private static final int OPENGL_CEILING = 166;
+	private static final int OPENGL_CEILING = 165;
 	/**
 	 * Uses of {@code GlInterop.} allowed: the OpenGL name of each shadow map, read once per texture by
 	 * {@code ShadowMapResources} for every receiver of the facade (pilot 1 of R4, gale/doc/RENDER_API.md section 8); where
@@ -50,13 +52,14 @@ class FacadeRatchetTest {
 	 */
 	private static final int GL_INTEROP_CEILING = 2;
 	/**
-	 * Hidden legacy uses allowed (see the class comment): 161 measured with the pattern of loader3d's ratchet (49 imports of
+	 * Hidden legacy uses allowed (see the class comment): 160 measured (161 before lot R4.3b, which drew the meshes of the
+	 * entities without the by-name uniforms of the depth program of the facade) with the pattern of loader3d's ratchet (49 imports of
 	 * {@code gale.backend3d}, 3 uses of {@code ResourceColored3DObject}, 109 by-name calls: {@code uniform*}, {@code setTexture*},
 	 * {@code getUniform}, {@code checkIdValidity}, in the files that name a {@code ResourceProgram}), debt that lots R4.3b to R4.3g
 	 * remove file by file. It was 115 with the first pattern of lot R4.3a, which missed {@code setTexture1}, {@code setTexture2D*}
 	 * and {@code getUniform} and a space before the parenthesis.
 	 */
-	private static final int HIDDEN_CEILING = 161;
+	private static final int HIDDEN_CEILING = 160;
 
 	/** An import statement: the names it brings in are not uses, only the code that follows is. */
 	private static final Pattern IMPORT = Pattern.compile("\\bimport\\s[^;]*;");

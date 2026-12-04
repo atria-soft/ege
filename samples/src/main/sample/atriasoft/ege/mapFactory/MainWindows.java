@@ -15,8 +15,8 @@ import org.atriasoft.ewol.widget.LinearLayout.DisplayMode;
 import org.atriasoft.ewol.widget.SplitPane;
 import org.atriasoft.ewol.widget.Widget;
 import org.atriasoft.ewol.widget.Window;
+import org.atriasoft.ewol.widget.menu.Menu;
 import org.atriasoft.ewol.widget.menu.MenuBar;
-import org.atriasoft.ewol.widget.menu.MenuPopup;
 import org.atriasoft.ewol.widget.meta.FileChooser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -101,8 +101,8 @@ public class MainWindows extends Window {
 				.title("Open Project")
 				.confirmLabel("Open")
 				.filterExtension(".mapFactory");
-		fileChooser.onValidate(path -> MainWindows.onOpenFileSelected(this, path.toString()));
-		popUpWidgetPush(fileChooser);
+		fileChooser.onConfirm(path -> MainWindows.onOpenFileSelected(this, path.toString()));
+		fileChooser.show(this);
 	}
 
 	private void onFileSave() {
@@ -124,8 +124,8 @@ public class MainWindows extends Window {
 				.title("Save Project As")
 				.confirmLabel("Save")
 				.filter("Map projects", "*.mapFactory");
-		fileChooser.onValidate(path -> MainWindows.onSaveAsFileSelected(this, path.toString()));
-		popUpWidgetPush(fileChooser);
+		fileChooser.onConfirm(path -> MainWindows.onSaveAsFileSelected(this, path.toString()));
+		fileChooser.show(this);
 	}
 
 	private void onFileQuit() {
@@ -226,7 +226,7 @@ public class MainWindows extends Window {
 
 		// Menu bar
 		final MenuBar menuBar = MenuBar.create()
-				.menu("File", () -> MenuPopup.create()
+				.menu("File", () -> Menu.create()
 						.item("New", null, null, this::onFileNew)
 						.item("Open", null, null, this::onFileOpen)
 						.separator()
@@ -235,7 +235,7 @@ public class MainWindows extends Window {
 						.separator()
 						.item("Quit", null, null, this::onFileQuit))
 				.menu("View", () -> {
-					final MenuPopup popup = MenuPopup.create();
+					final Menu popup = Menu.create();
 					if (!this.showingEntityList) {
 						popup.item("Tools", "check", null, this::showToolsPanel);
 						popup.item("Entity List", null, null, this::showEntityListPanel);
@@ -246,7 +246,7 @@ public class MainWindows extends Window {
 					return popup;
 				})
 				.menu("Edit", () -> {
-					final MenuPopup popup = MenuPopup.create();
+					final Menu popup = Menu.create();
 					if (this.scene.getUndoManager().canUndo()) {
 						popup.item("Undo", null, "ctrl+z", () -> this.scene.getUndoManager().undo());
 					} else {

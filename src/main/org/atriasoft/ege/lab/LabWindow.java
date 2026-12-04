@@ -150,7 +150,7 @@ final class LabWindow extends Window {
 			}
 			return ctrl && !other && isDown && this.view.controls().press(type, value, true, repeat);
 		}
-		if (popUpCount() == 0) {
+		if (getPopupCount() == 0) {
 			if (LabView.isCameraKey(type)) {
 				this.view.holdKey(type, isDown);
 				return true;

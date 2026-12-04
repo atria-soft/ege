@@ -25,6 +25,7 @@ import org.atriasoft.gale.render.PipelineState;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.PolygonMode;
 import org.atriasoft.gale.render.ProgramReflection;
+import org.atriasoft.gale.render.ShaderProgram;
 import org.atriasoft.gale.render.Topology;
 import org.atriasoft.gale.render.UniformRef;
 import org.atriasoft.gale.render.nil.NullDevice;
@@ -121,6 +122,51 @@ class LabRendererTest {
 	}
 
 	@Test
+	void theDrawLogIsTheOrderOfTheKindsAndTheGridFlagIsOnForTheGroundAlone() {
+		final NullDevice device = new NullDevice();
+		final LabRenderer renderer = new LabRenderer(null);
+		final LabMesh overlay = LabRendererTest.content();
+		renderer.show(List.of(LabRendererTest.content()), overlay, LabRendererTest.figure());
+		// the first draw makes the pipelines: the log of the second one names them
+		LabRendererTest.drawView(device, renderer, true);
+		final List<PipelineState> states = renderer.pipelineStates();
+		final int grid = renderer.litProgram().uniform("in_grid").offset();
+		try (RecordingFrame frame = new RecordingFrame(device.beginFrame())) {
+			frame.name(states, grid);
+			renderer.prepare(device, frame);
+			try (ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+				assertTrue(renderer.draw(pass, LabRendererTest.PROJECTION, LabRendererTest.VIEW, LabRendererTest.EYE, true));
+			}
+			assertEquals(List.of(
+					"pass",
+					// the lit pipeline: the flag of the ground on for the ground alone, then off for the rest
+					"pipeline 0", "push 0", "push 1", "draw 6", "push 0",
+					// the opaque content, the human, the opaque overlay
+					"draw 3", "draw 3", "draw 3",
+					// the translucent pipeline, the flag off: the content, then the overlay
+					"pipeline 1", "push 0", "draw 3", "draw 3",
+					// the lines (tested): the content, then the overlay
+					"pipeline 2", "draw 2", "draw 2",
+					// the lines on top: the content, then the overlay
+					"pipeline 3", "draw 2", "draw 2",
+					"end"), frame.drain());
+		}
+		// the ground left out from below: no push of the flag at 1, the opaque layers still follow the lit pipeline
+		renderer.setGroundHiddenBelow(true);
+		try (RecordingFrame frame = new RecordingFrame(device.beginFrame())) {
+			frame.name(states, grid);
+			renderer.prepare(device, frame);
+			try (ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+				assertTrue(renderer.draw(pass, LabRendererTest.PROJECTION, LabRendererTest.VIEW, new Vector3f(0.0f, -1.0f, 0.0f), true));
+			}
+			final List<String> log = frame.drain();
+			assertFalse(log.contains("push 1"), "the ground is not drawn, its flag is never sent");
+			assertEquals(List.of("pass", "pipeline 0", "push 0", "draw 3", "draw 3", "draw 3"), log.subList(0, 6));
+		}
+		renderer.release();
+	}
+
+	@Test
 	void theStateOfEachKindOfDrawIsTheOneTheFacadeGaveIt() {
 		final NullDevice device = new NullDevice();
 		final LabRenderer renderer = new LabRenderer(null);
@@ -172,9 +218,7 @@ class LabRendererTest {
 		assertEquals(LabRendererTest.EYE.y(), renderer.sunData().data().get(LabRendererTest.FLOAT, eye.offset() + 4L));
 		assertEquals(LabRenderer.SHADOW_STRENGTH, renderer.sunData().data().get(LabRendererTest.FLOAT, strength.offset()));
 		assertEquals(0, renderer.lastShadows().casterCount(), "no shadow engine: the receivers see everything lit");
-		// a view along an axis has no shadow either
-		LabRendererTest.drawView(device, renderer, false);
-		assertEquals(0, renderer.lastShadows().casterCount());
+		// the views with and without the shadows of a real engine: LabRendererShadowTest
 		renderer.release();
 	}
 
@@ -244,7 +288,7 @@ class LabRendererTest {
 		final LabRenderer renderer = new LabRenderer(null);
 		renderer.show(List.of(LabRendererTest.content()), null, LabRendererTest.figure());
 		LabRendererTest.drawView(first, renderer, true);
-		final var program = renderer.litProgram();
+		final ShaderProgram program = renderer.litProgram();
 		final NullDevice second = new NullDevice();
 		assertEquals(6, LabRendererTest.drawView(second, renderer, true), "the ground, the four layers and the human, on the other device");
 		assertNotSame(program, renderer.litProgram(), "the programs are made again on the other device");

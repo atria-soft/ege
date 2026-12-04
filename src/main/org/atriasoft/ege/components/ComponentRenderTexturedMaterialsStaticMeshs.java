@@ -1,6 +1,8 @@
 package org.atriasoft.ege.components;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -120,10 +122,10 @@ public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender
 		}
 		final SceneDraw scene = context.getScene();
 		final Set<String> keys = this.meshs.getKeys();
-		final java.util.List<MeshDrawer.Request> requests = new java.util.ArrayList<>();
+		final List<MeshDrawer.Request> requests = new ArrayList<>();
 		for (final String key : keys) {
 			final ResourceStaticMesh mesh = this.meshs.getMesh(key);
-			final org.atriasoft.etk.Uri file = this.textures.getUri(key);
+			final Uri file = this.textures.getUri(key);
 			if (mesh == null || file == null) {
 				return false;
 			}

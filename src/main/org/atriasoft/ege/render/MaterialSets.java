@@ -1,7 +1,9 @@
 package org.atriasoft.ege.render;
 
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -156,7 +158,7 @@ public final class MaterialSets {
 				value.getDiffuseFactor().x(), value.getDiffuseFactor().y(), value.getDiffuseFactor().z(), value.getSpecularFactor().x(),
 				value.getSpecularFactor().y(), value.getSpecularFactor().z(), value.getShininess() };
 		if (this.buffer != null && this.bufferDevice == device && !this.buffer.isDestroyed() && this.blockProgram == program
-				&& java.util.Arrays.equals(values, this.bufferValues)) {
+				&& Arrays.equals(values, this.bufferValues)) {
 			return this.buffer;
 		}
 		releaseBuffer();
@@ -198,7 +200,7 @@ public final class MaterialSets {
 	 */
 	float blockValue(final ShaderProgram program, final String name, final int component) {
 		final UniformRef ref = program.uniform(name);
-		return this.blockData.data().get(java.lang.foreign.ValueLayout.JAVA_FLOAT_UNALIGNED, ref.offset() + 4L * component);
+		return this.blockData.data().get(ValueLayout.JAVA_FLOAT_UNALIGNED, ref.offset() + 4L * component);
 	}
 
 	/** Give the set and the buffer back ({@code destroyLater}). */

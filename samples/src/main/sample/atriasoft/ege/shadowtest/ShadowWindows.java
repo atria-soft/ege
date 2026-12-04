@@ -260,6 +260,8 @@ public class ShadowWindows extends Window {
 
 		this.infoLabel = new Label("Sun: ...");
 		this.infoLabel.setStretch(true);
+		// The text is longer than the panel: cap its least width so that it is cut, not the panel widened.
+		this.infoLabel.maxWidth(200);
 		panel.subWidgetAdd(this.infoLabel);
 
 		return panel;

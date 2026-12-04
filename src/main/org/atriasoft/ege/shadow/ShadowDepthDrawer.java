@@ -101,7 +101,7 @@ public final class ShadowDepthDrawer {
 			this.unusable = false;
 			return true;
 		} catch (final RuntimeException e) {
-			LOGGER.warn("The depth program of the shadows cannot be drawn through the render API (a build without the native shaders?): the casters of the render API are not drawn, the meshes of the entities fall back to the facade: {}", e.getMessage());
+			LOGGER.warn("The depth program of the shadows cannot be drawn through the render API (a build without the native shaders?): the casters of the render API are not drawn; the meshes of the entities fall back to the facade on OpenGL, and under Vulkan, which has no facade, they cast no shadow: {}", e.getMessage());
 			final ShaderProgram made = this.program;
 			release();
 			if (made != null && !made.isDestroyed()) {

@@ -585,14 +585,6 @@ final class LabRenderer {
 		return this.lastShadows;
 	}
 
-	/**
-	 * The set 0 of the views, for the tests.
-	 * @return the set
-	 */
-	ViewSet0 set0() {
-		return this.set0;
-	}
-
 	/** Give the programs back to their device (destroyLater) and forget the pipelines and the blocks. */
 	private void dropObjects() {
 		dropObjects(this.device);

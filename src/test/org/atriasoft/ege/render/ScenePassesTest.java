@@ -81,6 +81,24 @@ class ScenePassesTest {
 	}
 
 	@Test
+	void anAheadStepThatFailsDoesNotStopTheOthers() {
+		final List<String> log = new ArrayList<>();
+		final ScenePasses passes = new ScenePasses.Builder().ahead("first", context -> log.add("first"))
+				.ahead("broken", context -> {
+					throw new IllegalStateException("broken on purpose");
+				}).ahead("last", context -> log.add("last")).build();
+		final NullDevice device = new NullDevice();
+		final SceneView view = ScenePassesTest.view("main", 64, 64);
+		for (int i = 0; i < 2; i++) {
+			try (Frame frame = device.beginFrame()) {
+				passes.renderAhead(device, frame, view, 0);
+				passes.renderView(device, frame, view, null, 0);
+			}
+		}
+		assertEquals(List.of("first", "last", "first", "last"), log);
+	}
+
+	@Test
 	void renderAheadAndRenderViewPairPerView() {
 		final ScenePasses passes = new ScenePasses.Builder().ahead("shadow", context -> {
 		}).build();

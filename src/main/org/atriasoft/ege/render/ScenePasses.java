@@ -52,6 +52,8 @@ public final class ScenePasses {
 	private final Map<String, TargetSpec> specs = new HashMap<>();
 	private final TargetPool pool = new TargetPool();
 	/** The view whose {@link #renderAhead} waits for its {@link #renderView}, null when none does. */
+	/** The steps of {@code AHEAD} that failed: logged once each. */
+	private final Set<String> failedAhead = new HashSet<>();
 	private String aheadView;
 	/** The frame the waiting {@link #renderAhead} was made in: one of an earlier frame is forgotten. */
 	private long aheadFrame;
@@ -281,7 +283,14 @@ public final class ScenePasses {
 		final PassContext context = new PassContext(this, device, frame, view, null, deltaMilli);
 		for (final ScenePass pass : this.passes) {
 			if (pass.phase() == Phase.AHEAD && pass.wanted(view)) {
-				pass.record(context);
+				// outside any pass of the view: a step that fails does not stop the others (one error logged per step)
+				try {
+					pass.record(context);
+				} catch (final RuntimeException e) {
+					if (this.failedAhead.add(pass.name())) {
+						LOGGER.error("The step {} of the scene passes failed, the others still run (not logged again for this step)", pass.name(), e);
+					}
+				}
 			}
 		}
 	}

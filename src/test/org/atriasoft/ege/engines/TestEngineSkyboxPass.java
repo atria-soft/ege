@@ -16,6 +16,9 @@ import java.util.function.Consumer;
 import javax.imageio.ImageIO;
 
 import org.atriasoft.ege.Ege;
+import org.atriasoft.ege.Engine;
+import org.atriasoft.ege.Component;
+import org.atriasoft.ege.render.ScenePasses;
 import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.render.ViewPass;
@@ -134,6 +137,73 @@ class TestEngineSkyboxPass {
 		assertNull(failure);
 		final long warnings = appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count();
 		assertEquals(1L, warnings, "one warning, not one per frame");
+	}
+
+	@Test
+	void underVulkanTheCubeIsNotMadeAndTheOtherStepsStillRunWithOneWarning(@TempDir final Path folder) throws IOException {
+		final SkyboxConfig config = TestEngineSkyboxPass.sky(folder);
+		final Logger logger = (Logger) LoggerFactory.getLogger(EngineSkybox.class);
+		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.start();
+		logger.addAppender(appender);
+		final Environement[] env = { null };
+		final int[] otherStep = { 0 };
+		final Throwable failure;
+		try {
+			failure = TestEngineSkyboxPass.runHeadless(context -> {
+				if (env[0] == null) {
+					env[0] = new Environement();
+					env[0].addCamera("default", new Camera());
+					// the cube map was never made under OpenGL: gale's ResourceTextureCubeMap would throw under Vulkan
+					env[0].setSkybox(config);
+					env[0].addEngine(new Engine(env[0]) {
+						@Override
+						public String getType() {
+							return "other-step";
+						}
+
+						@Override
+						public void componentRemove(final Component ref) {
+						}
+
+						@Override
+						public void componentAdd(final Component ref) {
+						}
+
+						@Override
+						public void update(final long deltaMili) {
+						}
+
+						@Override
+						public void render(final long deltaMili, final Camera camera) {
+						}
+
+						@Override
+						public void renderDebug(final long deltaMili, final Camera camera) {
+						}
+
+						@Override
+						public void declare(final ScenePasses.Builder builder) {
+							builder.ahead("other.prepare", ctx -> otherStep[0]++);
+						}
+					});
+				}
+				// only around the check: gale's own loop still uses the facade between the frames
+				final RenderApi before = FacadeMode.set(RenderApi.VULKAN);
+				try {
+					env[0].renderAhead("default");
+				} finally {
+					FacadeMode.set(before);
+				}
+			});
+		} finally {
+			logger.detachAppender(appender);
+		}
+		assertNull(failure);
+		assertTrue(otherStep[0] >= FRAMES - 1, "the other AHEAD step ran in each frame: " + otherStep[0]);
+		final long warnings = appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count();
+		assertEquals(1L, warnings, "one warning, not one per frame");
+		assertEquals(0L, appender.list.stream().filter(event -> event.getLevel() == Level.ERROR).count(), "no step failed");
 	}
 
 	/** A headless gale on the null device: {@code checks} run in each frame, {@link #FRAMES} of them. */

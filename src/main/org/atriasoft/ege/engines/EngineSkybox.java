@@ -74,6 +74,7 @@ public class EngineSkybox extends Engine {
 	private boolean cubeInitialized = false;
 	/** Warned about a sky that cannot be drawn on an API where the facade does not run: once, again after it was drawn. */
 	private boolean warnedNoFacade = false;
+	private boolean warnedNoCube = false;
 	/** Rotation of the sky around the Y axis, in radians, in [0, 2 PI). */
 	private float rotationAngle = 0.0f;
 
@@ -122,6 +123,14 @@ public class EngineSkybox extends Engine {
 	 */
 	private synchronized ResourceTextureCubeMap prepareCubeMap() {
 		if (this.config != null && !this.cubeMapLoaded) {
+			if (!SceneView.facadeUsable()) {
+				// gale's cube map reads OpenGL.hasContext() when it is made, which throws under another API (lot R4.3h)
+				if (!this.warnedNoCube) {
+					this.warnedNoCube = true;
+					LOGGER.warn("The cube map of the sky cannot be made where the facade cannot run: no sky");
+				}
+				return null;
+			}
 			this.cubeMap = loadCubeMap(this.config);
 			this.cubeMapLoaded = true;
 		}
@@ -175,18 +184,18 @@ public class EngineSkybox extends Engine {
 		if (sky == null) {
 			return;
 		}
+		// a cube not sent yet is not drawn this frame (neither by the API nor by the facade), and asked again at the next one
+		final GpuTexture cube = sky.getTexture();
+		if (cube == null) {
+			LOGGER.debug("The cube map of the sky is not sent yet: no sky this frame");
+			return;
+		}
 		final ViewPass pass = this.env == null ? null : this.env.getViewPass();
 		// the projection is the one the caller gave the facade (ewol's widgets, dementia): in [-1, 1], converted by the drawer;
 		// none where the facade cannot run (lot R4.3h gives the view its own)
 		final Matrix4f projection = SceneView.fromFacade(ENGINE_NAME, camera).projection();
 		if (projection != null && this.drawer.usable(pass)) {
 			this.warnedNoFacade = false;
-			// a cube not sent yet is not drawn this frame, and asked again at the next one
-			final GpuTexture cube = sky.getTexture();
-			if (cube == null) {
-				LOGGER.debug("The cube map of the sky is not sent yet: no sky this frame");
-				return;
-			}
 			this.drawer.draw(pass, cube, projection, turned(camera.getConvertionMatrix()));
 			return;
 		}

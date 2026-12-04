@@ -359,6 +359,83 @@ class EnvironementPassesTest {
 		}
 	}
 
+	/** An engine that draws an inset view from inside the draw of the main one, and notes the view and the pass around it. */
+	private static final class InsetEngine extends Engine {
+		final SceneView inset;
+		final ViewPass insetPass;
+		final List<SceneView> views = new ArrayList<>();
+		final List<ViewPass> passes = new ArrayList<>();
+		private boolean drawing;
+
+		InsetEngine(final Environement env, final SceneView inset, final ViewPass insetPass) {
+			super(env);
+			this.inset = inset;
+			this.insetPass = insetPass;
+		}
+
+		@Override
+		public void componentRemove(final Component ref) {
+		}
+
+		@Override
+		public void componentAdd(final Component ref) {
+		}
+
+		@Override
+		public void update(final long deltaMili) {
+		}
+
+		@Override
+		public void render(final long deltaMili, final Camera camera) {
+			this.views.add(this.env.getSceneView());
+			this.passes.add(this.env.getViewPass());
+			if (!this.drawing) {
+				this.drawing = true;
+				try {
+					this.env.render(deltaMili, this.inset, this.insetPass);
+				} finally {
+					this.drawing = false;
+				}
+				this.views.add(this.env.getSceneView());
+				this.passes.add(this.env.getViewPass());
+			}
+		}
+
+		@Override
+		public void renderDebug(final long deltaMili, final Camera camera) {
+		}
+
+		@Override
+		public String getType() {
+			return "inset";
+		}
+	}
+
+	@Test
+	void aViewDrawnInsideAnotherOneGivesTheOuterViewBackWhenItEnds() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
+			final PixelRect rect = new PixelRect(0, 0, 64, 64);
+			final PixelRect small = new PixelRect(0, 0, 16, 16);
+			final SceneView outer = new SceneView("main", camera, Matrix4f.createMatrixPerspective(1.2f, 1.0f, 0.5f, 400f), rect);
+			final SceneView inner = new SceneView("inset", camera, Matrix4f.createMatrixPerspective(0.8f, 1.0f, 1.0f, 90f), small);
+			try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
+				final InsetEngine engine = new InsetEngine(env, inner, pass);
+				env.addEngine(engine);
+				env.render(1, outer, pass);
+				// seen from the engine: the outer view, the inset inside its own draw, and the outer view again once the inset is drawn
+				assertSame(outer, engine.views.get(0), "the outer view");
+				assertSame(inner, engine.views.get(1), "the inset, inside its draw");
+				assertSame(outer, engine.views.get(2), "the outer view again after the inset (it was null)");
+				assertSame(pass, engine.passes.get(2), "and its pass");
+				assertNull(env.getSceneView(), "none outside the outer call");
+			}
+		});
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
 	/** A component that notes the view its engine gives it. */
 	private static final class ViewNotingComponent extends ComponentRender {
 		final List<SceneView> views = new ArrayList<>();

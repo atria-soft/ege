@@ -594,13 +594,16 @@ public class Environement {
 	private void renderView(final long deltaMilli, final SceneView view, final ViewPass given) {
 		Environement.bridgeToFacade(view);
 		final ViewPass pass = given != null ? given : ViewPass.current();
+		// a view drawn while another one is (an inset drawn from a component): the outer one is the view again afterwards
+		final ViewPass outerPass = this.viewPass;
+		final SceneView outerView = this.sceneView;
 		this.viewPass = pass;
 		this.sceneView = view;
 		try {
 			passes().renderView(view, pass, deltaMilli);
 		} finally {
-			this.viewPass = null;
-			this.sceneView = null;
+			this.viewPass = outerPass;
+			this.sceneView = outerView;
 		}
 	}
 
@@ -653,13 +656,16 @@ public class Environement {
 
 	private void renderAfterView(final long deltaMilli, final SceneView view, final ViewPass given) {
 		final ViewPass pass = given != null ? given : ViewPass.current();
+		// a view drawn while another one is (an inset drawn from a component): the outer one is the view again afterwards
+		final ViewPass outerPass = this.viewPass;
+		final SceneView outerView = this.sceneView;
 		this.viewPass = pass;
 		this.sceneView = view;
 		try {
 			passes().renderAfter(view, pass, deltaMilli);
 		} finally {
-			this.viewPass = null;
-			this.sceneView = null;
+			this.viewPass = outerPass;
+			this.sceneView = outerView;
 		}
 	}
 

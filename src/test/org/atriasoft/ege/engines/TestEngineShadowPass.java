@@ -13,12 +13,15 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.foreign.ValueLayout;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
 import org.atriasoft.ege.Ege;
@@ -61,8 +64,10 @@ import org.atriasoft.gale.render.PixelData;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.PolygonMode;
 import org.atriasoft.gale.render.ReadbackTicket;
+import org.atriasoft.gale.render.RenderDevice;
 import org.atriasoft.gale.render.RenderPassDesc;
 import org.atriasoft.gale.render.RenderPassEncoder;
+import org.atriasoft.gale.render.ShaderProgram;
 import org.atriasoft.gale.render.StoreOp;
 import org.atriasoft.gale.render.TextureFormat;
 import org.atriasoft.gale.render.TextureUsage;
@@ -105,6 +110,7 @@ class TestEngineShadowPass {
 			final Environement env = new Environement();
 			env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
 			env.getCelestialSystem().update(0L);
+			env.passes();
 			final EngineShadow shadow = env.getEngineShadow();
 			final Camera camera = new Camera();
 			final int cascades = shadow.getCascadeCount();
@@ -234,6 +240,7 @@ class TestEngineShadowPass {
 			final Environement env = new Environement();
 			env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
 			env.getCelestialSystem().update(0L);
+			env.passes();
 			final EngineShadow shadow = env.getEngineShadow();
 			final Camera camera = new Camera();
 			shadow.renderMaps(camera, device, frame);
@@ -295,6 +302,7 @@ class TestEngineShadowPass {
 			}
 			checked[0] = true;
 			final Environement env = (Environement) scene[0];
+			env.passes();
 			final EngineShadow shadow = env.getEngineShadow();
 			final int cascades = shadow.getCascadeCount();
 			final RecordingFrame frame = new RecordingFrame(context.getFrame(), log);
@@ -339,7 +347,225 @@ class TestEngineShadowPass {
 						pushes.get(2 * cascade), "the entity: the light matrix in [0, 1], its place");
 				assertArrayEquals(refs.expected(ClipSpace.zeroToOne(receivers), api.transform),
 						pushes.get(2 * cascade + 1), "the caster: the light matrix in [0, 1], its transformation");
+				// the offsets, with bytes written by hand (little endian floats): the transformation is the second matrix, at 64,
+				// column after column; the translation (-4, 0.5, 7) is the fourth column, floats 12 to 14 of it, and its w is 1
+				final byte[] caster = pushes.get(2 * cascade + 1);
+				assertEquals(128, caster.length);
+				assertArrayEquals(new byte[] { 0, 0, (byte) 0x80, (byte) 0xC0, 0, 0, 0, 0x3F, 0, 0, (byte) 0xE0, 0x40, 0, 0, (byte) 0x80, 0x3F },
+						java.util.Arrays.copyOfRange(caster, 64 + 48, 64 + 64), "the translation of the transformation, at byte 112");
+				assertArrayEquals(new byte[] { 0, 0, (byte) 0x80, 0x3F }, java.util.Arrays.copyOfRange(caster, 64, 68), "its first diagonal term, at byte 64");
+				assertArrayEquals(new byte[] { 0, 0, (byte) 0x80, 0x3F }, java.util.Arrays.copyOfRange(caster, 60, 64), "the w of the light matrix, an orthographic one, ends the first matrix");
 			}
+			shadow.release();
+		});
+		assertNull(failure, () -> "the checks failed: " + failure);
+		assertTrue(checked[0], "the checks ran");
+	}
+
+	/** What a scene of the tests holds: an entity with an indexed triangle, a caster of the render API, a caster of the facade. */
+	private record Scene(Environement env, ApiCaster api) {
+	}
+
+	/** A device that refuses what {@code refuse} says (a call of a method with its arguments) and does the rest on {@code device}. */
+	private static RenderDevice refusing(final NullDevice device, final BiPredicate<String, Object[]> refuse) {
+		return (RenderDevice) Proxy.newProxyInstance(RenderDevice.class.getClassLoader(), new Class<?>[] { RenderDevice.class },
+				(proxy, method, args) -> {
+					if (refuse.test(method.getName(), args)) {
+						throw new IllegalStateException("refused by the test: " + method.getName());
+					}
+					try {
+						return method.invoke(device, args);
+					} catch (final InvocationTargetException e) {
+						throw e.getCause();
+					}
+				});
+	}
+
+	private static Scene makeScene(final NullDevice device, final List<String> log) {
+		final Environement env = new Environement();
+		env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
+		env.getCelestialSystem().update(0L);
+		final Entity entity = new Entity(env);
+		entity.addComponent(new ComponentPosition(new Transform3D(new Vector3f(1.0f, 2.0f, 3.0f))));
+		entity.addComponent(new ComponentStaticMesh(ResourceStaticColoredMesh.create(new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 },
+				new float[] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, null, new int[] { 0, 1, 2 }, Topology.TRIANGLES)));
+		env.addEntity(entity);
+		final GpuBuffer positions = device.createBuffer(new BufferDesc("caster", 128, EnumSet.of(BufferUsage.VERTEX), BufferUpdate.DYNAMIC), null);
+		final ApiCaster api = new ApiCaster(positions, log);
+		env.getEngineShadow().addShadowCaster(api);
+		env.getEngineShadow().addShadowCaster(() -> log.add("facade"));
+		env.passes();
+		return new Scene(env, api);
+	}
+
+	/** The device refuses the pipeline of one layout and topology: only its casters are skipped, once reported, the others draw. */
+	@Test
+	void aPipelineTheDeviceRefusesSkipsItsCastersAndNoOtherOne() {
+		final boolean[] checked = { false };
+		final Scene[] scene = { null };
+		final List<String> log = new ArrayList<>();
+		final int[] attempts = { 0 };
+		final Throwable failure = runHeadless(context -> {
+			if (checked[0]) {
+				return;
+			}
+			final NullDevice device = (NullDevice) context.getRenderDevice();
+			if (scene[0] == null) {
+				scene[0] = makeScene(device, log);
+				return;
+			}
+			if (context.getFrame().index() < 2) {
+				return;
+			}
+			checked[0] = true;
+			final RenderDevice refusing = refusing(device, (name, args) -> {
+				if (name.equals("pipeline") && ((PipelineState) args[0]).topology() == Topology.LINES) {
+					attempts[0]++;
+					return true;
+				}
+				return false;
+			});
+			final EngineShadow shadow = scene[0].env().getEngineShadow();
+			final int cascades = shadow.getCascadeCount();
+			final RecordingFrame frame = new RecordingFrame(context.getFrame(), log);
+			log.clear();
+			shadow.renderMaps(new Camera(), refusing, frame);
+			final List<String> expected = new ArrayList<>();
+			for (int i = 0; i < cascades; i++) {
+				expected.addAll(List.of("pipeline TRIANGLES [0]", "push", "drawIndexed 3", "facade"));
+			}
+			assertEquals(expected, log, "the entity and the facade draw, the caster whose pipeline failed does not");
+			assertEquals(1, shadow.getActiveShadowCasterCount(), "the maps are drawn: a caster is missing, not a map");
+			assertEquals(1, attempts[0], "the refusal is remembered for the layout and topology, not tried again by the other cascades");
+			log.clear();
+			shadow.renderMaps(new Camera(), refusing, frame);
+			assertEquals(expected, log, "the same in the next frame");
+			assertEquals(1, attempts[0], "and the pipeline is not asked for again");
+			shadow.release();
+		});
+		assertNull(failure, () -> "the checks failed: " + failure);
+		assertTrue(checked[0], "the checks ran");
+	}
+
+	/** The depth program cannot be loaded (a build without the native shaders): the casters of the facade still draw, nothing of the API. */
+	@Test
+	void whenTheDepthProgramCannotBeLoadedTheCastersOfTheFacadeStillDraw() {
+		final boolean[] checked = { false };
+		final Scene[] scene = { null };
+		final List<String> log = new ArrayList<>();
+		final Throwable failure = runHeadless(context -> {
+			if (checked[0]) {
+				return;
+			}
+			final NullDevice device = (NullDevice) context.getRenderDevice();
+			if (scene[0] == null) {
+				scene[0] = makeScene(device, log);
+				return;
+			}
+			if (context.getFrame().index() < 2) {
+				return;
+			}
+			checked[0] = true;
+			final int[] loads = { 0 };
+			final RenderDevice refusing = refusing(device, (name, args) -> {
+				if (name.equals("loadProgram")) {
+					loads[0]++;
+					return true;
+				}
+				return false;
+			});
+			final EngineShadow shadow = scene[0].env().getEngineShadow();
+			final int cascades = shadow.getCascadeCount();
+			final RecordingFrame frame = new RecordingFrame(context.getFrame(), log);
+			final long pipelinesBefore = device.pipelineCount();
+			log.clear();
+			shadow.renderMaps(new Camera(), refusing, frame);
+			final List<String> expected = new ArrayList<>();
+			for (int i = 0; i < cascades; i++) {
+				expected.add("facade");
+			}
+			assertEquals(expected, log, "no draw of the render API, the caster of the facade is drawn in every cascade");
+			assertEquals(pipelinesBefore, device.pipelineCount(), "no pipeline without a program");
+			assertEquals(1, shadow.getActiveShadowCasterCount(), "the maps are drawn");
+			assertEquals(1, loads[0], "the failure is remembered for the device, the program is not loaded again by each cascade");
+			shadow.release();
+		});
+		assertNull(failure, () -> "the checks failed: " + failure);
+		assertTrue(checked[0], "the checks ran");
+	}
+
+	/** release() gives back the maps of the pool and the depth program, and nothing is drawn afterwards. */
+	@Test
+	void releaseGivesBackTheTargetsAndTheDrawer() {
+		final boolean[] checked = { false };
+		final Scene[] scene = { null };
+		final List<String> log = new ArrayList<>();
+		final Throwable failure = runHeadless(context -> {
+			if (checked[0]) {
+				return;
+			}
+			final NullDevice device = (NullDevice) context.getRenderDevice();
+			if (scene[0] == null) {
+				scene[0] = makeScene(device, log);
+				return;
+			}
+			if (context.getFrame().index() < 2) {
+				return;
+			}
+			checked[0] = true;
+			final Environement env = scene[0].env();
+			final EngineShadow shadow = env.getEngineShadow();
+			final int cascades = shadow.getCascadeCount();
+			final RecordingFrame frame = new RecordingFrame(context.getFrame(), log);
+			shadow.renderMaps(new Camera(), device, frame);
+			assertEquals(cascades, env.currentPasses().pool().size(), "a target of the pool per cascade");
+			final List<GpuTexture> maps = new ArrayList<>();
+			for (int i = 0; i < cascades; i++) {
+				maps.add(shadow.getCascade(0, i).getResources().getDepthTexture());
+			}
+			final ShaderProgram program = frame.pipelines().get(0).state().program();
+			assertFalse(program.isDestroyed(), "the depth program is alive while the engine draws");
+
+			shadow.release();
+			assertEquals(0, env.currentPasses().pool().size(), "the targets of the maps left the pool");
+			for (final GpuTexture map : maps) {
+				assertTrue(map.isDestroyed(), "the map is given back");
+			}
+			assertTrue(program.isDestroyed(), "the depth program is given back with the drawer");
+			final long passes = device.passCount();
+			shadow.renderMaps(new Camera(), device, frame);
+			assertEquals(passes, device.passCount(), "a released engine draws no pass");
+			assertEquals(0, shadow.getActiveShadowCasterCount());
+		});
+		assertNull(failure, () -> "the checks failed: " + failure);
+		assertTrue(checked[0], "the checks ran");
+	}
+
+	/** A new resolution is a new generation of the target in the pool: the receivers and the cascades know the texture changed. */
+	@Test
+	void aResizeGivesTheTargetsANewGeneration() {
+		final boolean[] checked = { false };
+		final Throwable failure = runHeadless(context -> {
+			if (checked[0]) {
+				return;
+			}
+			checked[0] = true;
+			final NullDevice device = (NullDevice) context.getRenderDevice();
+			final Environement env = new Environement();
+			env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
+			env.getCelestialSystem().update(0L);
+			env.passes();
+			final EngineShadow shadow = env.getEngineShadow();
+			final RecordingFrame frame = new RecordingFrame(context.getFrame());
+			final String name = EngineShadow.targetName(0, 0);
+			shadow.renderMaps(new Camera(), device, frame);
+			final long first = env.currentPasses().pool().generation(name, null);
+			assertTrue(first > 0, "a made target has a generation");
+			shadow.renderMaps(new Camera(), device, frame);
+			assertEquals(first, env.currentPasses().pool().generation(name, null), "the same size keeps the generation");
+			shadow.setShadowMapResolution(shadow.getShadowMapResolution() / 2);
+			shadow.renderMaps(new Camera(), device, frame);
+			assertNotEquals(first, env.currentPasses().pool().generation(name, null), "a new size is a new texture, so a new generation");
 			shadow.release();
 		});
 		assertNull(failure, () -> "the checks failed: " + failure);

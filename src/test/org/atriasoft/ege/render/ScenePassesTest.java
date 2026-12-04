@@ -79,6 +79,33 @@ class ScenePassesTest {
 	}
 
 	@Test
+	void renderAheadAndRenderViewPairPerView() {
+		final ScenePasses passes = new ScenePasses.Builder().ahead("shadow", context -> {
+		}).build();
+		final NullDevice device = new NullDevice();
+		final SceneView main = ScenePassesTest.view("main", 320, 200);
+		final SceneView inset = ScenePassesTest.view("inset", 100, 100);
+		try (Frame frame = device.beginFrame()) {
+			passes.renderAhead(device, frame, main, 0);
+			passes.renderAhead(device, frame, main, 0);
+			final IllegalStateException refused = assertThrows(IllegalStateException.class, () -> passes.renderAhead(device, frame, inset, 0));
+			assertTrue(refused.getMessage().contains("main") && refused.getMessage().contains("inset"), refused.getMessage());
+			// a view drawn without renderAhead (its maps are drawn in its view) takes no part
+			passes.renderView(device, frame, inset, null, 0);
+			assertThrows(IllegalStateException.class, () -> passes.renderAhead(device, frame, inset, 0));
+			passes.renderView(device, frame, main, null, 0);
+			passes.renderAhead(device, frame, inset, 0);
+			passes.renderView(device, frame, inset, null, 0);
+			// the next frame never meets a renderAhead the frame before did not pair
+			passes.renderAhead(device, frame, main, 0);
+		}
+		try (Frame frame = device.beginFrame()) {
+			passes.renderAhead(device, frame, inset, 0);
+			passes.renderView(device, frame, inset, null, 0);
+		}
+	}
+
+	@Test
 	void aPassGetsTheFrameTheViewAndTheDelta() {
 		final List<PassContext> seen = new ArrayList<>();
 		final ScenePasses passes = new ScenePasses.Builder().ahead("a", seen::add).view("v", Step.OPAQUE, seen::add).build();
@@ -211,7 +238,9 @@ class ScenePassesTest {
 		final ScenePasses passes = new ScenePasses.Builder().add(ScenePassesTest.writer("s", Phase.AHEAD, ScenePassesTest.silhouette("s"))).build();
 		final NullDevice device = new NullDevice();
 		try (Frame frame = device.beginFrame()) {
-			passes.renderAhead(device, frame, ScenePassesTest.view("empty", 0, 0), 0);
+			final SceneView empty = ScenePassesTest.view("empty", 0, 0);
+			passes.renderAhead(device, frame, empty, 0);
+			passes.renderView(device, frame, empty, null, 0);
 			passes.renderAhead(device, frame, new SceneView("legacy", new Camera(), null, null), 0);
 		}
 		assertNull(passes.target("s", ScenePassesTest.view("empty", 0, 0)), "nothing made for a size of nothing");
@@ -233,8 +262,12 @@ class ScenePassesTest {
 				.build();
 		final NullDevice device = new NullDevice();
 		try (Frame frame = device.beginFrame()) {
-			passes.renderAhead(device, frame, ScenePassesTest.view("main", 320, 200), 0);
-			passes.renderAhead(device, frame, ScenePassesTest.view("inset", 100, 100), 0);
+			final SceneView main = ScenePassesTest.view("main", 320, 200);
+			final SceneView inset = ScenePassesTest.view("inset", 100, 100);
+			passes.renderAhead(device, frame, main, 0);
+			passes.renderView(device, frame, main, null, 0);
+			passes.renderAhead(device, frame, inset, 0);
+			passes.renderView(device, frame, inset, null, 0);
 		}
 		final RenderTarget map = passes.target("shadowMap.0.0", ScenePassesTest.view("main", 1, 1));
 		assertSame(map, passes.target("shadowMap.0.0", ScenePassesTest.view("inset", 1, 1)));
@@ -254,7 +287,9 @@ class ScenePassesTest {
 		final SceneView inset = ScenePassesTest.view("inset", 100, 60);
 		try (Frame frame = device.beginFrame()) {
 			passes.renderAhead(device, frame, main, 0);
+			passes.renderView(device, frame, main, null, 0);
 			passes.renderAhead(device, frame, inset, 0);
+			passes.renderView(device, frame, inset, null, 0);
 		}
 		assertEquals(2, passes.pool().size());
 		assertEquals(100, passes.target("s", inset).width());

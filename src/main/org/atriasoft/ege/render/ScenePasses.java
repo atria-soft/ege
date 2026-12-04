@@ -33,6 +33,10 @@ import org.slf4j.LoggerFactory;
  * dementia), and the view is finished once those are drawn. The owner calls {@code renderAfter} when its own draws are done;
  * a pass that needs the view resolved closes the pass of the view itself ({@link ViewPass#close()} is idempotent).</li>
  * </ol>
+ * {@link #renderAhead} and {@link #renderView} pair per view: the shadow maps of the engines are one set (a second view's
+ * {@code renderAhead} would overwrite the first one's), so a {@code renderAhead} of another view while one waits for its
+ * {@code renderView} in the same frame is refused ({@link IllegalStateException}); a view that is drawn without
+ * {@code renderAhead} (an inset: its maps are drawn in its view) does not take part.
  * The graph is checked when it is built ({@link Builder#build()}): a name read was written by a pass of an earlier phase or by an
  * earlier pass of {@link Phase#AHEAD}; only the {@link Phase#AFTER} passes read the finished view ({@link #VIEW_COLOR}); a pass of
  * {@link Phase#VIEW} writes the view alone (no named target: a view never reads a target of itself, which gale refuses at the draw
@@ -47,6 +51,10 @@ public final class ScenePasses {
 	private final List<ScenePass> passes;
 	private final Map<String, TargetSpec> specs = new HashMap<>();
 	private final TargetPool pool = new TargetPool();
+	/** The view whose {@link #renderAhead} waits for its {@link #renderView}, null when none does. */
+	private String aheadView;
+	/** The frame the waiting {@link #renderAhead} was made in: one of an earlier frame is forgotten. */
+	private long aheadFrame;
 
 	private ScenePasses(final List<ScenePass> passes) {
 		this.passes = passes;
@@ -245,10 +253,18 @@ public final class ScenePasses {
 	 * @param frame the frame being drawn, null outside one
 	 * @param view the view about to be drawn
 	 * @param deltaMilli the time since the last render
+	 * @throws IllegalStateException when another view of this frame ran its {@code renderAhead} and has not drawn its
+	 *             {@link #renderView} yet: the two share the maps of the shadow engine, pair them per view
 	 */
 	public void renderAhead(final RenderDevice device, final Frame frame, final SceneView view, final long deltaMilli) {
 		final boolean inFrame = device != null && frame != null;
 		if (inFrame) {
+			if (this.aheadView != null && this.aheadFrame == frame.index() && !this.aheadView.equals(view.name())) {
+				throw new IllegalStateException("renderAhead of the view " + view.name() + " while the view " + this.aheadView
+						+ " has run its renderAhead and not its renderView in this frame: they share the shadow maps, pair renderAhead and renderView per view");
+			}
+			this.aheadView = view.name();
+			this.aheadFrame = frame.index();
 			this.pool.dropAbsent(frame.index());
 		}
 		for (final ScenePass pass : this.passes) {
@@ -284,7 +300,7 @@ public final class ScenePasses {
 	/**
 	 * Record the steps of the {@link Phase#VIEW} phase into the open pass of the view, in the order of {@link Step} (the order of
 	 * declaration inside a step). The {@link Phase#AFTER} passes do not run here: the owner of the view draws after the steps
-	 * and calls {@link #renderAfter} when it is done.
+	 * and calls {@link #renderAfter} when it is done. Pairs with the {@link #renderAhead} of the same view.
 	 * @param device the device of the frame, null outside a frame
 	 * @param frame the frame being drawn, null outside one
 	 * @param view the view being drawn
@@ -292,6 +308,10 @@ public final class ScenePasses {
 	 * @param deltaMilli the time since the last render
 	 */
 	public void renderView(final RenderDevice device, final Frame frame, final SceneView view, final ViewPass pass, final long deltaMilli) {
+		if (this.aheadView != null && this.aheadView.equals(view.name())) {
+			// the maps drawn ahead are this view's: it is paired
+			this.aheadView = null;
+		}
 		final PassContext context = new PassContext(this, device, frame, view, pass, deltaMilli);
 		final List<ScenePass> steps = new ArrayList<>();
 		for (final ScenePass candidate : this.passes) {
@@ -339,6 +359,7 @@ public final class ScenePasses {
 
 	/** Give every target back ({@code destroyLater}). The graph can be used again: the targets are made at the next {@link #renderAhead}. */
 	public void release() {
+		this.aheadView = null;
 		this.pool.release();
 		LOGGER.debug("Scene passes released");
 	}

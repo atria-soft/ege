@@ -112,20 +112,29 @@ public final class ViewSet0 {
 
 	/**
 	 * Make the dummy shadow map, once per device: a depth target of 1x1 cleared to 1 in a pass of its own, so it must be called
-	 * outside any pass (before the view opens: {@code ScenePasses.renderAhead}).
+	 * outside any pass (before the view opens: {@code ScenePasses.renderAhead}). The dummy is kept only once its clear pass
+	 * closed: called inside a pass it throws and keeps nothing, the next call outside one makes and clears it.
 	 * @param device the device of the frame
 	 * @param frame the frame being drawn
+	 * @throws IllegalStateException inside a pass of the frame
 	 */
 	public void prepare(final RenderDevice device, final Frame frame) {
 		if (this.dummy != null && this.dummyDevice == device) {
 			return;
 		}
 		dropDummy();
-		this.dummy = RenderTarget.create(device, new RenderTargetDesc("viewSet0.dummyShadow", 1, 1, List.of(),
+		final RenderTarget made = RenderTarget.create(device, new RenderTargetDesc("viewSet0.dummyShadow", 1, 1, List.of(),
 				TextureFormat.DEPTH24, 1));
+		try {
+			frame.encoder().beginPass(new RenderPassDesc("viewSet0 dummy shadow map", List.of(),
+					new DepthAttachment(TextureView.of(made.depth()), LoadOp.CLEAR, StoreOp.STORE, 1.0f, null, null), null)).close();
+		} catch (final RuntimeException e) {
+			// inside a pass, for one: the map was not cleared, so it is not kept (the next prepare makes it again)
+			made.destroy();
+			throw e;
+		}
+		this.dummy = made;
 		this.dummyDevice = device;
-		frame.encoder().beginPass(new RenderPassDesc("viewSet0 dummy shadow map", List.of(),
-				new DepthAttachment(TextureView.of(this.dummy.depth()), LoadOp.CLEAR, StoreOp.STORE, 1.0f, null, null), null)).close();
 	}
 
 	private void dropDummy() {

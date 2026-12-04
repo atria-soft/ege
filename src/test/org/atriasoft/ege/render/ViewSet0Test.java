@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -19,16 +20,22 @@ import java.util.List;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
+import org.atriasoft.gale.render.ColorAttachment;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.GpuTexture;
+import org.atriasoft.gale.render.LoadOp;
 import org.atriasoft.gale.render.PixelRect;
+import org.atriasoft.gale.render.RenderPassDesc;
+import org.atriasoft.gale.render.RenderPassEncoder;
 import org.atriasoft.gale.render.RenderTarget;
 import org.atriasoft.gale.render.RenderTargetDesc;
 import org.atriasoft.gale.render.ResourceBinding;
 import org.atriasoft.gale.render.ResourceSet;
 import org.atriasoft.gale.render.SamplerDesc;
+import org.atriasoft.gale.render.StoreOp;
 import org.atriasoft.gale.render.TextureFormat;
 import org.atriasoft.gale.render.UniformData;
+import org.atriasoft.gale.render.WindowTarget;
 import org.atriasoft.gale.render.nil.NullDevice;
 import org.atriasoft.gale.render.shader.ViewScene;
 import org.junit.jupiter.api.Test;
@@ -151,6 +158,28 @@ class ViewSet0Test {
 			for (int i = 2; i < ViewScene.SHADOW_MAPS; i++) {
 				assertSame(dummy, textures.get(i));
 			}
+			assertEquals(ViewScene.SHADOW_MAPS, set0.maps(ViewSet0.Shadows.none()).size());
+		}
+	}
+
+	@Test
+	void prepareInsideAPassThrowsKeepsNothingAndClearsTheDummyWhenCalledAgainOutside() {
+		final NullDevice device = new NullDevice();
+		final ViewSet0 set0 = new ViewSet0();
+		try (Frame frame = device.beginFrame()) {
+			final WindowTarget window = frame.window();
+			final int pending = device.pendingDestroyCount();
+			final RenderPassEncoder held = frame.encoder().beginPass(new RenderPassDesc("held",
+					List.of(new ColorAttachment(window.color(), LoadOp.LOAD, StoreOp.STORE, null, null)), null, null));
+			assertThrows(IllegalStateException.class, () -> set0.prepare(device, frame), "a pass of its own cannot begin inside another one");
+			assertNull(set0.dummyMap(), "a dummy that was not cleared is not kept");
+			assertTrue(device.pendingDestroyCount() > pending, "the target made for it was given back (destroyLater)");
+			assertThrows(IllegalStateException.class, () -> set0.maps(ViewSet0.Shadows.none()), "still no dummy");
+			held.close();
+			final long passes = device.passCount();
+			set0.prepare(device, frame);
+			assertEquals(passes + 1, device.passCount(), "the dummy is made again and cleared to depth 1 in a pass of its own");
+			assertNotNull(set0.dummyMap());
 			assertEquals(ViewScene.SHADOW_MAPS, set0.maps(ViewSet0.Shadows.none()).size());
 		}
 	}

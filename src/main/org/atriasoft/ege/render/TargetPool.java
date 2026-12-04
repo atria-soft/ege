@@ -17,13 +17,13 @@ import org.slf4j.LoggerFactory;
  * The targets of a {@link ScenePasses}: one {@link RenderTarget} per {@link TargetSpec} written (per view name for the
  * targets of the size of the view), made at the first {@link #ensure}, resized by it ({@code destroyLater} of the old
  * textures: a frame in flight may still sample them), made again on another device, and given back by {@link #release()} or
- * when a view has not been seen for {@link #ABSENT_FRAMES} frames. Each target has a <b>generation</b> that changes whenever
+ * when a view has been absent for {@link #ABSENT_FRAMES} frames (see {@link #dropAbsent}). Each target has a <b>generation</b> that changes whenever
  * its textures were made again, so that the sets that sample it ({@link SetCache}) are made again too (lesson 3 of pilot 3 of R4,
  * gale/doc/RENDER_API.md section 8). Rendering thread only.
  */
 public final class TargetPool {
 	private static final Logger LOGGER = LoggerFactory.getLogger(TargetPool.class);
-	/** A view not drawn for this many frames gives its targets back. */
+	/** A view absent for this many frames in a row gives its targets back. */
 	public static final int ABSENT_FRAMES = 16;
 
 	private static final class Entry {
@@ -39,13 +39,23 @@ public final class TargetPool {
 		}
 	}
 
-	private final Map<String, Entry> entries = new HashMap<>();
+	/**
+	 * What an entry is held under: the name, and the view for a target of the size of the view (null for a fixed one). A record,
+	 * not a joined string: a fixed target named {@code a@v} and the target {@code a} of the view {@code v} are two keys.
+	 */
+	private record Key(String name, String view) {
+		String label() {
+			return this.view == null ? this.name : this.name + "@" + this.view;
+		}
+	}
+
+	private final Map<Key, Entry> entries = new HashMap<>();
 	private RenderDevice device;
 	/** Counts the (re)makes of any target: never repeats, even for a target made again from nothing. */
 	private long makes;
 
-	private static String key(final TargetSpec spec, final String view) {
-		return spec.size() instanceof TargetSize.OfView ? spec.name() + "@" + view : spec.name();
+	private static Key key(final TargetSpec spec, final String view) {
+		return new Key(spec.name(), spec.size() instanceof TargetSize.OfView ? view : null);
 	}
 
 	/**
@@ -65,7 +75,7 @@ public final class TargetPool {
 		}
 		final int w = spec.size() instanceof final TargetSize.Fixed fixed ? fixed.width() : width;
 		final int h = spec.size() instanceof final TargetSize.Fixed fixed ? fixed.height() : height;
-		final String key = TargetPool.key(spec, view);
+		final Key key = TargetPool.key(spec, view);
 		Entry entry = this.entries.get(key);
 		if (entry == null) {
 			if (w <= 0 || h <= 0) {
@@ -77,14 +87,14 @@ public final class TargetPool {
 		entry.lastSeen = frameIndex;
 		try {
 			if (entry.target == null) {
-				entry.target = RenderTarget.create(device, TargetPool.desc(device, spec, key, w, h));
+				entry.target = RenderTarget.create(device, TargetPool.desc(device, spec, key.label(), w, h));
 				entry.generation = ++this.makes;
 			} else if (entry.target.ensureSize(w, h)) {
 				entry.generation = ++this.makes;
 			}
 		} catch (final RuntimeException e) {
 			// a size or a format the device refuses: said once per attempt, the target does not exist (a reader finds none)
-			LOGGER.error("The target {} ({}x{}) cannot be made on this device", key, w, h, e);
+			LOGGER.error("The target {} ({}x{}) cannot be made on this device", key.label(), w, h, e);
 			this.entries.remove(key);
 		}
 	}
@@ -122,11 +132,11 @@ public final class TargetPool {
 	 * @return the target, null when it was not made
 	 */
 	public RenderTarget target(final String name, final String view) {
-		final Entry entry = this.entries.get(name + "@" + view);
+		final Entry entry = this.entries.get(new Key(name, view));
 		if (entry != null) {
 			return entry.target;
 		}
-		final Entry fixed = this.entries.get(name);
+		final Entry fixed = this.entries.get(new Key(name, null));
 		return fixed == null ? null : fixed.target;
 	}
 
@@ -137,9 +147,9 @@ public final class TargetPool {
 	 * @return the generation, 0 when there is no such target
 	 */
 	public long generation(final String name, final String view) {
-		Entry entry = this.entries.get(name + "@" + view);
+		Entry entry = this.entries.get(new Key(name, view));
 		if (entry == null) {
-			entry = this.entries.get(name);
+			entry = this.entries.get(new Key(name, null));
 		}
 		return entry == null || entry.target == null ? 0 : entry.generation;
 	}
@@ -153,7 +163,9 @@ public final class TargetPool {
 	}
 
 	/**
-	 * Give back the targets of the views not seen for {@link #ABSENT_FRAMES} frames (the fixed ones stay).
+	 * Give back the targets of the views that went {@link #ABSENT_FRAMES} frames or more without being seen (the fixed ones stay):
+	 * a view last seen at frame n keeps its targets through frame n + {@link #ABSENT_FRAMES} (16 frames absent), and gives them back
+	 * when frame n + 17 asks, which is also the frame it comes back in, before it makes them again.
 	 * @param frameIndex the index of the frame being drawn
 	 */
 	public void dropAbsent(final long frameIndex) {

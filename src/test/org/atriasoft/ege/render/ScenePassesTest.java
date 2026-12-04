@@ -3,6 +3,7 @@ package org.atriasoft.ege.render;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -303,6 +304,46 @@ class ScenePassesTest {
 		assertEquals(1, passes.pool().size());
 		assertNull(passes.target("s", inset));
 		assertNotNull(passes.target("s", main));
+	}
+
+	@Test
+	void aViewKeepsItsTargetsThroughSixteenAbsentFramesAndGivesThemBackAtTheNext() {
+		final ScenePasses passes = new ScenePasses.Builder().add(ScenePassesTest.writer("s", Phase.AHEAD, ScenePassesTest.silhouette("s"))).build();
+		final NullDevice device = new NullDevice();
+		final SceneView main = ScenePassesTest.view("main", 320, 200);
+		final SceneView inset = ScenePassesTest.view("inset", 100, 60);
+		try (Frame frame = device.beginFrame()) {
+			passes.renderAhead(device, frame, inset, 0);
+			passes.renderView(device, frame, inset, null, 0);
+		}
+		// absent for 16 frames (ABSENT_FRAMES): still there
+		for (int i = 0; i < TargetPool.ABSENT_FRAMES; i++) {
+			try (Frame frame = device.beginFrame()) {
+				passes.renderAhead(device, frame, main, 0);
+				passes.renderView(device, frame, main, null, 0);
+			}
+		}
+		assertNotNull(passes.target("s", inset), "16 absent frames: kept");
+		try (Frame frame = device.beginFrame()) {
+			passes.renderAhead(device, frame, main, 0);
+			passes.renderView(device, frame, main, null, 0);
+		}
+		assertNull(passes.target("s", inset), "the next frame gives it back");
+	}
+
+	@Test
+	void aFixedTargetNamedLikeAnOfViewKeyIsNotTheTargetOfThatView() {
+		final ScenePasses passes = new ScenePasses.Builder().add(ScenePassesTest.writer("fixed", Phase.AHEAD, ScenePassesTest.shadowMap("a@v", 64)))
+				.add(ScenePassesTest.writer("ofView", Phase.AHEAD, ScenePassesTest.silhouette("a"))).build();
+		final NullDevice device = new NullDevice();
+		final SceneView view = ScenePassesTest.view("v", 320, 200);
+		try (Frame frame = device.beginFrame()) {
+			passes.renderAhead(device, frame, view, 0);
+		}
+		assertEquals(2, passes.pool().size(), "two targets: the fixed a@v and the target a of the view v");
+		assertEquals(64, passes.target("a@v", view).width());
+		assertEquals(320, passes.target("a", view).width());
+		assertNotSame(passes.target("a@v", view), passes.target("a", view));
 	}
 
 	@Test

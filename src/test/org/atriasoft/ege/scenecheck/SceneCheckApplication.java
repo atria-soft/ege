@@ -64,6 +64,11 @@ public final class SceneCheckApplication extends GaleApplication {
 			if (frame == null) {
 				throw new IllegalStateException("onDraw without a frame of the device");
 			}
+			if (this.drawn == 0) {
+				// the picture is only reproducible on the software OpenGL of Mesa: tools/scene-check.sh reads this line
+				System.out.println("scene-check-run: GL_RENDERER=" + context.getRenderDevice().capabilities().deviceName());
+				System.out.flush();
+			}
 			drawScene();
 			this.drawn++;
 			if (this.drawn == SceneCheckApplication.FRAMES) {

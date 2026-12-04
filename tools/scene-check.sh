@@ -12,6 +12,7 @@
 # X server (Xvfb, picked with -displayfd: safe in parallel) with the software OpenGL of Mesa (llvmpipe): the same pictures on
 # every machine. Programs: the legacy ones of the samples of ege (src/testResources/resources/sceneCheck). The Vulkan mode
 # (--backend vulkan, headless, lavapipe, one tolerance per scene) comes with lot R4.3h of the doc.
+# A scene that is not drawn by llvmpipe (the GL_RENDERER line of its log) fails: the references are its pixels.
 # Needs a build of the module with its test classes (mvn -o test-compile), Xvfb and ImageMagick's compare.
 # Exit status: 0 when every scene passed (or was recorded), 1 otherwise, 2 for a wrong use or a missing tool.
 #
@@ -119,6 +120,11 @@ draw() {
 	fi
 	if [ ! -s "$file" ]; then
 		echo "  no picture was written (see $log)" >&2
+		return 1
+	fi
+	# the pictures are the ones of llvmpipe: a graphics card (or another driver) draws other pixels
+	if ! grep -q "^scene-check-run: GL_RENDERER=.*llvmpipe" "$log"; then
+		echo "  the scene was not drawn by llvmpipe: $(grep -m1 '^scene-check-run: GL_RENDERER=' "$log" || echo 'no GL_RENDERER line') (see $log)" >&2
 		return 1
 	fi
 	if grep -q "Exception\|Error:\|ERROR" "$log"; then

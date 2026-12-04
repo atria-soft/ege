@@ -21,10 +21,11 @@
 # gale's tools/render-api-check.sh --backend vulkan), with the window of 1 sample (-Dgale.vk.windowSamples=1: the GL window of
 # Xvfb has 1), under -Dgale.debug=true (the validation layer with its synchronization validation: 0 message required, from the
 # instance to its destruction) then without (the same picture required, to the pixel), compared with the OpenGL reference
-# within VULKAN_TOLERANCE; then with the default 4 samples, debug and not, compared with the 1-sample picture within
-# VULKAN_4_SAMPLES (at most and at least: a picture of 4 samples that is the one of 1 sample fails, and so does a log that
-# does not say 4 samples). The pictures go to OUTDIR/vulkan-s1-true, -s1-false, -s4-true, -s4-false. Only compare: the
-# references are OpenGL's. A scene whose log has no VK_DEVICE=...llvmpipe line (lavapipe's name) fails.
+# region by region (VULKAN_REGIONS, VULKAN_REST: masks for what the two drivers draw differently, a histogram cap for the rest);
+# then with the default 4 samples, debug and not, compared with the 1-sample picture within VULKAN_4_SAMPLES (at most and at
+# least: a picture of 4 samples that is the one of 1 sample fails, and so does a log that does not say 4 samples). The pictures
+# go to OUTDIR/vulkan-s1-true, -s1-false, -s4-true, -s4-false. Only compare: the references are OpenGL's. A scene whose log has
+# no VK_DEVICE=...llvmpipe line (lavapipe's name) fails.
 # A pixel differs when one of its channels (red, green, blue, alpha) differs by more than SCENE_FUZZ % of the range of a
 # channel; each counts once, however far apart. Not compare -metric AE: ImageMagick 7 weighs each pixel by its difference
 # there (20 pixels one level apart give 0.026), which hid such pixels until 2026-12-04. The diff image is the reference
@@ -86,6 +87,130 @@ differ() {
 	echo "$count $levels"
 }
 
+# diffmap REFERENCE CURRENT FILE: writes FILE (a MIFF picture of floats) of which each pixel is the largest difference of a
+# channel of the two pictures, from 0 to 1 (levels / 255): what differ measures, kept to count the pixels by region.
+# Returns 1 with the reason when the two pictures cannot be compared.
+diffmap() {
+	local sizes out
+	sizes=$(magick identify -format '%wx%h ' "$1" "$2" 2>&1) || { echo "cannot compare: $(head -1 <<< "$sizes")"; return 1; }
+	read -r -a sizes <<< "$sizes"
+	if [ ${#sizes[@]} -ne 2 ] || [ "${sizes[0]}" != "${sizes[1]}" ]; then
+		echo "cannot compare: the pictures are ${sizes[*]}"
+		return 1
+	fi
+	out=$(magick \( "$1" -colorspace sRGB -alpha set -separate +append \) \
+		\( "$2" -colorspace sRGB -alpha set -separate +append \) \
+		-compose difference -composite -crop 4x1@ +repage -evaluate-sequence max "miff:$3" 2>&1) || { echo "cannot compare: $(head -1 <<< "$out")"; return 1; }
+}
+
+# pixels_at_least MAP MASK LEVELS: how many pixels of the white of MASK differ by at least LEVELS levels in MAP (diffmap)
+pixels_at_least() {
+	magick "$1" "$2" -compose multiply -composite -threshold "$(awk -v levels="$3" 'BEGIN { printf "%.6f", (levels - 0.5) / 255 * 100 }')%" \
+		-format '%[fx:round(mean*w*h)]' info:
+}
+
+# largest_in MAP MASK: the largest difference, in levels, in the white of MASK
+largest_in() {
+	magick "$1" "$2" -compose multiply -composite -format '%[fx:round(maxima*255)]' info:
+}
+
+# region_mask KIND ARGS REFERENCE CURRENT FILE: writes FILE (8-bit grey), white inside the region:
+#   rect X0,Y0,X1,Y1/X0,Y0,X1,Y1   the rectangles, corners included (pixels, origin at the top left)
+#   colors R,G,B/R,G,B the pixels that have one of these exact colours (0 to 255) in the reference or in the current picture,
+#                      and their eight neighbours: the thin lines a driver draws one pixel apart
+region_mask() {
+	local kind=$1 args=$2 reference=$3 current=$4 file=$5 size x0 y0 x1 y1 rectangle picture color r g b
+	size=$(magick identify -format '%wx%h' "$reference") || return 1
+	case "$kind" in
+		rect)
+			magick -size "$size" xc:black -colorspace Gray -depth 8 "$file" || return 1
+			for rectangle in ${args//\// }; do
+				IFS=, read -r x0 y0 x1 y1 <<< "$rectangle"
+				magick "$file" -fill white -draw "rectangle $x0,$y0 $x1,$y1" -depth 8 "$file" || return 1
+			done
+			;;
+		colors)
+			magick -size "$size" xc:black -colorspace Gray -depth 8 "$file" || return 1
+			for picture in "$reference" "$current"; do
+				for color in ${args//\// }; do
+					IFS=, read -r r g b <<< "$color"
+					magick "$picture" -colorspace sRGB -alpha off \
+						-fx "(abs(r*255-$r)<0.5 && abs(g*255-$g)<0.5 && abs(b*255-$b)<0.5) ? 1 : 0" -colorspace Gray "$file" \
+						-compose lighten -composite -depth 8 "$file" || return 1
+				done
+			done
+			magick "$file" -morphology dilate square:1 "$file" || return 1
+			;;
+		*)
+			echo "unknown region kind '$kind'" >&2
+			return 1
+			;;
+	esac
+}
+
+# within_regions NAME REFERENCE CURRENT REGIONS REST: compares two pictures (fuzz 0) by region; 0 when every region and the rest
+# hold. Prints PASS or FAIL with the counts, the diff image beside CURRENT on failure.
+#   REGIONS  "NAME|KIND|ARGS|PIXELS|LEVELS;..." (region_mask): at most PIXELS pixels of the region differ at all, by at most
+#            LEVELS levels. A pixel belongs to the first region that holds it; what no region holds is the rest.
+#   REST     "N1 N2 N3 N6 N11": outside the regions, at most N1 pixels differ by 1 level or more, N2 by 2 or more, N3 by 3 or
+#            more, N6 by 6 or more, N11 by 11 or more (a histogram cap: a few pixels of one level above the common ones)
+within_regions() {
+	local name=$1 reference=$2 current=$3 regions=$4 rest=$5 work map remaining raw mask diff size result
+	local list=() caps=() thresholds=(1 2 3 6 11) region rname kind args pixels levels count largest i status=0 summary=""
+	diff="${current%.png}-diff.png"
+	rm -f "$diff"
+	work=$(mktemp -d) || return 2
+	map="$work/map.miff"
+	if ! result=$(diffmap "$reference" "$current" "$map"); then
+		echo "FAIL     $name ($result)"
+		rm -rf "$work"
+		return 1
+	fi
+	remaining="$work/remaining.png"
+	raw="$work/raw.png"
+	mask="$work/mask.png"
+	size=$(magick identify -format '%wx%h' "$reference")
+	magick -size "$size" xc:white -colorspace Gray -depth 8 "$remaining"
+	IFS=';' read -r -a list <<< "$regions"
+	for region in "${list[@]}"; do
+		[ -n "$region" ] || continue
+		IFS='|' read -r rname kind args pixels levels <<< "$region"
+		if ! region_mask "$kind" "$args" "$reference" "$current" "$raw"; then
+			echo "FAIL     $name (the region $rname could not be made)"
+			rm -rf "$work"
+			return 1
+		fi
+		magick "$remaining" "$raw" -compose multiply -composite "$mask"
+		count=$(pixels_at_least "$map" "$mask" 1)
+		largest=$(largest_in "$map" "$mask")
+		summary+="$rname $count/$pixels px, largest $largest/$levels; "
+		if [ "$count" -gt "$pixels" ] || [ "$largest" -gt "$levels" ]; then
+			summary+="[$rname OVER] "
+			status=1
+		fi
+		magick "$remaining" \( "$raw" -negate \) -compose multiply -composite "$remaining"
+	done
+	read -r -a caps <<< "$rest"
+	summary+="outside: "
+	for i in "${!thresholds[@]}"; do
+		count=$(pixels_at_least "$map" "$remaining" "${thresholds[$i]}")
+		summary+=">=${thresholds[$i]} level $count/${caps[$i]}, "
+		if [ "$count" -gt "${caps[$i]}" ]; then
+			summary+="[>=${thresholds[$i]} OVER] "
+			status=1
+		fi
+	done
+	summary=${summary%, }
+	rm -rf "$work"
+	if [ "$status" -eq 0 ]; then
+		echo "PASS     $name ($summary)"
+		return 0
+	fi
+	FUZZ=0 differ "$reference" "$current" "$diff" > /dev/null
+	echo "FAIL     $name ($summary): $diff"
+	return 1
+}
+
 # tolerance SCENE RULE...: "PIXELS LEVELS LEAST" of the rule of SCENE (SCENE:PIXELS:LEVELS:LEAST), "0 0 0" without one
 tolerance() {
 	local scene=$1 rule fields
@@ -123,7 +248,7 @@ within() {
 	return 1
 }
 
-# selftest: differ and within on synthetic pictures; 0 when every count is right.
+# selftest: differ, within and within_regions on synthetic pictures; 0 when every count is right.
 selftest() {
 	local dir failed=0 points=() i
 	dir=$(mktemp -d) || return 2
@@ -165,6 +290,15 @@ selftest() {
 		# more pixels than six digits: all of them one level apart
 		magick -size 1500x1000 xc:'#0080FE' wide.png
 		magick -size 1500x1000 xc:'#0080FF' wide1.png
+		# the regions: 3 pixels 100 levels apart inside the rectangle 2,2,5,5; one pixel 2 levels apart, one 10 levels, two 1
+		# level apart, all outside it; a red line of 3 pixels, the same line one row down, and a 2-level pixel far from both
+		magick base.png +antialias -fill '#6480FE' -draw 'point 3,3 point 4,3 point 4,4' inside.png
+		magick base.png +antialias -fill '#0280FE' -draw 'point 20,20' two.png
+		magick base.png +antialias -fill '#0A80FE' -draw 'point 20,20' ten.png
+		magick base.png +antialias -fill '#0180FE' -draw 'point 20,20 point 22,20' ones.png
+		magick base.png +antialias -fill '#FF0000' -draw 'point 10,10 point 11,10 point 12,10' line.png
+		magick base.png +antialias -fill '#FF0000' -draw 'point 10,11 point 11,11 point 12,11' line_down.png
+		magick line_down.png +antialias -fill '#0280FE' -draw 'point 10,20' line_down_two.png
 	) || { echo "FAIL  the synthetic pictures could not be made"; rm -rf "$dir"; return 1; }
 	selftest_case "the same picture" 0 base.png base.png "0 0"
 	selftest_case "20 pixels 1 level apart" 0 base.png red1.png "20 1"
@@ -195,12 +329,38 @@ selftest() {
 			failed=1
 		fi
 	}
+	local pic="$dir/cur.png" r="$dir/base.png"
+	# regions: a rectangle, histogram caps outside (N1 N2 N3 N6 N11), the same pictures within_regions reads
+	local box='box|rect|2,2,5,5|5|255'
+	selftest_status "regions, the same picture" 0 within_regions t "$r" "$r" "$box" "0 0 0 0 0"
+	cp "$dir/inside.png" "$pic"
+	selftest_status "regions, 3 pixels 100 levels apart inside the rectangle (at most 5)" 0 within_regions t "$r" "$pic" "$box" "0 0 0 0 0"
+	selftest_status "regions, the same, at most 2 pixels in the rectangle" 1 within_regions t "$r" "$pic" 'box|rect|2,2,5,5|2|255' "0 0 0 0 0"
+	selftest_status "regions, the same, at most 50 levels in the rectangle" 1 within_regions t "$r" "$pic" 'box|rect|2,2,5,5|5|50' "0 0 0 0 0"
+	selftest_status "regions, the same, without the rectangle (3 pixels at 100 levels outside, 2 allowed)" 1 within_regions t "$r" "$pic" "" "2 2 2 2 2"
+	cp "$dir/two.png" "$pic"
+	selftest_status "regions, 1 pixel 2 levels apart outside the rectangle, no pixel above 1 level allowed" 1 within_regions t "$r" "$pic" "$box" "9 0 0 0 0"
+	selftest_status "regions, the same, 1 pixel at 2 levels allowed" 0 within_regions t "$r" "$pic" "$box" "1 1 0 0 0"
+	cp "$dir/ten.png" "$pic"
+	selftest_status "regions, 1 pixel 10 levels apart, none at 6 levels or more allowed" 1 within_regions t "$r" "$pic" "$box" "9 9 9 0 0"
+	selftest_status "regions, the same, 1 at 6 levels or more allowed, none at 11" 0 within_regions t "$r" "$pic" "$box" "1 1 1 1 0"
+	cp "$dir/ones.png" "$pic"
+	selftest_status "regions, 2 pixels 1 level apart, 1 allowed" 1 within_regions t "$r" "$pic" "$box" "1 0 0 0 0"
+	selftest_status "regions, the same, 2 allowed, none above 1 level" 0 within_regions t "$r" "$pic" "$box" "2 0 0 0 0"
+	local line='line|colors|255,0,0|20|255'
+	selftest_status "regions, a red line one row down: the colour region holds both rows" 0 within_regions t "$dir/line.png" "$dir/line_down.png" "$line" "0 0 0 0 0"
+	selftest_status "regions, the same, a 2-level pixel far from the line" 1 within_regions t "$dir/line.png" "$dir/line_down_two.png" "$line" "9 0 0 0 0"
+	selftest_status "regions, the same, that pixel allowed" 0 within_regions t "$dir/line.png" "$dir/line_down_two.png" "$line" "1 1 0 0 0"
+	selftest_status "regions, a line that is gone (at most 2 pixels of it may differ)" 1 within_regions t "$dir/line.png" "$r" 'line|colors|255,0,0|2|255' "0 0 0 0 0"
+	selftest_status "regions, the same line gone, 6 allowed" 0 within_regions t "$dir/line.png" "$r" 'line|colors|255,0,0|6|255' "0 0 0 0 0"
+	selftest_status "regions, a pixel in two regions counts in the first" 0 within_regions t "$r" "$dir/inside.png" 'a|rect|2,2,5,5|5|255;b|rect|0,0,63,31|0|0' "0 0 0 0 0"
+	selftest_status "regions, pictures of two sizes" 1 within_regions t "$r" "$dir/narrow.png" "$box" "0 0 0 0 0"
 	# within: at most and at least
-	selftest_status "within, 20 pixels 1 level apart, at most 30, at least 5" 0 within t "$dir/base.png" "$dir/red1.png" 30 1 5
-	selftest_status "within, the same, at least 25" 1 within t "$dir/base.png" "$dir/red1.png" 30 1 25
-	selftest_status "within, the same picture, at least 5 (4 samples that look like 1)" 1 within t "$dir/base.png" "$dir/base.png" 30 1 5
-	selftest_status "within, the same picture, no least" 0 within t "$dir/base.png" "$dir/base.png" 30 1
-	selftest_status "within, 20 pixels, at most 10" 1 within t "$dir/base.png" "$dir/red1.png" 10 1
+	selftest_status "within, 20 pixels 1 level apart, at most 30, at least 5" 0 within t "$r" "$dir/red1.png" 30 1 5
+	selftest_status "within, the same, at least 25" 1 within t "$r" "$dir/red1.png" 30 1 25
+	selftest_status "within, the same picture, at least 5 (4 samples that look like 1)" 1 within t "$r" "$r" 30 1 5
+	selftest_status "within, the same picture, no least" 0 within t "$r" "$r" 30 1
+	selftest_status "within, 20 pixels, at most 10" 1 within t "$r" "$dir/red1.png" 10 1
 	# the diff image: red where the pixels differ, the faded reference elsewhere
 	FUZZ=0
 	differ "$dir/base.png" "$dir/red1.png" "$dir/diff.png" > /dev/null
@@ -231,20 +391,47 @@ case "$BACKEND" in
 	vulkan) [ "$MODE" = compare ] || { echo "scene-check: --backend vulkan only compares (the references are OpenGL's)" >&2; exit 2; } ;;
 	*) echo "scene-check: unknown backend '$BACKEND' (gl or vulkan)" >&2; exit 2 ;;
 esac
-# The tolerances of the Vulkan pictures (lavapipe), measured in lot R4.3h (gale/doc/RENDER_R4.md section 8.10), as
-# SCENE:PIXELS:LEVELS (at most PIXELS pixels differ, by at most LEVELS levels of 8 bits in a channel, fuzz 0):
-# - against the OpenGL reference (llvmpipe), 1 sample each: texels filtered one level apart by the two drivers (most of the
-#   pixels of every scene, 1 level, scattered); the texels at the edges of the faces of the cube map (skybox, 755 of its 843
-#   pixels in the sky band: GL never enables the seamless cube filtering, Vulkan always filters across the faces; 1 to 4
-#   levels); lines whose centre falls on a pixel boundary (debug: the near line of the grid one row up, a few pixels of the
-#   wireframes, up to 221 levels: line rasterization rules differ, and the window of Vulkan is drawn with a negative
-#   viewport); and four bands of shadow edge (debug, up to 10 levels: texels at the edges of the casters in the shadow map,
-#   whose ties fall the other way in an off-screen target, row 0 at the bottom, under Vulkan's top-left rule);
-# - 4 samples against 1: the edges of the geometry, resolved over 4 samples (up to 142 levels).
-VULKAN_TOLERANCE=(materials:341:10 skybox:843:4 postprocess:291:10 debug:2279:221)
-# SCENE:MOST PIXELS:MOST LEVELS:LEAST PIXELS: the most carries a headroom of about 5 %, the least is half the measured count (a
-# window that did not get its 4 samples draws the 1-sample picture, 0 pixel apart). Measured 1335 / 142 levels (materials),
-# 1071 / 70 (skybox), 971 / 73 (postprocess), 11058 / 202 (debug).
+# The tolerances of the Vulkan pictures (lavapipe), measured in lot R4.3h and its review (gale/doc/RENDER_R4.md section
+# 8.10). The pictures are deterministic: the bulk of pixels at 1 level carries a headroom of about 10 % (another build of
+# Mesa filters a few texels differently), the regions a few percent, but the pixels at 2 levels or more are counted as they
+# are, with no headroom: each is an individual pixel, and one more of them is a new difference, not a drift.
+#
+# 1 sample against the OpenGL reference (llvmpipe), fuzz 0, region by region: VULKAN_REGIONS_scene is
+# "NAME|KIND|ARGS|PIXELS|LEVELS;..." (within_regions: at most PIXELS pixels of the region differ, by at most LEVELS levels),
+# VULKAN_REST_scene is "N1 N2 N3 N6 N11" (outside the regions, at most N1 pixels at 1 level or more, N2 at 2 or more, N3 at
+# 3 or more, N6 at 6 or more, N11 at 11 or more). Measured, with what each is:
+# - everywhere: about 300 pixels at 1 level, scattered (texels the two drivers filter one level apart), and a handful of
+#   isolated pixels at 2 to 10 levels on the cracks of the ground texture: at (606, 348), the 10-level pixel of materials and
+#   of postprocess, the Vulkan pixel is the colour of its left neighbour exactly (141, 107, 69), the OpenGL one that of its
+#   right neighbour (144, 114, 79): the texture coordinate lands on a texel boundary and the drivers pick the texel on
+#   either side, the texels there being 10 levels apart (a crack). Not a shadow: the three channels do not change in the same
+#   ratio, and such pixels (4 at 2 levels or more) remain with no shadow caster at all in debug.
+# - materials: 341 pixels (336 at 1 level, 3 at 2, 1 at 3, 1 at 10), no region: 375 at 1 level or more, 5, 2, 1, 0;
+# - postprocess: 291 (289 at 1, 1 at 3, 1 at 10), no region: 320, 2, 2, 1, 0;
+# - skybox: 843, of which 755 in the sky band (the seam, y < 90, at most 1 level: the texels at the edges of the faces of the
+#   cube map, which Vulkan always filters across the faces and GL never does, GL_TEXTURE_CUBE_MAP_SEAMLESS is never enabled)
+#   and 88 on the ground, 4 of them at 2 to 4 levels (ground cracks): the band 830 pixels, 2 levels; outside 100, 4, 2, 0, 0;
+# - debug: 2279, of which 1049 on the lines (the red grid, the magenta wireframe, the yellow debug line: lines of one pixel
+#   whose rasterization rules differ, the near line of the grid is drawn on row 277 by Vulkan and 278 by OpenGL, and the
+#   wireframes lose or gain isolated pixels: up to 221 levels; the region is the pixels of these exact colours in either
+#   picture and their neighbours, and a missing line would make about 7000 differing pixels: 1150 pixels), 46 in the
+#   thumbnail of the first shadow map (up to 18 levels: the 1-texel lines the grid casts in the map are drawn on neighbouring
+#   texels, 0.7 % of them: 55 pixels, 22 levels), 869 in the four bands of shadow on the ground (up to 18 levels: the shadows
+#   of the same grid lines, one texel of the map moving a PCF sample: 960 pixels, 20 levels), and 315 outside, of which 12 at 2
+#   to 10 levels (ground cracks, and 8 isolated samples of the same thin shadows): 345, 12, 10, 8, 0. The cubes and the ground
+#   cast the same shadow map to the texel: with the grid out of the casters, no texel of the three maps is apart by more than
+#   64 units of a 24-bit depth, and the bands are gone (section 8.10).
+VULKAN_REGIONS_materials=""
+VULKAN_REST_materials="375 5 2 1 0"
+VULKAN_REGIONS_skybox="seam|rect|0,0,639,89|830|2"
+VULKAN_REST_skybox="100 4 2 0 0"
+VULKAN_REGIONS_postprocess=""
+VULKAN_REST_postprocess="320 2 2 1 0"
+VULKAN_REGIONS_debug="lines|colors|255,0,0/255,26,204/255,255,0|1150|255;thumbnail|rect|350,0,949,529|55|22;bands|rect|274,116,296,127/263,138,293,148/116,148,154,166/261,285,313,317|960|20"
+VULKAN_REST_debug="345 12 10 8 0"
+# 4 samples against 1: the edges of the geometry, resolved over 4 samples. SCENE:MOST PIXELS:MOST LEVELS:LEAST PIXELS (the
+# least is half the measured count: a window that did not get its 4 samples draws the 1-sample picture, 0 pixel apart).
+# Measured 1335 / 142 levels (materials), 1071 / 70 (skybox), 971 / 73 (postprocess), 11058 / 202 (debug).
 VULKAN_4_SAMPLES=(materials:1400:147:667 skybox:1130:75:535 postprocess:1020:78:485 debug:11620:207:5529)
 [ ${#SCENES[@]} -gt 0 ] || read -r -a SCENES <<< "$KNOWN_SCENES"
 for scene in "${SCENES[@]}"; do
@@ -386,7 +573,7 @@ draw() {
 
 # vulkan_scene SCENE: the scene on lavapipe, 1 then 4 samples, debug and not; 0 when every check passed.
 vulkan_scene() {
-	local scene=$1 samples debug dir log status=0 pixels levels least
+	local scene=$1 samples debug dir log status=0 pixels levels least regions rest
 	for samples in 1 4; do
 		for debug in true false; do
 			dir="$OUT/vulkan-s$samples-$debug"
@@ -413,8 +600,9 @@ vulkan_scene() {
 				fi
 			fi
 			if [ "$samples" = 1 ]; then
-				read -r pixels levels <<< "$(tolerance "$scene" "${VULKAN_TOLERANCE[@]}")"
-				within "$scene on Vulkan, 1 sample, debug $debug, against OpenGL" "$REF_DIR/$scene.png" "$dir/$scene.png" "$pixels" "$levels" || status=1
+				regions=VULKAN_REGIONS_$scene
+				rest=VULKAN_REST_$scene
+				within_regions "$scene on Vulkan, 1 sample, debug $debug, against OpenGL" "$REF_DIR/$scene.png" "$dir/$scene.png" "${!regions}" "${!rest}" || status=1
 			else
 				read -r pixels levels least <<< "$(tolerance "$scene" "${VULKAN_4_SAMPLES[@]}")"
 				within "$scene on Vulkan, 4 samples, debug $debug, against 1 sample" "$OUT/vulkan-s1-$debug/$scene.png" "$dir/$scene.png" "$pixels" "$levels" "$least" || status=1

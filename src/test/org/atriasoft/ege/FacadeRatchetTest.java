@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
  * A third counter (gale/doc/RENDER_R4.md section 1.1, lot R4.3a) counts what the first two do not see, the hidden legacy uses:
  * the imports of {@code org.atriasoft.gale.backend3d} (the facade's types: {@code OpenGL.RenderMode}, {@code OpenGL.Flag},
  * {@code VertexArray}...), the by-name uniform API of {@code ResourceProgram} ({@code uniformMatrix}, {@code uniformFloat},
- * {@code uniformInt}, {@code uniformVector}, {@code uniformColor}, {@code setTexture}) and {@code ResourceColored3DObject}.
+ * {@code uniformInt}, {@code uniformVector}, {@code uniformColor}, {@code setTexture*}, {@code getUniform}, {@code checkIdValidity}) and {@code ResourceColored3DObject}.
  * Their goal is 0 with the end of lot R4, as the other two.
  */
 class FacadeRatchetTest {
@@ -50,18 +50,28 @@ class FacadeRatchetTest {
 	 */
 	private static final int GL_INTEROP_CEILING = 2;
 	/**
-	 * Hidden legacy uses allowed (see the class comment): 115 measured at lot R4.3a (49 imports of {@code gale.backend3d}, 63
-	 * calls of the by-name uniform API, 3 uses of {@code ResourceColored3DObject}), debt that lots R4.3b to R4.3g remove file by
-	 * file. The {@code getUniform} lookups of the by-name API (47) are not counted: they go with its calls.
+	 * Hidden legacy uses allowed (see the class comment): 161 measured with the pattern of loader3d's ratchet (49 imports of
+	 * {@code gale.backend3d}, 3 uses of {@code ResourceColored3DObject}, 109 by-name calls: {@code uniform*}, {@code setTexture*},
+	 * {@code getUniform}, {@code checkIdValidity}, in the files that name a {@code ResourceProgram}), debt that lots R4.3b to R4.3g
+	 * remove file by file. It was 115 with the first pattern of lot R4.3a, which missed {@code setTexture1}, {@code setTexture2D*}
+	 * and {@code getUniform} and a space before the parenthesis.
 	 */
-	private static final int HIDDEN_CEILING = 115;
+	private static final int HIDDEN_CEILING = 161;
 
 	/** An import statement: the names it brings in are not uses, only the code that follows is. */
 	private static final Pattern IMPORT = Pattern.compile("\\bimport\\s[^;]*;");
 	/** An import of a type of the facade's package, nested types and static imports included. */
 	private static final Pattern BACKEND3D_IMPORT = Pattern.compile("\\bimport\\s+(?:static\\s+)?org\\.atriasoft\\.gale\\.backend3d\\.[^;]*;");
-	/** The by-name API of {@code ResourceProgram}: uniform writers and the texture binders (not {@code uniform(name)} of the render API). */
-	private static final Pattern BY_NAME_UNIFORMS = Pattern.compile("\\.(?:uniform(?:Matrix|Float|Int|Vector|Color)\\w*|setTexture0?)\\(");
+	/** A program, in a file that uses one. */
+	private static final Pattern PROGRAM = Pattern.compile("(?<![\\w$])ResourceProgram(?![\\w$])");
+	/** The by-name API of {@code ResourceProgram}: uniform writers, texture binders and lookups (not {@code uniform(name)} of the render API). */
+	private static final String BY_NAME = "(?:uniform(?:Matrix|Float|Int|Vector|Color)\\w*|setTexture\\w*|getUniform|checkIdValidity)";
+	private static final Pattern BY_NAME_UNIFORMS = Pattern.compile("\\." + BY_NAME + "\\s*\\(");
+	/**
+	 * The same, called on a program reached through a getter ({@code x.getProgram().uniformFloat(...)}), in a file that never names
+	 * {@code ResourceProgram}: the limit of a count that does not resolve types.
+	 */
+	private static final Pattern BY_NAME_UNIFORMS_OF_GETTER = Pattern.compile("\\.get\\w*Program\\w*\\s*\\(\\s*\\)\\s*\\." + BY_NAME + "\\s*\\(");
 	/** The facade's debug drawer. */
 	private static final Pattern COLORED_3D_OBJECT = Pattern.compile("(?<![\\w$])ResourceColored3DObject(?![\\w$])");
 
@@ -142,8 +152,14 @@ class FacadeRatchetTest {
 	 * calls and the debug drawer (in the body, imports left out).
 	 */
 	static int hidden(final String code, final String body) {
-		return FacadeRatchetTest.count(FacadeRatchetTest.BACKEND3D_IMPORT, code) + FacadeRatchetTest.count(FacadeRatchetTest.BY_NAME_UNIFORMS, body)
-				+ FacadeRatchetTest.count(FacadeRatchetTest.COLORED_3D_OBJECT, body);
+		int hidden = FacadeRatchetTest.count(FacadeRatchetTest.BACKEND3D_IMPORT, code) + FacadeRatchetTest.count(FacadeRatchetTest.COLORED_3D_OBJECT, body);
+		// the same pattern as loader3d's: any by-name call in a file that names a ResourceProgram, only those on a program getter elsewhere
+		if (FacadeRatchetTest.PROGRAM.matcher(body).find()) {
+			hidden += FacadeRatchetTest.count(FacadeRatchetTest.BY_NAME_UNIFORMS, body);
+		} else {
+			hidden += FacadeRatchetTest.count(FacadeRatchetTest.BY_NAME_UNIFORMS_OF_GETTER, body);
+		}
+		return hidden;
 	}
 
 	@Test
@@ -221,12 +237,23 @@ class FacadeRatchetTest {
 				+ "import static org.atriasoft.gale.backend3d.OpenGL.Flag.flag_blend;\nimport org.atriasoft.gale.resource.ResourceColored3DObject;\n"
 				+ "class A { void f(ResourceProgram p, ResourceColored3DObject o) { p.uniformMatrix(1, m); p.uniformFloat(2, 1f); p.uniformInt(3, 1);"
 				+ " p.uniformVector(4, v); p.uniformColor(5, c); p.uniformColorRGB(6, c); p.setTexture(7, 1, 0); p.setTexture0(8, 1);"
-				+ " p.uniform(\"name\"); t.setTexture2DCompareNone(); // p.uniformInt(9, 1)\n } }";
+				+ " p.setTexture1(9, 1); p.setTexture2DCompareNone(); p.getUniform(\"a\"); p.checkIdValidity(1); p.uniformFloat (10, 1f);"
+				+ " p.uniform(\"name\"); // p.uniformInt(9, 1)\n } }";
 		final String code = FacadeRatchetTest.code(source);
 		final String body = FacadeRatchetTest.IMPORT.matcher(code).replaceAll(" ");
 		assertEquals(3, FacadeRatchetTest.count(FacadeRatchetTest.BACKEND3D_IMPORT, code), "the three imports of the facade's package, static included");
-		assertEquals(8, FacadeRatchetTest.count(FacadeRatchetTest.BY_NAME_UNIFORMS, body), "the by-name writers, not uniform(name) nor the texture settings");
+		assertEquals(13, FacadeRatchetTest.count(FacadeRatchetTest.BY_NAME_UNIFORMS, body),
+				"the by-name writers, setTexture1 and setTexture2D*, getUniform, checkIdValidity, a space before the parenthesis; not uniform(name)");
 		assertEquals(1, FacadeRatchetTest.count(FacadeRatchetTest.COLORED_3D_OBJECT, body), "the parameter, not the import");
-		assertEquals(12, FacadeRatchetTest.hidden(code, body));
+		assertEquals(17, FacadeRatchetTest.hidden(code, body));
+	}
+
+	@Test
+	void theByNameCallsOfAFileWithoutAProgramAreThoseOfAProgramGetter() {
+		final String source = "class A { void f(Material m, Component c) { m.setTexture0(1, 2); m.setTexture(3); c.getUniform(\"a\");"
+				+ " c.getProgram().uniformFloat(4, 1f); c.getRenderProgram ( ).setTexture1(5, 1); } }";
+		final String code = FacadeRatchetTest.code(source);
+		final String body = FacadeRatchetTest.IMPORT.matcher(code).replaceAll(" ");
+		assertEquals(2, FacadeRatchetTest.hidden(code, body), "the two calls on a getter of a program; the material's setTexture is not a program's");
 	}
 }

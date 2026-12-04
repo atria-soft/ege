@@ -83,6 +83,8 @@ public class Ege3DSceneWidget extends Widget {
 	public void destroy() {
 		// Stop the periodic redraw: the connection is not tied to the widget's life otherwise.
 		this.periodicConnectionHandle.close();
+		// the targets of the passes of the views, back to the device (destroyLater)
+		this.env.release();
 		super.destroy();
 	}
 

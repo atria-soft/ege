@@ -1112,5 +1112,6 @@ public final class LabView extends Widget implements LabReporter {
 			this.panel = null;
 		}
 		this.env.getEngineShadow().release();
+		this.env.release();
 	}
 }

@@ -65,7 +65,7 @@ class TestEnginePostProcessPass {
 	private static final PixelRect LARGE = new PixelRect(0, 0, 96, 72);
 
 	/** A component of mesh around a mesh that is given: the real ones load a file. */
-	private static final class GivenMesh extends ComponentMesh {
+	static final class GivenMesh extends ComponentMesh {
 		private final ResourceStaticMesh given;
 
 		GivenMesh(final ResourceStaticMesh given) {
@@ -79,11 +79,11 @@ class TestEnginePostProcessPass {
 		}
 	}
 
-	private static SceneView view(final String name, final PixelRect rect) {
+	static SceneView view(final String name, final PixelRect rect) {
 		return new SceneView(name, new Camera(), Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f), rect);
 	}
 
-	private static Entity entity(final Environement env, final ComponentPostProcess effects) {
+	static Entity entity(final Environement env, final ComponentPostProcess effects) {
 		final Entity entity = new Entity(env);
 		entity.addComponent(new ComponentPosition(new Transform3D(new Vector3f(1.0f, 2.0f, 3.0f))));
 		entity.addComponent(new GivenMesh(ResourceStaticColoredMesh.create(new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 },
@@ -140,13 +140,13 @@ class TestEnginePostProcessPass {
 			passes.renderAhead(device, frame, main, 0);
 			assertEquals(1, device.passCount() - passes0 - otherPasses, "one pass of its own per entity");
 			assertEquals(1, device.drawCalls() - draws0 - otherDraws, "the mesh");
-			final RenderTarget target = passes.target(effects.silhouetteName(), main);
+			final RenderTarget target = passes.target(EnginePostProcess.silhouetteName(0), main);
 			assertNotNull(target);
 			assertEquals(TextureFormat.R8, target.color(0).desc().format());
 			assertEquals(64, target.width());
 			assertEquals(48, target.height());
 			assertNotNull(target.depth(), "its own depth: a mesh hides itself");
-			final long generation = passes.generation(effects.silhouetteName(), main);
+			final long generation = passes.generation(EnginePostProcess.silhouetteName(0), main);
 
 			// in the view: the two effects, two draws of the quad, into the one pass of the view
 			final long passes1 = device.passCount();
@@ -161,10 +161,10 @@ class TestEnginePostProcessPass {
 			// the view is resized: the target is made again at its size, the effects draw on the new one
 			final SceneView large = TestEnginePostProcessPass.view("main", TestEnginePostProcessPass.LARGE);
 			passes.renderAhead(device, frame, large, 0);
-			final RenderTarget resized = passes.target(effects.silhouetteName(), large);
+			final RenderTarget resized = passes.target(EnginePostProcess.silhouetteName(0), large);
 			assertEquals(96, resized.width());
 			assertEquals(72, resized.height());
-			assertNotEquals(generation, passes.generation(effects.silhouetteName(), large), "made again: the sets that sample it are made again");
+			assertNotEquals(generation, passes.generation(EnginePostProcess.silhouetteName(0), large), "made again: the sets that sample it are made again");
 			final long draws2 = device.drawCalls();
 			try (ViewPass pass = ViewPass.open(device, frame, TestEnginePostProcessPass.LARGE)) {
 				passes.renderView(device, frame, large, pass, 0);
@@ -177,7 +177,7 @@ class TestEnginePostProcessPass {
 			final long passes3 = device.passCount();
 			passes.renderAhead(device, frame, large, 0);
 			assertEquals(0, device.passCount() - passes3, "no effect, no silhouette");
-			assertNull(passes.target(effects.silhouetteName(), large));
+			assertNull(passes.target(EnginePostProcess.silhouetteName(0), large));
 			assertEquals(0, passes.pool().size());
 			final long draws3 = device.drawCalls();
 			try (ViewPass pass = ViewPass.open(device, frame, TestEnginePostProcessPass.LARGE)) {
@@ -188,10 +188,10 @@ class TestEnginePostProcessPass {
 			// turned on again, then the entity is removed: the target goes back as well
 			kept.forEach(effects::addEffect);
 			passes.renderAhead(device, frame, large, 0);
-			assertNotNull(passes.target(effects.silhouetteName(), large));
+			assertNotNull(passes.target(EnginePostProcess.silhouetteName(0), large));
 			env.rmEntity((Entity) scene[2]);
 			passes.renderAhead(device, frame, large, 0);
-			assertNull(passes.target(effects.silhouetteName(), large));
+			assertNull(passes.target(EnginePostProcess.silhouetteName(0), large));
 			assertEquals(0, passes.pool().size());
 			env.release();
 		});
@@ -289,6 +289,16 @@ class TestEnginePostProcessPass {
 
 	@SafeVarargs
 	private static Throwable runHeadless(final Consumer<GaleContext>... checks) {
+		return TestEnginePostProcessPass.runHeadless(TestEnginePostProcessPass.FRAMES, checks);
+	}
+
+	/**
+	 * Run a headless gale on the null device, each check called in each frame, until the frame {@code frames} is reached.
+	 *
+	 * @return what failed, null when nothing did
+	 */
+	@SafeVarargs
+	static Throwable runHeadless(final int frames, final Consumer<GaleContext>... checks) {
 		final GaleContext before = GaleContext.getContext();
 		final String name = Thread.currentThread().getName();
 		final Throwable[] failure = { null };
@@ -304,7 +314,7 @@ class TestEnginePostProcessPass {
 					context.stop(-1);
 					return;
 				}
-				if (context.getFrame().index() >= TestEnginePostProcessPass.FRAMES) {
+				if (context.getFrame().index() >= frames) {
 					context.stop(0);
 					return;
 				}

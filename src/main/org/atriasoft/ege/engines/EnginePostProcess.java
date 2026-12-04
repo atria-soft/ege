@@ -1,8 +1,11 @@
 package org.atriasoft.ege.engines;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.Vector;
 
@@ -28,6 +31,7 @@ import org.atriasoft.ege.render.TargetSpec;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.RenderTarget;
 import org.atriasoft.gale.render.StoreOp;
@@ -41,18 +45,21 @@ import org.slf4j.LoggerFactory;
  * For each entity with a {@link ComponentPostProcess} that has effects, a mesh and a position:
  * <ol>
  *   <li><b>Ahead of the view</b> ({@code Phase.AHEAD}, by {@code Environement.renderAhead}): the entity's mesh silhouette (white
- *   on black, its own depth) is drawn into a target of the pool of the scene passes, one R8 target per entity and per view
- *   ({@code silhouette.<n>}, the size of the view);</li>
+ *   on black, its own depth) is drawn into a target of the pool of the scene passes, one R8 target per <em>slot</em> and per view
+ *   ({@code silhouette.<i>}, the size of the view): the slot is the rank of the entity in the list of those shown in the frame,
+ *   so the targets are bounded by the number of entities shown at once, whichever entities they are;</li>
  *   <li><b>In the view</b> ({@link Step#OVERLAY}, after the components): each effect, in order, draws a full-screen quad that
  *   samples that silhouette as a pixel mask, into the pass of the view, which is never interrupted.</li>
  * </ol>
- * The programs, the quad and the pipelines are shared by all the entities ({@link PostProcessResources}). The target of an entity
- * goes back to the pool ({@code destroyLater}) at the next {@code renderAhead} after its component is removed or has no effect
- * left; all of them with {@link #release()}. An owner of a view that does not call {@code renderAhead} for it has no silhouette
- * and so no effect (one warning): the silhouettes cannot be drawn inside the pass of the view.
+ * The programs, the quad and the pipelines are shared by all the entities ({@link PostProcessResources}). The targets of the slots
+ * that are not used any more (fewer entities shown) go back to the pool ({@code destroyLater}) at the next {@code renderAhead};
+ * all of them with {@link #release()}. A silhouette is drawn again in each frame and the effects sample it only when it was drawn
+ * in the frame of the view: a target that was kept, or that the pass did not clear, is never read. An owner of a view that does
+ * not call {@code renderAhead} for it, or that draws it without an open pass, has no effect (one warning per view): the
+ * silhouettes cannot be drawn inside the pass of the view.
  * <p>
  * There is no fallback on the facade: it needed a framebuffer of its own and the end of the pass of the view. A build without the
- * native shaders draws no effect (one warning).
+ * native shaders draws no effect (one warning per program).
  *
  * @see ComponentPostProcess
  * @see PostProcessEffect
@@ -65,12 +72,30 @@ public class EnginePostProcess extends Engine {
 
 	private final Vector<ComponentPostProcess> components = new Vector<>();
 	private final PostProcessResources resources = new PostProcessResources();
-	/** The names of the targets made at the last {@code renderAhead}: the ones that are not wanted any more go back to the pool. */
-	private Set<String> madeTargets = new HashSet<>();
+	/** The slot of each entity shown at the last {@code renderAhead} (by identity), the same for every view. */
+	private final Map<ComponentPostProcess, Integer> slots = new IdentityHashMap<>();
+	/** How many slots may hold a target: the ones above the number of entities shown go back to the pool. */
+	private int madeSlots;
+	/** The frame in which the silhouette of a slot was drawn for a view: an effect samples it in that frame only. */
+	private final Map<Drawn, Long> drawn = new HashMap<>();
+	/** The frame in which a view ran {@code renderAhead} up to the point of drawing silhouettes. */
+	private final Map<String, Long> aheadFrames = new HashMap<>();
+	/** What was already said, for each view: a flag for the engine would flip when two views alternate. */
+	private final Set<Warned> warned = new HashSet<>();
 	/** The view being drawn, set while {@link #render} runs as a step of the view. */
 	private PassContext current;
-	private boolean warnedNoProjection;
-	private boolean warnedNoSilhouette;
+
+	/** A silhouette: the slot, for a view. */
+	private record Drawn(String view, int slot) {
+	}
+
+	private enum Problem {
+		NO_PROJECTION, NO_SILHOUETTE, NO_PASS
+	}
+
+	/** One warning, for one view. */
+	private record Warned(Problem problem, String view) {
+	}
 
 	public EnginePostProcess(final Environement env) {
 		super(env);
@@ -161,8 +186,24 @@ public class EnginePostProcess extends Engine {
 		return list;
 	}
 
-	private static TargetSpec specOf(final ComponentPostProcess pp) {
-		return new TargetSpec(pp.silhouetteName(), TextureFormat.R8, TargetSize.ofView(), 1, StoreOp.DONT_CARE);
+	/**
+	 * The name of the target of a slot in the pool of the scene passes (one per view): the slot is the rank of an entity in the list
+	 * of those shown, so the names, and the targets, do not grow with the entities that come and go.
+	 *
+	 * @param slot the rank, from 0
+	 * @return {@code silhouette.<slot>}
+	 */
+	public static String silhouetteName(final int slot) {
+		return "silhouette." + slot;
+	}
+
+	private static TargetSpec specOf(final int slot) {
+		return new TargetSpec(EnginePostProcess.silhouetteName(slot), TextureFormat.R8, TargetSize.ofView(), 1, StoreOp.DONT_CARE);
+	}
+
+	/** Say it once for a view: false when it was said already. */
+	private boolean firstWarning(final Problem problem, final String view) {
+		return this.warned.add(new Warned(problem, view));
 	}
 
 	/**
@@ -184,77 +225,98 @@ public class EnginePostProcess extends Engine {
 	private void renderSilhouettes(final PassContext context) {
 		final List<ComponentPostProcess> wanted = wanted();
 		final ScenePasses passes = context.passes();
-		// give back the targets of the entities that are gone, or that have no effect left (a turned-off post-process)
-		final Set<String> names = new HashSet<>();
-		for (final ComponentPostProcess pp : wanted) {
-			names.add(pp.silhouetteName());
+		this.slots.clear();
+		for (int i = 0; i < wanted.size(); i++) {
+			this.slots.put(wanted.get(i), i);
 		}
-		for (final String made : this.madeTargets) {
-			if (!names.contains(made)) {
-				passes.pool().drop(made);
-			}
+		// give back the targets of the slots no entity takes any more (entities gone, or with no effect left: a turned-off post-process)
+		for (int i = wanted.size(); i < this.madeSlots; i++) {
+			passes.pool().drop(EnginePostProcess.silhouetteName(i));
 		}
-		this.madeTargets = names;
+		this.drawn.keySet().removeIf(key -> key.slot() >= wanted.size());
+		this.madeSlots = wanted.size();
 		if (wanted.isEmpty() || context.device() == null || context.frame() == null) {
 			return;
 		}
+		final long frameIndex = context.frame().index();
+		final String viewName = context.view().name();
+		this.aheadFrames.put(viewName, frameIndex);
 		final PixelRect size = sizeOf(context.view());
 		if (size == null || size.width() <= 0 || size.height() <= 0) {
 			return;
 		}
 		final Matrix4f projection = context.view().projection() != null ? context.view().projection()
-				: SceneView.fromFacade(context.view().name(), context.camera()).projection();
+				: SceneView.fromFacade(viewName, context.camera()).projection();
 		if (projection == null) {
-			if (!this.warnedNoProjection) {
-				this.warnedNoProjection = true;
-				LOGGER.warn("The silhouettes of the post-process need the projection of the view and there is none: no effect");
+			if (firstWarning(Problem.NO_PROJECTION, viewName)) {
+				LOGGER.warn("The silhouettes of the post-process need the projection of the view {} and there is none: no effect", viewName);
 			}
 			return;
 		}
-		this.warnedNoProjection = false;
 		final TargetPool pool = passes.pool();
 		final Matrix4f viewMatrix = context.camera().getConvertionMatrix();
-		for (final ComponentPostProcess pp : wanted) {
+		for (int slot = 0; slot < wanted.size(); slot++) {
+			final ComponentPostProcess pp = wanted.get(slot);
 			final ComponentMesh mesh = pp.getMesh();
-			final TargetSpec spec = specOf(pp);
-			pool.ensure(context.device(), context.frame().index(), spec, context.view().name(), size.width(), size.height());
-			final RenderTarget target = pool.target(spec.name(), context.view().name());
+			final TargetSpec spec = specOf(slot);
+			pool.ensure(context.device(), frameIndex, spec, viewName, size.width(), size.height());
+			final RenderTarget target = pool.target(spec.name(), viewName);
 			if (target == null) {
 				continue;
 			}
-			this.resources.silhouette(context.frame(), context.device(), target, projection, viewMatrix,
-					pp.getPosition().getTransform().getOpenGLMatrix(), mesh.getMesh() == null ? null : mesh.getMesh().drawInfo());
+			// the effects read a target that was drawn in this frame only: one made or kept without its pass is not cleared
+			if (this.resources.silhouette(context.frame(), context.device(), target, projection, viewMatrix,
+					pp.getPosition().getTransform().getOpenGLMatrix(), mesh.getMesh() == null ? null : mesh.getMesh().drawInfo())) {
+				this.drawn.put(new Drawn(viewName, slot), frameIndex);
+			}
 		}
 	}
 
-	/** The effects, in the pass of the view: each entity's effects in order, over its silhouette. */
+	/** The effects, in the pass of the view: each entity's effects in order, over its silhouette of this frame. */
 	private void renderEffects(final PassContext context) {
-		if (context == null || this.components.isEmpty()) {
+		if (context == null) {
 			return;
 		}
+		final List<ComponentPostProcess> wanted = wanted();
+		if (wanted.isEmpty()) {
+			return;
+		}
+		final String viewName = context.view().name();
 		final ViewPass pass = context.viewPass();
-		if (pass == null || pass.isEmpty()) {
+		if (pass == null) {
+			if (firstWarning(Problem.NO_PASS, viewName)) {
+				LOGGER.warn("The view {} has post-process effects but is drawn without an open pass: no effect drawn (open a ViewPass and pass it to Environement.render)",
+						viewName);
+			}
 			return;
 		}
+		if (pass.isEmpty()) {
+			return;
+		}
+		final Frame frame = context.frame();
+		final Long index = frame == null ? null : frame.index();
+		// renderAhead ran for this view in this frame: a silhouette it did not draw has its own reason (said where it is), not a missing call
+		final boolean ahead = index != null && index.equals(this.aheadFrames.get(viewName));
 		boolean missing = false;
-		for (final ComponentPostProcess pp : wanted()) {
-			final RenderTarget target = context.target(pp.silhouetteName());
+		for (final ComponentPostProcess pp : wanted) {
+			final Integer slot = this.slots.get(pp);
+			RenderTarget target = null;
+			if (slot != null && index != null && index.equals(this.drawn.get(new Drawn(viewName, slot)))) {
+				target = context.target(EnginePostProcess.silhouetteName(slot));
+			}
 			if (target == null) {
-				missing = true;
+				missing |= !ahead;
 				continue;
 			}
 			final PostProcessMask mask = new PostProcessMask(pass, target.color(0),
-					context.passes().generation(pp.silhouetteName(), context.view()), target.width(), target.height());
+					context.passes().generation(EnginePostProcess.silhouetteName(slot), context.view()), target.width(), target.height());
 			for (final PostProcessEffect effect : pp.getEffects()) {
 				effect.render(this.resources, mask);
 			}
 		}
-		if (missing && !this.warnedNoSilhouette) {
-			this.warnedNoSilhouette = true;
+		if (missing && firstWarning(Problem.NO_SILHOUETTE, viewName)) {
 			LOGGER.warn("The view {} has post-process effects but no silhouette: call Environement.renderAhead for it before opening its pass (no effect drawn)",
-					context.view().name());
-		} else if (!missing) {
-			this.warnedNoSilhouette = false;
+					viewName);
 		}
 	}
 
@@ -265,7 +327,10 @@ public class EnginePostProcess extends Engine {
 	 */
 	public void release() {
 		this.resources.release();
-		this.madeTargets = new HashSet<>();
+		this.slots.clear();
+		this.drawn.clear();
+		this.aheadFrames.clear();
+		this.madeSlots = 0;
 	}
 
 	/**

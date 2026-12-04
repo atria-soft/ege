@@ -3,7 +3,6 @@ package org.atriasoft.ege.components;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 
 import org.atriasoft.ege.Component;
 import org.atriasoft.ege.engines.EnginePostProcess;
@@ -42,12 +41,7 @@ public class ComponentPostProcess extends Component {
 	/** Component type identifier used for engine routing. */
 	public static final String COMPONENT_NAME = "postprocess";
 
-	/** Counts the components made: each one gets its own name for the target of its silhouette. */
-	private static final AtomicLong NEXT = new AtomicLong();
-
 	private final List<PostProcessEffect> effects = new ArrayList<>();
-	/** The name of the target of the silhouette of this entity in the pool of the scene passes: one per component. */
-	private final String silhouetteName = "silhouette." + ComponentPostProcess.NEXT.incrementAndGet();
 	private ComponentMesh mesh = null;
 	private ComponentPosition position = null;
 
@@ -74,16 +68,6 @@ public class ComponentPostProcess extends Component {
 		if (component == this.position) {
 			this.position = null;
 		}
-	}
-
-	/**
-	 * The name of the target of this entity's silhouette in the pool of the scene passes (lot R4.3e): its own, for as long as the
-	 * component lives; the engine gives the target back when the component is removed or has no effect left.
-	 *
-	 * @return the name, {@code silhouette.<n>}
-	 */
-	public String silhouetteName() {
-		return this.silhouetteName;
 	}
 
 	// --- Fluent effect management API ---

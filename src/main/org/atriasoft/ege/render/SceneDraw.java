@@ -1,9 +1,10 @@
 package org.atriasoft.ege.render;
 
-import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.atriasoft.ege.engines.EngineShadow;
 import org.atriasoft.etk.Uri;
@@ -33,7 +34,7 @@ public final class SceneDraw {
 	private final ViewSet0 set0 = new ViewSet0();
 	private final Map<String, MeshDrawer> drawers = new HashMap<>();
 	private final Map<String, MipTexture> textures = new HashMap<>();
-	private final List<MipTexture> pending = new ArrayList<>();
+	private final Set<MipTexture> pending = new LinkedHashSet<>();
 	private ViewPass view;
 	private SceneView sceneView;
 	private ViewSet0.Shadows shadows = ViewSet0.Shadows.none();
@@ -182,15 +183,17 @@ public final class SceneDraw {
 
 	/**
 	 * The texture of the render API of a PNG the facade textures with, shared; asked for now, made by the next {@link #prepare}.
+	 * It is asked again every time this is called while it has no texture (a failed try of a past frame, a destroyed texture) or
+	 * has one of another device than the view being drawn: only a file that cannot be decoded is left alone.
 	 * @param uri the file
 	 * @return the texture (its {@link MipTexture#texture()} is null until it is made)
 	 */
 	public MipTexture mipTexture(final Uri uri) {
-		return this.textures.computeIfAbsent(uri.toString(), key -> {
-			final MipTexture made = new MipTexture(uri);
-			this.pending.add(made);
-			return made;
-		});
+		final MipTexture found = this.textures.computeIfAbsent(uri.toString(), key -> new MipTexture(uri));
+		if (found.needsPrepare(this.device)) {
+			this.pending.add(found);
+		}
+		return found;
 	}
 
 	/** Count a draw of a drawer (for the tests and the probes). */

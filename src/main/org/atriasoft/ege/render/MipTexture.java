@@ -42,7 +42,10 @@ public final class MipTexture {
 	private RenderDevice device;
 	private GpuTexture texture;
 	private boolean hasAlpha;
+	/** The file cannot be decoded: no other try will do better. */
 	private boolean failed;
+	/** The last error of a try that may succeed on the next frame was reported (once, not at every frame). */
+	private boolean reported;
 
 	/**
 	 * A texture of a PNG file.
@@ -77,20 +80,43 @@ public final class MipTexture {
 	}
 
 	/**
-	 * Whether {@link #prepare} gave up on this file.
-	 * @return true when the image cannot be decoded or the device cannot make its levels
+	 * Whether {@link #prepare} gave up on this file for good.
+	 * @return true when the image cannot be decoded (a bad file); an error of the device is not final: it is tried again
 	 */
 	public boolean hasFailed() {
 		return this.failed;
 	}
 
 	/**
-	 * Make the texture on the device (again on another device): decode, upload the first level, make the others.
+	 * The device the texture was made on.
+	 * @return the device, null while there is no texture
+	 */
+	public RenderDevice device() {
+		return this.device;
+	}
+
+	/**
+	 * Whether {@link #prepare} has something to do: no texture yet (or a destroyed one, or a failed try of a past frame), or one
+	 * made on another device than the one of the frame. A file that cannot be decoded never needs it.
+	 * @param current the device of the frame, null when it is not known (only the lack of a texture counts then)
+	 * @return true when the texture has to be asked of the next {@link #prepare}
+	 */
+	public boolean needsPrepare(final RenderDevice current) {
+		if (this.failed) {
+			return false;
+		}
+		return texture() == null || current != null && this.device != current;
+	}
+
+	/**
+	 * Make the texture on the device (again on another device, or after it was destroyed): decode, upload the first level, make the
+	 * others. Only an image that cannot be decoded is given up for good ({@link #hasFailed}); an error of the device (the levels
+	 * asked while a pass is open, a device that is closing) leaves the texture to be asked again on the next frame, reported once.
 	 * @param current the device of the frame
 	 * @param frame the frame being drawn, outside any pass
 	 */
 	public void prepare(final RenderDevice current, final Frame frame) {
-		if (this.failed || this.texture != null && this.device == current && !this.texture.isDestroyed()) {
+		if (!needsPrepare(current)) {
 			return;
 		}
 		release();
@@ -112,16 +138,22 @@ public final class MipTexture {
 			current.upload(made, new TextureRegion(0, 0, width, height, 0, 0), MemorySegment.ofArray(pixels));
 			frame.encoder().generateMipmaps(made);
 		} catch (final RuntimeException e) {
-			LOGGER.error("The device cannot make the texture {} with its levels: drawn through the facade", this.uri, e);
-			if (made != null) {
+			if (this.reported) {
+				LOGGER.debug("The device cannot make the texture {} with its levels yet: {}", this.uri, e.getMessage());
+			} else {
+				this.reported = true;
+				LOGGER.warn("The device cannot make the texture {} with its levels, it is tried again on the next frame (drawn through the facade until then)",
+						this.uri, e);
+			}
+			if (made != null && !made.isDestroyed()) {
 				current.destroyLater(made);
 			}
-			this.failed = true;
 			return;
 		}
 		this.hasAlpha = decoded.isHasAlpha();
 		this.texture = made;
 		this.device = current;
+		this.reported = false;
 	}
 
 	/** The RGBA bytes of a decoded image: what the facade's texture sends (alpha 255 for an image without). */

@@ -157,6 +157,10 @@ final class LabRenderer {
 			if (this.ring) {
 				final long bytes = (long) this.size * Float.BYTES;
 				final TransientSlice slice = pass.transientVertices(bytes);
+				if (slice == null) {
+					// the pass is outside a frame: nothing to write the vertices into
+					return false;
+				}
 				MemorySegment.copy(MemorySegment.ofArray(this.source.data()), 0L, slice.memory(), 0L, bytes);
 				encoder.setVertexBuffer(0, slice);
 				return true;

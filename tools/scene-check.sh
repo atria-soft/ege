@@ -276,7 +276,9 @@ else
 	export LP_NUM_THREADS=${LP_NUM_THREADS:-4}
 fi
 
-# draw SCENE FILE [LOG [JAVA OPTION...]]: draws the scene into FILE; 0 when it did.
+# draw SCENE FILE [LOG [JAVA OPTION...]]: draws the scene into FILE; 0 when it did. When it did not, REASON says why (the first
+# thing that went wrong: a run that ends with a status because the validation layer spoke is not a run that was not drawn).
+REASON=
 draw() {
 	local scene=$1 file=$2 log=${3:-"$OUT/$1.log"}
 	shift 3 2> /dev/null || shift $#
@@ -289,12 +291,19 @@ draw() {
 	local status=$?
 	kill -- "-$RUN_PID" 2> /dev/null
 	RUN_PID=
+	if grep -q "^FAIL [0-9]* validation message" "$log"; then
+		REASON="$(grep -m1 "^FAIL [0-9]* validation message" "$log" | cut -c1-300) (see $log)"
+		echo "  $REASON" >&2
+		return 1
+	fi
 	if [ "$status" -ne 0 ]; then
-		echo "  the scene ended with the status $status (see $log)" >&2
+		REASON="the scene ended with the status $status (see $log)"
+		echo "  $REASON" >&2
 		return 1
 	fi
 	if [ ! -s "$file" ]; then
-		echo "  no picture was written (see $log)" >&2
+		REASON="no picture was written (see $log)"
+		echo "  $REASON" >&2
 		return 1
 	fi
 	# the pictures are the ones of llvmpipe (OpenGL) and lavapipe (Vulkan, whose device is named llvmpipe too): a graphics
@@ -302,10 +311,12 @@ draw() {
 	local line=GL_RENDERER
 	[ "$BACKEND" = gl ] || line=VK_DEVICE
 	if ! grep -q "^scene-check-run: $line=.*llvmpipe" "$log"; then
-		echo "  the scene was not drawn by llvmpipe: $(grep -m1 "^scene-check-run: $line=" "$log" || echo "no $line line") (see $log)" >&2
+		REASON="the scene was not drawn by llvmpipe: $(grep -m1 "^scene-check-run: $line=" "$log" || echo "no $line line") (see $log)"
+		echo "  $REASON" >&2
 		return 1
 	fi
 	if grep -q "Exception\|Error:\|ERROR" "$log"; then
+		REASON="errors in $log: $(grep -m1 "Exception\|Error:\|ERROR" "$log" | cut -c1-200)"
 		echo "  errors in $log:" >&2
 		grep -n "Exception\|Error:\|ERROR" "$log" | head -3 >&2
 		return 1
@@ -357,7 +368,7 @@ vulkan_scene() {
 			log="$dir/$scene.log"
 			if ! draw "$scene" "$dir/$scene.png" "$log" -Dgale.debug="$debug" -Dgale.backend=vulkan -Dgale.window=headless \
 				-Dgale.vk.device=cpu -Dgale.vk.windowSamples="$samples" -Dgale.vk.pipelineCache=off; then
-				echo "FAIL     $scene on Vulkan, $samples sample(s), debug $debug (not drawn)"
+				echo "FAIL     $scene on Vulkan, $samples sample(s), debug $debug ($REASON)"
 				status=1
 				continue
 			fi

@@ -6,6 +6,6 @@ public enum Phase {
 	AHEAD,
 	/** Into the one pass of the view ({@link ViewPass}), in the order of {@link Step}. */
 	VIEW,
-	/** What reads the finished view (dementia's fog, lot R4.5). */
+	/** What reads the finished view (dementia's fog, lot R4.5): run by {@link ScenePasses#renderAfter}, which the owner of the view calls after its own draws. */
 	AFTER
 }

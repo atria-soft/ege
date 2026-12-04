@@ -28,8 +28,10 @@ import org.slf4j.LoggerFactory;
  * <li>{@link Phase#VIEW}, by {@link #renderView}: the steps of the one {@link ViewPass} of the view, in the order of {@link Step}
  * and, inside a step, of declaration. Nothing is sorted by cost or state, nothing eliminated but what {@link ScenePass#wanted}
  * refuses;</li>
- * <li>{@link Phase#AFTER}: what reads the finished view (dementia's fog, lot R4.5), run at the end of {@link #renderView}: a pass
- * that needs the view resolved closes the pass of the view itself ({@link ViewPass#close()} is idempotent).</li>
+ * <li>{@link Phase#AFTER}, by {@link #renderAfter}: what reads the finished view (dementia's fog, lot R4.5). Not run by
+ * {@link #renderView}: the owner of the view still draws after the steps (its {@code onDrawScene}, the combat and obstacles of
+ * dementia), and the view is finished once those are drawn. The owner calls {@code renderAfter} when its own draws are done;
+ * a pass that needs the view resolved closes the pass of the view itself ({@link ViewPass#close()} is idempotent).</li>
  * </ol>
  * The graph is checked when it is built ({@link Builder#build()}): a name read was written by a pass of an earlier phase or by an
  * earlier pass of {@link Phase#AHEAD}; only the {@link Phase#AFTER} passes read the finished view ({@link #VIEW_COLOR}); a pass of
@@ -281,7 +283,8 @@ public final class ScenePasses {
 
 	/**
 	 * Record the steps of the {@link Phase#VIEW} phase into the open pass of the view, in the order of {@link Step} (the order of
-	 * declaration inside a step), then the {@link Phase#AFTER} passes.
+	 * declaration inside a step). The {@link Phase#AFTER} passes do not run here: the owner of the view draws after the steps
+	 * and calls {@link #renderAfter} when it is done.
 	 * @param device the device of the frame, null outside a frame
 	 * @param frame the frame being drawn, null outside one
 	 * @param view the view being drawn
@@ -303,6 +306,30 @@ public final class ScenePasses {
 				step.record(context);
 			}
 		}
+	}
+
+	/**
+	 * {@link #renderAfter(RenderDevice, Frame, SceneView, ViewPass, long)} in the frame gale is drawing.
+	 * @param view the view being drawn
+	 * @param pass the pass of the view, null for none
+	 * @param deltaMilli the time since the last render
+	 */
+	public void renderAfter(final SceneView view, final ViewPass pass, final long deltaMilli) {
+		final GaleContext context = Gale.getContext();
+		renderAfter(context == null ? null : context.getRenderDevice(), context == null ? null : context.getFrame(), view, pass, deltaMilli);
+	}
+
+	/**
+	 * Record the {@link Phase#AFTER} passes, which read the finished view: the owner of the view calls it once its own draws
+	 * (after {@link #renderView}) are done. A pass that needs the view resolved closes {@code pass} itself.
+	 * @param device the device of the frame, null outside a frame
+	 * @param frame the frame being drawn, null outside one
+	 * @param view the view that was drawn
+	 * @param pass the pass of the view, null for none
+	 * @param deltaMilli the time since the last render
+	 */
+	public void renderAfter(final RenderDevice device, final Frame frame, final SceneView view, final ViewPass pass, final long deltaMilli) {
+		final PassContext context = new PassContext(this, device, frame, view, pass, deltaMilli);
 		for (final ScenePass after : this.passes) {
 			if (after.phase() == Phase.AFTER && after.wanted(view)) {
 				after.record(context);

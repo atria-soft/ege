@@ -69,9 +69,13 @@ class ScenePassesTest {
 			assertEquals(List.of("shadow"), log, "ahead of the view: nothing of the view yet");
 			try (ViewPass pass = ViewPass.open(device, frame, view.viewport())) {
 				passes.renderView(device, frame, view, pass, 20);
+				assertEquals(List.of("shadow", "sky", "opaque1", "opaque2", "blend", "overlay", "caller"), log,
+						"renderView stops at the steps: the owner of the view still draws, then calls renderAfter");
+				log.add("the owner's own draws");
+				passes.renderAfter(device, frame, view, pass, 20);
 			}
 		}
-		assertEquals(List.of("shadow", "sky", "opaque1", "opaque2", "blend", "overlay", "caller", "fog"), log);
+		assertEquals(List.of("shadow", "sky", "opaque1", "opaque2", "blend", "overlay", "caller", "the owner's own draws", "fog"), log);
 	}
 
 	@Test

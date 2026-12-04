@@ -520,6 +520,31 @@ public class Environement {
 		}
 	}
 
+	/**
+	 * Run the passes that read the finished view ({@code Phase.AFTER}). The owner of the view calls it after its own draws (what
+	 * it draws after {@link #render}: {@code onDrawScene}, the combat and obstacles of dementia), as {@link #render} does not run
+	 * them. Nothing today: no engine declares an AFTER pass.
+	 *
+	 * @param deltaMilli time since the last render
+	 * @param cameraName name of the camera of the view
+	 * @param view the pass of the view (its owner closes it, or an AFTER pass that needs the view resolved does), null for the
+	 *            pass open on this thread ({@link ViewPass#current()})
+	 */
+	public void renderAfter(final long deltaMilli, final String cameraName, final ViewPass view) {
+		final Camera camera = getCamera(cameraName);
+		if (camera == null) {
+			LOGGER.error("renderAfter: Can not get camera named: '{}'", cameraName);
+			return;
+		}
+		final ViewPass pass = view != null ? view : ViewPass.current();
+		this.viewPass = pass;
+		try {
+			passes().renderAfter(SceneView.legacy(cameraName, camera), pass, deltaMilli);
+		} finally {
+			this.viewPass = null;
+		}
+	}
+
 	public void rmEngine(final Engine ref) {
 		this.engines.remove(ref);
 	}

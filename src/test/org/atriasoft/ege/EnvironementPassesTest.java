@@ -626,6 +626,46 @@ class EnvironementPassesTest {
 		assertNull(failure, () -> String.valueOf(failure));
 	}
 
+	/** A component that keeps the context its engine gives it, and throws when asked to. */
+	private static final class ThrowingComponent extends ComponentRender {
+		RenderContext context;
+		boolean fail;
+
+		@Override
+		public void render(final RenderContext context) {
+			this.context = context;
+			if (this.fail) {
+				throw new IllegalStateException("a draw that fails in the middle of a view");
+			}
+		}
+	}
+
+	@Test
+	void aViewThatFailsWithoutShadowsGivesTheShadowsBackToTheNextOne() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
+			env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
+			env.getCelestialSystem().update(0L);
+			final ThrowingComponent component = new ThrowingComponent();
+			final Entity entity = new Entity(env);
+			entity.addComponent(component);
+			env.addEntity(entity);
+			final PixelRect rect = new PixelRect(0, 0, 64, 64);
+			final SceneView inset = new SceneView("inset", camera, Matrix4f.createMatrixPerspective(1.2f, 1.0f, 0.5f, 400f), rect);
+			try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
+				component.fail = true;
+				assertThrows(IllegalStateException.class, () -> env.render(1, inset, pass, RenderOptions.engines(EngineRender.ENGINE_NAME).withoutShadows()));
+				assertSame(env.getEngineShadow(), component.context.getEngineShadow(),
+						"the context of the engine is not left without shadows for whoever uses it next");
+				assertNull(component.context.getScene(), "nor with the scene of the view that failed");
+				assertSame(RenderOptions.ALL, env.getRenderOptions(), "the options of the failed draw are forgotten too");
+			}
+		});
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
 	@Test
 	void aViewWithoutShadowsLeavesTheMapsAndTheDrawnAheadOfTheMainViewAlone() {
 		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {

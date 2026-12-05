@@ -1,6 +1,7 @@
 package org.atriasoft.ege;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -37,6 +38,7 @@ import org.atriasoft.ege.render.ScenePasses;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector2f;
+import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.GaleApplication;
 import org.atriasoft.gale.backend3d.FacadeMode;
@@ -619,6 +621,42 @@ class EnvironementPassesTest {
 				env.render(1, main, pass);
 				assertEquals(1, component.shadows.get(2).casterCount());
 				assertSame(engine, component.engines.get(2));
+			}
+		});
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
+	@Test
+	void aViewWithoutShadowsLeavesTheMapsAndTheDrawnAheadOfTheMainViewAlone() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			final Camera camera = new Camera();
+			final Camera insetCamera = new Camera();
+			insetCamera.setPosition(new Vector3f(60.0f, 25.0f, -40.0f));
+			insetCamera.setYaw(1.2f);
+			env.addCamera("default", camera);
+			env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
+			env.getCelestialSystem().update(0L);
+			final PixelRect rect = new PixelRect(0, 0, 64, 64);
+			final Matrix4f projection = Matrix4f.createMatrixPerspective(1.2f, 1.0f, 0.5f, 400f);
+			final SceneView main = new SceneView("main", camera, projection, rect);
+			final SceneView inset = new SceneView("inset", insetCamera, projection, rect);
+			try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
+				env.renderAhead(main);
+				final EngineShadow engine = env.getEngineShadow();
+				final Matrix4f drawnForMain = engine.getLightSpaceMatrix(0);
+				assertNotNull(drawnForMain, "the maps of the main view");
+				// ALL, without shadows: the engines are all named, the shadow engine too, and it must not run for the inset's camera
+				assertFalse(RenderOptions.ALL.withoutShadows().wants(EngineShadow.ENGINE_NAME));
+				env.render(1, inset, pass, RenderOptions.ALL.withoutShadows());
+				assertSame(drawnForMain, engine.getLightSpaceMatrix(0), "the maps were not refitted for the camera of the inset");
+				env.render(1, main, pass);
+				assertSame(drawnForMain, engine.getLightSpaceMatrix(0), "the maps drawn ahead for the main view are still the ones it uses (not drawn again)");
+				// the same with the shadows: such a view draws its own maps, as before
+				env.renderAhead(main);
+				final Matrix4f again = engine.getLightSpaceMatrix(0);
+				env.render(1, inset, pass, RenderOptions.ALL);
+				assertNotSame(again, engine.getLightSpaceMatrix(0), "a view with shadows fits the maps to its camera");
 			}
 		});
 		assertNull(failure, () -> String.valueOf(failure));

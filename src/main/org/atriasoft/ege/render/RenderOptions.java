@@ -2,6 +2,8 @@ package org.atriasoft.ege.render;
 
 import java.util.Set;
 
+import org.atriasoft.ege.engines.EngineShadow;
+
 /**
  * What a caller asks of one draw of a view (lot R4.4a of gale/doc/RENDER_R4_GAME.md): which engines draw, and whether the view
  * sees shadows. dementia's insets (the side and top views of the shooting range) draw the sky and the components, nothing else,
@@ -13,8 +15,9 @@ import java.util.Set;
  * {@link Step}, then by declaration). The default runs them all.</li>
  * <li>{@link #withoutShadows}: the set 0 of the view is written as {@link ViewSet0.Shadows#none()} says (the 12 dummy maps, zero
  * casters: every receiver sees everything lit, the same arithmetic as with a sun that casts nothing), and the components do not
- * get the shadow engine ({@code RenderContext.getEngineShadow()} is null). The facade fallbacks of a component that already
- * bound the shadows keep them: the caller turns the sun off for those, as before.</li>
+ * get the shadow engine ({@code RenderContext.getEngineShadow()} is null), and the view step of the shadow engine does not run
+ * ({@link #wants} says no, whatever the engines named): the maps of the main view are left as they are. A facade fallback of a
+ * component gets no engine either: it writes zero casters, never the main view's maps.</li>
  * </ul>
  * A view drawn this way has no {@code renderAhead}: it does not enter the pair of {@link ScenePasses} (its maps would be the
  * main view's, which it does not use), it draws with the dummy map the {@code renderAhead} of the main view made earlier in the
@@ -57,9 +60,14 @@ public final class RenderOptions {
 	/**
 	 * Whether the steps of an engine run.
 	 * @param engine the type of the engine
-	 * @return false when the options name other engines only
+	 * @return false when the options name other engines only, and for the shadow engine of a view without shadows (its view step
+	 *         would draw or refit the maps for the camera of the view inside the open pass, and take the maps the main view
+	 *         drew ahead: such a view never touches them)
 	 */
 	public boolean wants(final String engine) {
+		if (!this.shadows && EngineShadow.ENGINE_NAME.equals(engine)) {
+			return false;
+		}
 		return this.engines == null || this.engines.contains(engine);
 	}
 

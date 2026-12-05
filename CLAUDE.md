@@ -36,7 +36,7 @@ The engine implements cascaded shadow mapping for directional lights (celestial 
 - Depth shaders: `src/resources/resources/ege/data/shadow/depthPassNative.vert/.frag` (`#version 450`, the render API's) and `depthPass.vert/.frag` (legacy, the facade casters')
 - Debug visualization: `src/resources/resources/ege/data/shadow/debugDepthNative.frag` (the legacy `debugDepth.frag` is no longer used, kept until the legacy dialect leaves ege)
 - Built-in lit shaders: `src/main/shaders/static.vert/frag`, `terrain.vert/frag`
-- Sample shaders: `samples/src/resources/resources/shadowTest/data/shadowMaterial.vert/frag`, `basicPalette.vert/frag`
+- Sample shaders (native, `#version 450`, built by the samples pom): `samples/src/resources/resources/shadowTest/data/shadowMaterialNative.vert/frag`, `basicPaletteNative.vert/frag`; the other samples' natives: `s1_textured_cube`, `testDataLoxelEngine`, `lowPoly`, drawn through `samples/src/main/sample/atriasoft/ege/SampleView.java`
 - Tests: `src/test/org/atriasoft/ege/shadow/TestShadowCascadeMatrix.java`, `engines/TestEngineShadowPass.java` (the passes on the null device of a headless gale: the casters of the render API, their pipelines, push constants and the order with the facade's)
 
 ### Shared GLSL (`#include`)

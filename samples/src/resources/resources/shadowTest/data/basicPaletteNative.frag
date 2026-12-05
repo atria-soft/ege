@@ -1,43 +1,49 @@
-#version 400 core
+#version 450
 
-#ifdef GL_ES
-precision mediump float;
-precision mediump int;
-#endif
+// Native twin of basicPalette.frag (lot R4.3c of gale/doc/RENDER_R4.md): the same arithmetic, the view and the shadow maps in the set 0
+// of gale, the texture in the set 1, the lights in the set 2 (ege:lights.glsl). The projection is the only thing that
+// is not the legacy one (depth in [0, 1], written by ege), the matrices of the lights are, so the shadows compare the same depths.
+#include "gale:view_scene.glsl"
+#include "ege:lights.glsl"
+// Constants, computeBias and selectCascade of the cascaded shadows over the View block (ege's shadow/csm_view.glsl)
+#include "ege:shadow/csm_view.glsl"
 
-struct Light {
-    vec3 color;
-    vec3 position;
-    vec3 attenuation;
-    vec3 direction;        // spot light direction (zero = point light)
-    float cutoffCos;       // cosine of outer cone half-angle (0 = point light)
-    float cutoffCosInner;  // cosine of inner cone half-angle (full intensity inside)
-    float radius;          // physical radius of the light source (0 = point)
-};
+layout(set = 1, binding = 0) uniform sampler2D in_textureBase;
 
-const int MAX_LIGHT_NUMBER = 8;
-// Constants, uniforms, computeBias and selectCascade of the cascaded shadows (ege's shadow/csm.glsl)
-#include "shadow/csm.glsl"
 
-in vec2 io_textureCoords;
-in vec3 io_surfaceNormal;
-in vec3 io_toCameraVector;
-in vec3 io_toLightVector[MAX_LIGHT_NUMBER];
+layout(location = 0) in vec2 io_textureCoords;
+layout(location = 1) in vec3 io_surfaceNormal;
+layout(location = 2) in vec3 io_toCameraVector;
+layout(location = 3) in vec3 io_toLightVector0;
+layout(location = 4) in vec3 io_toLightVector1;
+layout(location = 5) in vec3 io_toLightVector2;
+layout(location = 6) in vec3 io_toLightVector3;
+layout(location = 7) in vec3 io_toLightVector4;
+layout(location = 8) in vec3 io_toLightVector5;
+layout(location = 9) in vec3 io_toLightVector6;
+layout(location = 10) in vec3 io_toLightVector7;
 // FOW: Fog Of War result calculation
-in float io_fowVisibility;
+layout(location = 11) in float io_fowVisibility;
 // Shadow mapping
-in vec4 io_fragPosLightSpace[MAX_SHADOW_MAPS];
-in float io_distanceFromCamera;
+layout(location = 12) in vec4 io_fragPosLightSpace0;
+layout(location = 13) in vec4 io_fragPosLightSpace1;
+layout(location = 14) in vec4 io_fragPosLightSpace2;
+layout(location = 15) in vec4 io_fragPosLightSpace3;
+layout(location = 16) in vec4 io_fragPosLightSpace4;
+layout(location = 17) in vec4 io_fragPosLightSpace5;
+layout(location = 18) in vec4 io_fragPosLightSpace6;
+layout(location = 19) in vec4 io_fragPosLightSpace7;
+layout(location = 20) in vec4 io_fragPosLightSpace8;
+layout(location = 21) in vec4 io_fragPosLightSpace9;
+layout(location = 22) in vec4 io_fragPosLightSpace10;
+layout(location = 23) in vec4 io_fragPosLightSpace11;
+layout(location = 24) in float io_distanceFromCamera;
 
-// texture properties
-uniform sampler2D in_textureBase;
-// 2 light for suns and other for locals ...
-uniform Light in_lights[MAX_LIGHT_NUMBER];
 // global color of the sky
 const vec3 in_sky_color = vec3(1.0, 1.0, 1.0);
 
 // output:
-out vec4 out_Color;
+layout(location = 0) out vec4 out_Color;
 
 // PCF shadow calculation using hardware shadow comparison (sampler2DShadow).
 // Each texture() call performs a bilinear-interpolated depth comparison,
@@ -64,6 +70,9 @@ float calculateShadow(vec4 fragPosLightSpace, sampler2DShadow shadowTex, float b
 }
 
 void main(void) {
+	// the varyings, as the arrays the legacy shader reads
+	vec3 io_toLightVector[MAX_LIGHT_NUMBER] = vec3[MAX_LIGHT_NUMBER](io_toLightVector0, io_toLightVector1, io_toLightVector2, io_toLightVector3, io_toLightVector4, io_toLightVector5, io_toLightVector6, io_toLightVector7);
+	vec4 io_fragPosLightSpace[MAX_SHADOW_MAPS] = vec4[MAX_SHADOW_MAPS](io_fragPosLightSpace0, io_fragPosLightSpace1, io_fragPosLightSpace2, io_fragPosLightSpace3, io_fragPosLightSpace4, io_fragPosLightSpace5, io_fragPosLightSpace6, io_fragPosLightSpace7, io_fragPosLightSpace8, io_fragPosLightSpace9, io_fragPosLightSpace10, io_fragPosLightSpace11);
 	// keep material:
 	vec3 tex_ambientFactor = texture(in_textureBase, vec2(io_textureCoords.x, 4.5/8.0)).xyz;
 	vec4 textureColour = texture(in_textureBase, io_textureCoords);

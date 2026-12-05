@@ -22,6 +22,9 @@ import org.atriasoft.ege.components.ComponentStaticMesh;
 import org.atriasoft.ege.components.ComponentTexture;
 import org.atriasoft.ege.components.ComponentTexturePalette;
 import org.atriasoft.ege.engines.EngineShadow;
+import org.atriasoft.ege.render.SceneView;
+import org.atriasoft.ege.render.ShapeRenderer;
+import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.ege.shadow.ShadowCascade;
 import org.atriasoft.ege.widget.Ege3DSceneWidget;
 import org.atriasoft.etk.Color;
@@ -29,7 +32,6 @@ import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Transform3D;
 import org.atriasoft.etk.math.Vector3f;
-import org.atriasoft.gale.resource.ResourceColored3DObject;
 import org.atriasoft.loader3d.model.LightData;
 import org.atriasoft.loader3d.resources.ResourceMesh;
 import org.slf4j.Logger;
@@ -50,7 +52,7 @@ public class ShadowScene extends Ege3DSceneWidget {
 	private ComponentPosition moonPosition;
 	private ComponentLightSun moonLightComponent;
 	private EngineShadow engineShadow;
-	private ResourceColored3DObject debugDraw;
+	private final ShapeRenderer debugDraw = new ShapeRenderer();
 
 	// Debug toggles (controlled from ShadowWindows)
 	private boolean drawFrustumWireframe = false;
@@ -92,8 +94,8 @@ public class ShadowScene extends Ege3DSceneWidget {
 		this.engineShadow.setDebugThumbnailEnabled(true);
 
 		// --- Shaders ---
-		final Uri shadowVert = new Uri("DATA", "shadowMaterial.vert");
-		final Uri shadowFrag = new Uri("DATA", "shadowMaterial.frag");
+		final Uri shadowVert = new Uri("DATA", "shadowMaterialNative.vert");
+		final Uri shadowFrag = new Uri("DATA", "shadowMaterialNative.frag");
 
 		// --- Sun light entity ---
 		final Vector3f initialDir = this.sun.getDirection();
@@ -137,7 +139,7 @@ public class ShadowScene extends Ege3DSceneWidget {
 		ground.addComponent(new ComponentStaticMesh(new Uri("DATA", "ground.obj")));
 		ground.addComponent(new ComponentTexture(new Uri("DATA", "dirt.png")));
 		ground.addComponent(new ComponentMaterial(new Material()));
-		ground.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(
+		ground.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(null, null,
 				shadowVert, shadowFrag));
 		this.env.addEntity(ground);
 
@@ -150,8 +152,8 @@ public class ShadowScene extends Ege3DSceneWidget {
 		createCube(new Vector3f(0, 1.5f, 4), shadowVert, shadowFrag);
 
 		// --- Trees (spread over a larger area) ---
-		final Uri paletteVert = new Uri("DATA", "basicPalette.vert");
-		final Uri paletteFrag = new Uri("DATA", "basicPalette.frag");
+		final Uri paletteVert = new Uri("DATA", "basicPaletteNative.vert");
+		final Uri paletteFrag = new Uri("DATA", "basicPaletteNative.frag");
 		// Inner ring
 		createTree(new Vector3f(-4, 0, 3), "tree1.emf", paletteVert, paletteFrag);
 		createTree(new Vector3f(5, 0, -2), "tree1.emf", paletteVert, paletteFrag);
@@ -209,7 +211,7 @@ public class ShadowScene extends Ege3DSceneWidget {
 		cube.addComponent(new ComponentStaticMesh(new Uri("DATA", "cube-one.obj")));
 		cube.addComponent(new ComponentTexture(new Uri("DATA", "grass.png")));
 		cube.addComponent(new ComponentMaterial(new Material()));
-		cube.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(
+		cube.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(null, null,
 				vertShader, fragShader));
 		this.env.addEntity(cube);
 	}
@@ -223,7 +225,7 @@ public class ShadowScene extends Ege3DSceneWidget {
 		tree.addComponent(new ComponentPosition(new Transform3D(position)));
 		tree.addComponent(new ComponentMesh(new Uri("DATA", emfFile)));
 		tree.addComponent(new ComponentTexturePalette(new Uri("DATA", emfFile)));
-		tree.addComponent(new ComponentRenderMeshPalette(vertShader, fragShader));
+		tree.addComponent(new ComponentRenderMeshPalette(null, null, vertShader, fragShader));
 		this.env.addEntity(tree);
 	}
 
@@ -237,7 +239,7 @@ public class ShadowScene extends Ege3DSceneWidget {
 		lamp.addComponent(new ComponentPosition(new Transform3D(position)));
 		lamp.addComponent(new ComponentMesh(meshUri));
 		lamp.addComponent(new ComponentTexturePalette(meshUri));
-		lamp.addComponent(new ComponentRenderMeshPalette(vertShader, fragShader));
+		lamp.addComponent(new ComponentRenderMeshPalette(null, null, vertShader, fragShader));
 		// Auto-load lights from the .emf file
 		final List<ComponentLight> lights = new ArrayList<>();
 		final ResourceMesh resourceMesh = ResourceMesh.create(meshUri);
@@ -330,33 +332,39 @@ public class ShadowScene extends Ege3DSceneWidget {
 
 	@Override
 	protected void onDrawScene() {
-		if (this.drawSunDirection) {
-			drawLightDirectionLine();
-		}
-		if (this.drawFrustumWireframe) {
-			drawFrustumWireframe();
-		}
-		if (this.drawLightAABB) {
-			drawLightAABBWireframe();
+		final SceneView view = sceneView();
+		final ViewPass pass = ViewPass.current();
+		if (view != null && pass != null) {
+			// inside the pass of the view, as the physics engine draws its shapes
+			this.debugDraw.begin(pass, view.projection(), view.camera().getConvertionMatrix());
+			try {
+				if (this.drawSunDirection) {
+					drawLightDirectionLine();
+				}
+				if (this.drawFrustumWireframe) {
+					drawFrustumWireframe();
+				}
+				if (this.drawLightAABB) {
+					drawLightAABBWireframe();
+				}
+			} finally {
+				this.debugDraw.end();
+			}
 		}
 		// Shadow map debug thumbnails
 		this.engineShadow.renderDebugThumbnails();
 	}
 
-	// --- Debug drawing ---
-
-	private ResourceColored3DObject getDebugDraw() {
-		if (this.debugDraw == null) {
-			this.debugDraw = ResourceColored3DObject.create();
-		}
-		return this.debugDraw;
+	@Override
+	public void dispose() {
+		this.debugDraw.release();
+		super.dispose();
 	}
 
+	// --- Debug drawing ---
+
 	private void drawLightDirectionLine() {
-		final ResourceColored3DObject dd = getDebugDraw();
-		if (dd == null) {
-			return;
-		}
+		final ShapeRenderer dd = this.debugDraw;
 		final Vector3f dir = this.sun.getDirection();
 		final float lineLen = 20.0f;
 		final float shadowLen = 10.0f;
@@ -364,19 +372,16 @@ public class ShadowScene extends Ege3DSceneWidget {
 		final List<Vector3f> sunLine = List.of(
 				new Vector3f(0, 0.1f, 0),
 				new Vector3f(dir.x() * lineLen, dir.y() * lineLen + 0.1f, dir.z() * lineLen));
-		dd.drawLine(sunLine, new Color(1.0f, 1.0f, 0.0f, 1.0f), Matrix4f.IDENTITY, false, true);
+		dd.lines(sunLine, new Color(1.0f, 1.0f, 0.0f, 1.0f), Matrix4f.IDENTITY, true, false);
 
 		final List<Vector3f> shadowLine = List.of(
 				new Vector3f(0, 0.1f, 0),
 				new Vector3f(-dir.x() * shadowLen, -dir.y() * shadowLen + 0.1f, -dir.z() * shadowLen));
-		dd.drawLine(shadowLine, new Color(1.0f, 0.0f, 0.0f, 1.0f), Matrix4f.IDENTITY, false, true);
+		dd.lines(shadowLine, new Color(1.0f, 0.0f, 0.0f, 1.0f), Matrix4f.IDENTITY, true, false);
 	}
 
 	private void drawFrustumWireframe() {
-		final ResourceColored3DObject dd = getDebugDraw();
-		if (dd == null) {
-			return;
-		}
+		final ShapeRenderer dd = this.debugDraw;
 		final ShadowCascade cascade = this.engineShadow.getCascade(0, 0);
 		if (cascade == null) {
 			return;
@@ -398,10 +403,7 @@ public class ShadowScene extends Ege3DSceneWidget {
 	}
 
 	private void drawLightAABBWireframe() {
-		final ResourceColored3DObject dd = getDebugDraw();
-		if (dd == null) {
-			return;
-		}
+		final ShapeRenderer dd = this.debugDraw;
 		final ShadowCascade cascade = this.engineShadow.getCascade(0, 0);
 		if (cascade == null) {
 			return;
@@ -423,7 +425,7 @@ public class ShadowScene extends Ege3DSceneWidget {
 	}
 
 	private void drawWireframeQuad(
-			final ResourceColored3DObject dd,
+			final ShapeRenderer dd,
 			final Vector3f a, final Vector3f b,
 			final Vector3f c, final Vector3f d,
 			final Color color) {
@@ -434,10 +436,10 @@ public class ShadowScene extends Ege3DSceneWidget {
 	}
 
 	private void drawEdge(
-			final ResourceColored3DObject dd,
+			final ShapeRenderer dd,
 			final Vector3f from, final Vector3f to,
 			final Color color) {
-		dd.drawLine(List.of(from, to), color, Matrix4f.IDENTITY, false, true);
+		dd.lines(List.of(from, to), color, Matrix4f.IDENTITY, true, false);
 	}
 
 	// --- Public API for controls ---

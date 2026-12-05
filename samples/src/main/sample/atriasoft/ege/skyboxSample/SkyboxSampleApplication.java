@@ -19,8 +19,6 @@ import org.atriasoft.etk.math.Transform3D;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.GaleApplication;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.key.KeyKeyboard;
 import org.atriasoft.gale.key.KeySpecial;
@@ -28,6 +26,8 @@ import org.atriasoft.gale.key.KeyStatus;
 import org.atriasoft.gale.key.KeyType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import sample.atriasoft.ege.SampleView;
 
 /**
  * Sample application demonstrating the skybox system.
@@ -48,6 +48,7 @@ public class SkyboxSampleApplication extends GaleApplication {
 
 	private Environement env;
 	private ControlCameraSimple simpleControl;
+	private SampleView view;
 	private final SkyboxConfig[] skyboxConfigs = new SkyboxConfig[3];
 	private int currentSkyboxIndex = 0;
 
@@ -57,6 +58,7 @@ public class SkyboxSampleApplication extends GaleApplication {
 	public void onCreate(final GaleContext context) {
 		LOGGER.info("Skybox sample onCreate [BEGIN]");
 		this.env = new Environement();
+		this.view = new SampleView(this.env);
 		setSize(new Vector2f(1024, 768));
 		setTitle("Skybox Sample");
 
@@ -88,9 +90,9 @@ public class SkyboxSampleApplication extends GaleApplication {
 		final Entity grid = new Entity(this.env);
 		grid.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0, 0))));
 		grid.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(10)));
-		grid.addComponent(new ComponentRenderColoredStaticMesh(
-				new Uri("DATA", "wireColor.vert", "ege"),
-				new Uri("DATA", "wireColor.frag", "ege")));
+		grid.addComponent(new ComponentRenderColoredStaticMesh(null, null,
+				new Uri("DATA", "wireColorNative.vert", "ege"),
+				new Uri("DATA", "wireColorNative.frag", "ege")));
 		this.env.addEntity(grid);
 
 		// --- A few textured cubes ---
@@ -119,30 +121,23 @@ public class SkyboxSampleApplication extends GaleApplication {
 		cube.addComponent(new ComponentPosition(new Transform3D(position)));
 		cube.addComponent(new ComponentStaticMesh(new Uri("RES", "cube.obj")));
 		cube.addComponent(new ComponentTexture(new Uri("DATA", "blocks/dirt.png", "loxelEngine")));
-		cube.addComponent(new ComponentRenderTexturedStaticMesh(
-				new Uri("DATA", "basic.vert", "sample"),
-				new Uri("DATA", "basic.frag", "sample")));
+		cube.addComponent(new ComponentRenderTexturedStaticMesh(null, null,
+				new Uri("DATA", "basicNative.vert", "sample"),
+				new Uri("DATA", "basicNative.frag", "sample")));
 		this.env.addEntity(cube);
 	}
 
 	@Override
 	public void onDraw(final GaleContext context) {
-		final Vector2f size = getSize();
-		OpenGL.push();
+		// the perspective of the view, in [-1, 1]; the view draws the scene through the render API alone (SampleView)
 		final Matrix4f projection = Matrix4f.createMatrixPerspective(
 				3.14f * 0.5f, getAspectRatio(), 0.1f, 50000);
-		OpenGL.setMatrix(projection);
-		OpenGL.setViewPort(new Vector2f(0, 0), size);
+		this.view.draw(context, projection, new Color(0.2f, 0.3f, 0.5f, 1.0f));
+	}
 
-		final Color bgColor = new Color(0.2f, 0.3f, 0.5f, 1.0f);
-		OpenGL.clearColor(bgColor);
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_colorBuffer);
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-		OpenGL.enable(Flag.flag_depthTest);
-
-		this.env.render(20, "default");
-
-		OpenGL.pop();
+	@Override
+	public void onDestroy(final GaleContext context) {
+		this.view.release();
 	}
 
 	@Override

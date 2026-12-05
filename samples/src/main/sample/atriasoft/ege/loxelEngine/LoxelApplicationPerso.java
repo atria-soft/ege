@@ -1,8 +1,5 @@
 package sample.atriasoft.ege.loxelEngine;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import org.atriasoft.ege.ControlCameraPlayer;
 import org.atriasoft.ege.Entity;
 import org.atriasoft.ege.Environement;
@@ -36,31 +33,23 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.GaleApplication;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.key.KeyKeyboard;
 import org.atriasoft.gale.key.KeySpecial;
 import org.atriasoft.gale.key.KeyStatus;
 import org.atriasoft.gale.key.KeyType;
-import org.atriasoft.gale.resource.ResourceColored3DObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import sample.atriasoft.ege.SampleView;
+
 public class LoxelApplicationPerso extends GaleApplication {
 	final static private Logger LOGGER = LoggerFactory.getLogger(LoxelApplicationPerso.class);
-	public static Vector3f box1HalfSize;
-	public static Vector3f box2HalfSize;
-	public static List<Vector3f> testPoints = new ArrayList<>();
-	public static List<Vector3f> testPointsBox = new ArrayList<>();
-	public static List<Boolean> testPointsCollide = new ArrayList<>();
-	public static Quaternion testQTransfer;
-	public static Vector3f testRpos;
 	private float angleLight = 0;
 	private Quaternion basicRotation = Quaternion.IDENTITY;
 	private Quaternion basicRotation2 = Quaternion.IDENTITY;
-	private ResourceColored3DObject debugDrawProperty;
 	private Environement env;
+	private SampleView view;
 	private ComponentPosition lightPosition;
 	private MapVoxel map;
 	private ComponentPlayer objectPlayer;
@@ -75,6 +64,7 @@ public class LoxelApplicationPerso extends GaleApplication {
 	public void onCreate(final GaleContext context) {
 		Gale.getContext().grabPointerEvents(true, new Vector2f(0, 0));
 		this.env = new Environement();
+		this.view = new SampleView(this.env);
 		setSize(new Vector2f(1500, 1500));
 		setTitle("Loxel sample");
 		this.map = new MapVoxel(this.env);
@@ -99,8 +89,8 @@ public class LoxelApplicationPerso extends GaleApplication {
 			localBox.addComponent(new ComponentTexture(new Uri("DATA", "blocks/clay.png", "loxelEngine")));
 			localBox.addComponent(new ComponentLight(
 					new Light(new Color(0.0f, 1.0f, 0.0f), new Vector3f(0, 0, 0), new Vector3f(0.8f, 0.03f, 0.002f))));
-			localBox.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basic.vert", "loxelEngine"),
-					new Uri("DATA", "basic.frag", "loxelEngine")));
+			localBox.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"),
+					new Uri("DATA", "basicNative.frag", "loxelEngine")));
 			localBox.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 3, 0))));
 			final ComponentPhysics physics2 = new ComponentPhysics();
 			physics2.setBodyType(PhysicBodyType.BODY_STATIC);
@@ -114,8 +104,8 @@ public class LoxelApplicationPerso extends GaleApplication {
 			localBox.addComponent(new ComponentTexture(new Uri("DATA", "blocks/clay.png", "loxelEngine")));
 			localBox.addComponent(new ComponentLight(
 					new Light(new Color(0.0f, 1.0f, 0.0f), new Vector3f(0, 0, 0), new Vector3f(0.8f, 0.03f, 0.002f))));
-			localBox.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basic.vert", "loxelEngine"),
-					new Uri("DATA", "basic.frag", "loxelEngine")));
+			localBox.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"),
+					new Uri("DATA", "basicNative.frag", "loxelEngine")));
 			localBox.addComponent(new ComponentPosition(new Transform3D(new Vector3f(1.1f, 1.0f, 5.1f),
 					Quaternion.fromEulerAngles(new Vector3f(0.15f, 0.95f, 0.3f)))));
 			final ComponentPhysics physics2 = new ComponentPhysics();
@@ -130,8 +120,8 @@ public class LoxelApplicationPerso extends GaleApplication {
 			localBox.addComponent(new ComponentTexture(new Uri("DATA", "blocks/clay.png", "loxelEngine")));
 			localBox.addComponent(new ComponentLight(
 					new Light(new Color(0.0f, 1.0f, 0.0f), new Vector3f(0, 0, 0), new Vector3f(0.8f, 0.03f, 0.002f))));
-			localBox.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basic.vert", "loxelEngine"),
-					new Uri("DATA", "basic.frag", "loxelEngine")));
+			localBox.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"),
+					new Uri("DATA", "basicNative.frag", "loxelEngine")));
 			localBox.addComponent(new ComponentPosition(new Transform3D(new Vector3f(1.8f, 4, 5.8f),
 					Quaternion.fromEulerAngles(new Vector3f(0.15f, 0.95f, 0.3f)))));
 			final ComponentPhysics physics2 = new ComponentPhysics();
@@ -155,8 +145,8 @@ public class LoxelApplicationPerso extends GaleApplication {
 		final Entity gird = new Entity(this.env);
 		gird.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0, 0))));
 		gird.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));
-		gird.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColor.vert", "ege"),
-				new Uri("DATA", "wireColor.frag", "ege")));
+		gird.addComponent(new ComponentRenderColoredStaticMesh(null, null, new Uri("DATA", "wireColorNative.vert", "ege"),
+				new Uri("DATA", "wireColorNative.frag", "ege")));
 		this.env.addEntity(gird);
 
 		final Entity player = new Entity(this.env);
@@ -170,8 +160,8 @@ public class LoxelApplicationPerso extends GaleApplication {
 			player.addComponent(new ComponentStaticMesh(new Uri("RES", "person.obj")));
 			player.addComponent(new ComponentTexture(new Uri("RES", "playerTexture.png")));
 			player.addComponent(
-					new ComponentRenderTexturedMaterialsStaticMesh(new Uri("DATA", "basicMaterial.vert", "loxelEngine"),
-							new Uri("DATA", "basicMaterial.frag", "loxelEngine")));
+					new ComponentRenderTexturedMaterialsStaticMesh(null, null, new Uri("DATA", "basicMaterialNative.vert", "loxelEngine"),
+							new Uri("DATA", "basicMaterialNative.frag", "loxelEngine")));
 			final ComponentPhysics physics = new ComponentPhysics();
 			// moved by the camera controller: kinematic, so the simulation never overwrites its position
 			physics.setBodyType(PhysicBodyType.BODY_KINEMATIC);
@@ -198,80 +188,14 @@ public class LoxelApplicationPerso extends GaleApplication {
 
 	@Override
 	public void onDraw(final GaleContext context) {
-		final Vector2f size = getSize();
-		OpenGL.push();
+		// the perspective of the view, in [-1, 1]; the view draws the scene through the render API alone (SampleView)
 		final Matrix4f tmpProjection = Matrix4f.createMatrixPerspective(3.14f * 0.5f, getAspectRatio(), 0.1f, 50000);
-		OpenGL.setMatrix(tmpProjection);
-		OpenGL.setViewPort(new Vector2f(0, 0), size);
+		this.view.draw(context, tmpProjection, new Color(0.18f, 0.43f, 0.95f, 1.0f));
+	}
 
-		final Color bgColor = new Color(0.18f, 0.43f, 0.95f, 1.0f);
-		OpenGL.clearColor(bgColor);
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_colorBuffer);
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-		OpenGL.enable(Flag.flag_depthTest);
-
-		this.env.render(20, "default");
-		if (this.debugDrawProperty == null) {
-			this.debugDrawProperty = ResourceColored3DObject.create();
-		}
-		for (int iii = 0; iii < LoxelApplicationPerso.testPoints.size(); iii++) {
-			final Vector3f elem = LoxelApplicationPerso.testPoints.get(iii);
-			final boolean collide = LoxelApplicationPerso.testPointsCollide.get(iii);
-			if (collide) {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.1f, 0.1f, 0.1f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(1, 0, 0, 1));
-			} else if (iii == 0) {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.05f, 0.05f, 0.05f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(0, 1, 0, 1));
-			} else if (iii == 7) {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.05f, 0.05f, 0.05f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(1, 1, 0, 1));
-			} else {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.1f, 0.1f, 0.1f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(1, 1, 1, 1));
-			}
-		}
-		for (int iii = 0; iii < LoxelApplicationPerso.testPointsBox.size(); iii++) {
-			final Vector3f elem = LoxelApplicationPerso.testPointsBox.get(iii);
-			if (iii == 0) {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.05f, 0.05f, 0.05f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(0, 1, 0, 1));
-			} else if (iii == 7) {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.05f, 0.05f, 0.05f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(1, 1, 0, 1));
-			} else {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.1f, 0.1f, 0.1f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(0, 0, 1, 1));
-			}
-		}
-
-		if (LoxelApplicationPerso.testRpos != null) {
-			final Matrix4f transformation = Matrix4f
-					.createMatrixTranslate(new Vector3f(LoxelApplicationPerso.testRpos.x(),
-							LoxelApplicationPerso.testRpos.y(), LoxelApplicationPerso.testRpos.z()))
-					.multiply(Matrix4f.createMatrixTranslate(new Vector3f(0, 14, 0)))
-					.multiply(LoxelApplicationPerso.testQTransfer.getMatrix4());
-			this.debugDrawProperty.drawSquare(LoxelApplicationPerso.box2HalfSize, transformation,
-					new Color(0, 1, 0, 0.5f));
-			this.debugDrawProperty.drawSquare(LoxelApplicationPerso.box1HalfSize,
-					Matrix4f.createMatrixTranslate(new Vector3f(0, 14, 0)), new Color(0, 0, 1, 0.5f));
-		}
-
-		OpenGL.pop();
+	@Override
+	public void onDestroy(final GaleContext context) {
+		this.view.release();
 	}
 
 	@Override

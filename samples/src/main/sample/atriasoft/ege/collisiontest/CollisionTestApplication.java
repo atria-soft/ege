@@ -1,8 +1,5 @@
 package sample.atriasoft.ege.collisiontest;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import org.atriasoft.ege.ControlCameraPlayer;
 import org.atriasoft.ege.Engine;
 import org.atriasoft.ege.Entity;
@@ -36,33 +33,23 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.GaleApplication;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.key.KeyKeyboard;
 import org.atriasoft.gale.key.KeySpecial;
 import org.atriasoft.gale.key.KeyStatus;
 import org.atriasoft.gale.key.KeyType;
-import org.atriasoft.gale.resource.ResourceColored3DObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import sample.atriasoft.ege.SampleView;
+
 public class CollisionTestApplication extends GaleApplication {
 	final static private Logger LOGGER = LoggerFactory.getLogger(CollisionTestApplication.class);
-	public static Vector3f box1HalfSize;
-	public static Vector3f box2HalfSize;
-	//	public static ComponentPosition relativeTestPos;
-	//	public static Box boxTest;
-	public static List<Vector3f> testPoints = new ArrayList<>();
-	public static List<Vector3f> testPointsBox = new ArrayList<>();
-	public static List<Boolean> testPointsCollide = new ArrayList<>();
-	public static Quaternion testQTransfer;
-	public static Vector3f testRpos;
 	private float angleLight = 0;
 	private Quaternion basicRotation = Quaternion.IDENTITY;
 	private Quaternion basicRotation2 = Quaternion.IDENTITY;
-	private ResourceColored3DObject debugDrawProperty;
 	private Environement env;
+	private SampleView view;
 	private ComponentPosition lightPosition;
 	private MapVoxel map;
 	private ComponentPlayer objectPlayer;
@@ -77,6 +64,7 @@ public class CollisionTestApplication extends GaleApplication {
 		//ComponentPhysics.globalMaxSpeed = 3;
 		Gale.getContext().grabPointerEvents(true, new Vector2f(0, 0));
 		this.env = new Environement();
+		this.view = new SampleView(this.env);
 		setSize(new Vector2f(1500, 1500));
 		setTitle("Loxel sample");
 		this.map = new MapVoxel(this.env);
@@ -113,8 +101,8 @@ public class CollisionTestApplication extends GaleApplication {
 			orientation = orientation.normalize();
 			localBox.addComponent(new ComponentStaticMesh(new Uri("RES", "cube-one.obj")));
 			localBox.addComponent(new ComponentTexture(new Uri("DATA", "blocks/dirt.png", "loxelEngine")));
-			localBox.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basic.vert", "loxelEngine"),
-					new Uri("DATA", "basic.frag", "loxelEngine")));
+			localBox.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"),
+					new Uri("DATA", "basicNative.frag", "loxelEngine")));
 			localBox.addComponent(new ComponentPosition(new Transform3D(Vector3f.ZERO, orientation)));
 			final ComponentPhysics physics2 = new ComponentPhysics();
 			physics2.setBodyType(PhysicBodyType.BODY_STATIC);
@@ -129,7 +117,7 @@ public class CollisionTestApplication extends GaleApplication {
 			localBox.addComponent(new ComponentStaticMesh(new Uri("RES", "cube-one.obj")));
 			localBox.addComponent(new ComponentTexture(new Uri("DATA", "blocks/clay.png", "loxelEngine")));
 			localBox.addComponent(new ComponentLight(new Light(new Vector3f(0, 1, 0), Vector3f.ZERO, new Vector3f(0.8f, 0.03f, 0.002f))));
-			localBox.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basic.vert", "loxelEngine"), new Uri("DATA", "basic.frag", "loxelEngine")));
+			localBox.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"), new Uri("DATA", "basicNative.frag", "loxelEngine")));
 			if (false) {
 				final ComponentPhysics physics2 = new ComponentPhysics();
 				//physics2.setTransform(new Transform3D(new Vector3f(0, 0, 0.90f)));
@@ -149,8 +137,8 @@ public class CollisionTestApplication extends GaleApplication {
 		final Entity gird = new Entity(this.env);
 		gird.addComponent(new ComponentPosition(new Transform3D(Vector3f.ZERO)));
 		gird.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));
-		gird.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColor.vert", "ege"),
-				new Uri("DATA", "wireColor.frag", "ege")));
+		gird.addComponent(new ComponentRenderColoredStaticMesh(null, null, new Uri("DATA", "wireColorNative.vert", "ege"),
+				new Uri("DATA", "wireColorNative.frag", "ege")));
 		this.env.addEntity(gird);
 
 		final Entity player = new Entity(this.env);
@@ -193,98 +181,14 @@ public class CollisionTestApplication extends GaleApplication {
 
 	@Override
 	public void onDraw(final GaleContext context) {
-		//LOGGER.info("==> appl Draw ...");
-		final Vector2f size = getSize();
-		// Store openGl context.
-		OpenGL.push();
-		// set projection matrix:
+		// the perspective of the view, in [-1, 1]; the view draws the scene through the render API alone (SampleView)
 		final Matrix4f tmpProjection = Matrix4f.createMatrixPerspective(3.14f * 0.5f, getAspectRatio(), 0.1f, 50000);
-		//final Matrix4f tmpProjection = Matrix4f.createMatrixOrtho(20, 20, 15, 15, 0, 500000);
-		OpenGL.setMatrix(tmpProjection);
+		this.view.draw(context, tmpProjection, new Color(0.18f, 0.43f, 0.95f, 1.0f));
+	}
 
-		// set the basic openGL view port: (Draw in all the windows...)
-		OpenGL.setViewPort(Vector2f.ZERO, size);
-
-		// clear background
-		final Color bgColor = new Color(0.18f, 0.43f, 0.95f, 1.0f);
-		OpenGL.clearColor(bgColor);
-		// real clear request:
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_colorBuffer);
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-		OpenGL.enable(Flag.flag_depthTest);
-
-		//LOGGER.info("==> appl Draw ...");
-		this.env.render(20, "default");
-		if (this.debugDrawProperty == null) {
-			this.debugDrawProperty = ResourceColored3DObject.create();
-		}
-		// now render the point test collision ...
-		for (int iii = 0; iii < CollisionTestApplication.testPoints.size(); iii++) {
-			final Vector3f elem = CollisionTestApplication.testPoints.get(iii);
-			final boolean collide = CollisionTestApplication.testPointsCollide.get(iii);
-			if (collide) {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.1f, 0.1f, 0.1f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(1, 0, 0, 1));
-			} else if (iii == 0) {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.05f, 0.05f, 0.05f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(0, 1, 0, 1));
-			} else if (iii == 7) {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.05f, 0.05f, 0.05f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(1, 1, 0, 1));
-			} else {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.1f, 0.1f, 0.1f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(1, 1, 1, 1));
-			}
-		}
-		for (int iii = 0; iii < CollisionTestApplication.testPointsBox.size(); iii++) {
-			final Vector3f elem = CollisionTestApplication.testPointsBox.get(iii);
-			if (iii == 0) {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.05f, 0.05f, 0.05f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(0, 1, 0, 1));
-			} else if (iii == 7) {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.05f, 0.05f, 0.05f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(1, 1, 0, 1));
-			} else {
-				this.debugDrawProperty.drawSquare(new Vector3f(0.1f, 0.1f, 0.1f),
-						Matrix4f.IDENTITY.multiply(
-								Matrix4f.createMatrixTranslate(new Vector3f(elem.x(), elem.y() + 14, elem.z()))),
-						new Color(0, 0, 1, 1));
-			}
-		}
-
-		if (CollisionTestApplication.testRpos != null) {
-			//debugDrawProperty.drawSquare(box2HalfSize, testQTransfert.getMatrix4().multiplyNew(Matrix4f.createMatrixTranslate(new Vector3f(testRpos.x,testRpos.y,testRpos.z+14))), new Color(0,1,0,0.5f));
-			//Matrix4f transformation = Matrix4f.createMatrixTranslate(new Vector3f(testRpos.x,testRpos.y,testRpos.z)).multiply(testQTransfert.getMatrix4()).multiply(Matrix4f.createMatrixTranslate(new Vector3f(0,0,14)));
-			//Matrix4f transformation = testQTransfert.getMatrix4().multiply(Matrix4f.createMatrixTranslate(new Vector3f(testRpos.x,testRpos.y,testRpos.z))).multiply(Matrix4f.createMatrixTranslate(new Vector3f(0,0,14)));
-			//Matrix4f transformation = testQTransfert.getMatrix4().multiply(Matrix4f.createMatrixTranslate(new Vector3f(testRpos.x,testRpos.y,testRpos.z))).multiply(Matrix4f.createMatrixTranslate(new Vector3f(0,0,14)));
-			final Matrix4f transformation = Matrix4f
-					.createMatrixTranslate(new Vector3f(CollisionTestApplication.testRpos.x(),
-							CollisionTestApplication.testRpos.y(), CollisionTestApplication.testRpos.z()))
-					.multiply(Matrix4f.createMatrixTranslate(new Vector3f(0, 14, 0)))
-					.multiply(CollisionTestApplication.testQTransfer.getMatrix4());
-			// OK sans la box1 orientation ...
-			//Matrix4f transformation = Matrix4f.createMatrixTranslate(new Vector3f(testRpos.x,testRpos.y,testRpos.z)).multiply(testQTransfert.getMatrix4()).multiply(Matrix4f.createMatrixTranslate(new Vector3f(0,0,14)));
-			//Matrix4f transformation = Matrix4f.createMatrixTranslate(new Vector3f(testRpos.x,testRpos.y,testRpos.z)).multiply(testQTransfert.getMatrix4()).multiply(Matrix4f.createMatrixTranslate(new Vector3f(0,0,14)));
-			this.debugDrawProperty.drawSquare(CollisionTestApplication.box2HalfSize, transformation,
-					new Color(0, 1, 0, 0.5f));
-			this.debugDrawProperty.drawSquare(CollisionTestApplication.box1HalfSize,
-					Matrix4f.createMatrixTranslate(new Vector3f(0, 14, 0)), new Color(0, 0, 1, 0.5f));
-		}
-
-		// Restore context of matrix
-		OpenGL.pop();
+	@Override
+	public void onDestroy(final GaleContext context) {
+		this.view.release();
 	}
 
 	@Override

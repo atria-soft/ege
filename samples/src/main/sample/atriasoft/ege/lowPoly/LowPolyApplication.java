@@ -26,8 +26,6 @@ import org.atriasoft.etk.math.Transform3D;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.GaleApplication;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.key.KeyKeyboard;
 import org.atriasoft.gale.key.KeySpecial;
@@ -36,12 +34,15 @@ import org.atriasoft.gale.key.KeyType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import sample.atriasoft.ege.SampleView;
+
 public class LowPolyApplication extends GaleApplication {
 	final static private Logger LOGGER = LoggerFactory.getLogger(LowPolyApplication.class);
 	private float angleLight = 0;
 	private Quaternion basicRotation = Quaternion.IDENTITY;
 	private Quaternion basicRotation2 = Quaternion.IDENTITY;
 	private Environement env;
+	private SampleView view;
 	private ComponentPosition lightPosition;
 	private Material materialCube;
 	private ComponentPosition objectPosition;
@@ -58,6 +59,7 @@ public class LowPolyApplication extends GaleApplication {
 			e.printStackTrace();
 		}
 		this.env = new Environement();
+		this.view = new SampleView(this.env);
 		setSize(new Vector2f(800, 600));
 		setTitle("Low Poly sample");
 		
@@ -76,16 +78,16 @@ public class LowPolyApplication extends GaleApplication {
 		localLight.addComponent(new ComponentTexture(new Uri("DATA", "grass.png")));
 		localLight.addComponent(new ComponentLight(
 				new Light(new Color(0.0f, 0.0f, 2.0f), new Vector3f(0, 0, 0), new Vector3f(0.8f, 0.01f, 0.002f))));
-		localLight.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basic.vert", "loxelEngine"),
-				new Uri("DATA", "basic.frag", "loxelEngine")));
+		localLight.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"),
+				new Uri("DATA", "basicNative.frag", "loxelEngine")));
 		this.env.addEntity(localLight);
 		
 		// Simple Grid
 		final Entity gird = new Entity(this.env);
 		gird.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0, 0))));
 		gird.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));
-		gird.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColor.vert", "ege"),
-				new Uri("DATA", "wireColor.frag", "ege")));
+		gird.addComponent(new ComponentRenderColoredStaticMesh(null, null, new Uri("DATA", "wireColorNative.vert", "ege"),
+				new Uri("DATA", "wireColorNative.frag", "ege")));
 		this.env.addEntity(gird);
 		
 		// test entity
@@ -97,8 +99,8 @@ public class LowPolyApplication extends GaleApplication {
 		basicTree.addComponent(new ComponentMesh(new Uri("DATA", "tree1.emf")));
 		basicTree.addComponent(new ComponentTexturePalette(new Uri("DATA", "palette_1.json")));
 		//basicTree.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basic.vert", "loxelEngine"), new Uri("DATA", "basic.frag", "loxelEngine")));
-		basicTree.addComponent(new ComponentRenderMeshPalette(new Uri("DATA", "basicPalette.vert"),
-				new Uri("DATA", "basicPalette.frag")));
+		basicTree.addComponent(new ComponentRenderMeshPalette(null, null, new Uri("DATA", "basicPaletteNative.vert"),
+				new Uri("DATA", "basicPaletteNative.frag")));
 		this.env.addEntity(basicTree);
 
 		basicTree = new Entity(this.env);
@@ -109,8 +111,8 @@ public class LowPolyApplication extends GaleApplication {
 		basicTree.addComponent(new ComponentMesh(new Uri("DATA", "tree2.emf")));
 		basicTree.addComponent(new ComponentTexturePalette(new Uri("DATA", "palette_1.json")));
 		//basicTree.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basic.vert", "loxelEngine"), new Uri("DATA", "basic.frag", "loxelEngine")));
-		basicTree.addComponent(new ComponentRenderMeshPalette(new Uri("DATA", "basicPalette.vert"),
-				new Uri("DATA", "basicPalette.frag")));
+		basicTree.addComponent(new ComponentRenderMeshPalette(null, null, new Uri("DATA", "basicPaletteNative.vert"),
+				new Uri("DATA", "basicPaletteNative.frag")));
 		this.env.addEntity(basicTree);
 
 		basicTree = new Entity(this.env);
@@ -118,8 +120,8 @@ public class LowPolyApplication extends GaleApplication {
 		basicTree.addComponent(this.objectPosition);
 		basicTree.addComponent(new ComponentMesh(new Uri("DATA", "tree1.emf")));
 		basicTree.addComponent(new ComponentTexturePalette(new Uri("DATA", "tree1.emf")));
-		basicTree.addComponent(new ComponentRenderMeshPalette(new Uri("DATA", "basicPalette.vert"),
-				new Uri("DATA", "basicPalette.frag")));
+		basicTree.addComponent(new ComponentRenderMeshPalette(null, null, new Uri("DATA", "basicPaletteNative.vert"),
+				new Uri("DATA", "basicPaletteNative.frag")));
 		this.env.addEntity(basicTree);
 		
 		//		for (int xxx = -10; xxx < 10; xxx++) {
@@ -154,29 +156,14 @@ public class LowPolyApplication extends GaleApplication {
 	
 	@Override
 	public void onDraw(final GaleContext context) {
-		//LOGGER.info("==> appl Draw ...");
-		final Vector2f size = getSize();
-		// Store openGl context.
-		OpenGL.push();
-		// set projection matrix:
+		// the perspective of the view, in [-1, 1]; the view draws the scene through the render API alone (SampleView)
 		final Matrix4f tmpProjection = Matrix4f.createMatrixPerspective(3.14f * 0.5f, getAspectRatio(), 0.1f, 50000);
-		OpenGL.setMatrix(tmpProjection);
-		
-		// set the basic openGL view port: (Draw in all the windows...)
-		OpenGL.setViewPort(new Vector2f(0, 0), size);
-		
-		// clear background
-		final Color bgColor = new Color(0.0f, 1.0f, 0.0f, 1.0f);
-		OpenGL.clearColor(bgColor);
-		// real clear request:
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_colorBuffer);
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-		OpenGL.enable(Flag.flag_depthTest);
-		
-		this.env.render(20, "default");
-		
-		// Restore context of matrix
-		OpenGL.pop();
+		this.view.draw(context, tmpProjection, new Color(0.0f, 1.0f, 0.0f, 1.0f));
+	}
+
+	@Override
+	public void onDestroy(final GaleContext context) {
+		this.view.release();
 	}
 	
 	@Override

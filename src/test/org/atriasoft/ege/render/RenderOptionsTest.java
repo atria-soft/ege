@@ -7,9 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Set;
 
 import org.atriasoft.ege.engines.EngineRender;
+import org.atriasoft.ege.engines.EngineShadow;
 import org.atriasoft.ege.engines.EngineSkybox;
 import org.junit.jupiter.api.Test;
 
@@ -47,5 +49,25 @@ class RenderOptionsTest {
 	@Test
 	void aViewThatDrawsNoEngineIsRefused() {
 		assertThrows(IllegalArgumentException.class, () -> RenderOptions.engines());
+	}
+
+	@Test
+	void aNameGivenTwiceCountsOnceAndANullNameIsRefusedWithItsReason() {
+		final RenderOptions twice = RenderOptions.engines("skybox", "render", "skybox");
+		assertEquals(Set.of("skybox", "render"), twice.engineNames());
+		assertEquals(List.of("skybox", "render"), List.copyOf(twice.engineNames()), "the order they were given in");
+		assertThrows(UnsupportedOperationException.class, () -> twice.engineNames().add("other"), "immutable");
+		final IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> RenderOptions.engines("skybox", null));
+		assertTrue(refused.getMessage().contains("null engine name"), refused.getMessage());
+		assertThrows(IllegalArgumentException.class, () -> RenderOptions.engines((String[]) null));
+	}
+
+	@Test
+	void theShadowEngineDoesNotRunInAViewWithoutShadows() {
+		assertTrue(RenderOptions.ALL.wants(EngineShadow.ENGINE_NAME));
+		assertFalse(RenderOptions.ALL.withoutShadows().wants(EngineShadow.ENGINE_NAME));
+		assertFalse(RenderOptions.engines(EngineShadow.ENGINE_NAME, EngineRender.ENGINE_NAME).withoutShadows().wants(EngineShadow.ENGINE_NAME),
+				"named or not");
+		assertTrue(RenderOptions.ALL.withoutShadows().wants(EngineRender.ENGINE_NAME));
 	}
 }

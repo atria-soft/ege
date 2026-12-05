@@ -1,5 +1,7 @@
 package org.atriasoft.ege.render;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 import org.atriasoft.ege.engines.EngineShadow;
@@ -40,13 +42,20 @@ public final class RenderOptions {
 	 * Only these engines draw.
 	 * @param names the types of the engines ({@code Engine.getType()}), at least one
 	 * @return the options, with the shadows of the view
-	 * @throws IllegalArgumentException without a name
+	 * @throws IllegalArgumentException without a name, or with a null one (a name given twice counts once)
 	 */
 	public static RenderOptions engines(final String... names) {
 		if (names == null || names.length == 0) {
 			throw new IllegalArgumentException("a view that draws no engine draws nothing: name at least one");
 		}
-		return new RenderOptions(Set.of(names), true);
+		final Set<String> copy = new LinkedHashSet<>();
+		for (final String name : names) {
+			if (name == null) {
+				throw new IllegalArgumentException("a null engine name in the options of a view: name the engines by Engine.getType()");
+			}
+			copy.add(name);
+		}
+		return new RenderOptions(Collections.unmodifiableSet(copy), true);
 	}
 
 	/**

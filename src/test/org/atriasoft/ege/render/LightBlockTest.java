@@ -63,7 +63,11 @@ class LightBlockTest {
 			assertEquals(light * LightBlockTest.STRIDE + 60, program.uniform("in_lights[" + light + "].cutoffCos").offset());
 			assertEquals(light * LightBlockTest.STRIDE + 64, program.uniform("in_lights[" + light + "].cutoffCosInner").offset());
 			assertEquals(light * LightBlockTest.STRIDE + 68, program.uniform("in_lights[" + light + "].radius").offset(), "radius at +68");
+			assertEquals(light * LightBlockTest.STRIDE + 72, program.uniform("in_lights[" + light + "].range").offset(), "range at +72");
 		}
+		// the struct stays 80 bytes: the range takes the last word, the array of 8 lights ends at 640
+		assertEquals(LightBlock.LIGHTS * LightBlockTest.STRIDE, program.reflection().set(2).binding(0).block().size(),
+				"the Draw block is the 8 lights of 80 bytes, the range did not grow it");
 	}
 
 	@Test
@@ -77,6 +81,7 @@ class LightBlockTest {
 		sun.setCutoffCos(0.9f);
 		sun.setCutoffCosInner(0.95f);
 		sun.setRadius(12f);
+		sun.setRange(150f);
 		final Light[] lights = new Light[LightBlock.LIGHTS];
 		lights[1] = sun;
 		block.write(lights);
@@ -90,7 +95,7 @@ class LightBlockTest {
 				LightBlockTest.vec3(expected, at + 16, 1, 2, 3);
 				LightBlockTest.vec3(expected, at + 32, 1, 0.1f, 0.01f);
 				LightBlockTest.vec3(expected, at + 48, 0, -1, 0);
-				expected.putFloat(at + 60, 0.9f).putFloat(at + 64, 0.95f).putFloat(at + 68, 12f);
+				expected.putFloat(at + 60, 0.9f).putFloat(at + 64, 0.95f).putFloat(at + 68, 12f).putFloat(at + 72, 150f);
 			} else {
 				LightBlockTest.vec3(expected, at + 32, 1, 0, 0);
 			}
@@ -99,5 +104,7 @@ class LightBlockTest {
 		binder.draw().data().asSlice(0, written.length).asByteBuffer().get(written);
 		assertArrayEquals(expected.array(), written, "the 8 lights, 80 bytes each");
 		assertEquals(12f, binder.draw().data().get(ValueLayout.JAVA_FLOAT_UNALIGNED, LightBlockTest.STRIDE + 68));
+		assertEquals(150f, binder.draw().data().get(ValueLayout.JAVA_FLOAT_UNALIGNED, LightBlockTest.STRIDE + 72), "the range, 4 bytes after the radius");
+		assertEquals(0f, binder.draw().data().get(ValueLayout.JAVA_FLOAT_UNALIGNED, 72), "a light the entity does not have has no range");
 	}
 }

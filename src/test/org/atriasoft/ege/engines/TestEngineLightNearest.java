@@ -64,6 +64,21 @@ class TestEngineLightNearest {
 	}
 
 	@Test
+	void aLocalLightCarriesTheReachItWasChosenWith() {
+		final EngineLight engine = new EngineLight(null);
+		final ComponentLight own = lampAt(10.0f, 0.0f, new Color(0.9f, 0.9f, 0.9f, 1.0f));
+		final ComponentLight plain = lampAt(20.0f, 0.0f, new Color(0.5f, 0.5f, 0.5f, 1.0f));
+		engine.componentAdd(own);
+		engine.componentAdd(plain);
+		engine.setLightRange(own, 120.0f);
+		final Light[] lights = engine.getNearest(Vector3f.ZERO);
+		assertEquals(120.0f, lights[0].getRange(), "its own reach");
+		assertEquals(50.0f, lights[1].getRange(), "the engine's, 50 m by default");
+		engine.setLightRange(80.0f);
+		assertEquals(80.0f, engine.getNearest(Vector3f.ZERO)[1].getRange());
+	}
+
+	@Test
 	void atMostEightLightsKeepingTheNearest() {
 		final EngineLight engine = new EngineLight(null);
 		for (int i = 12; i > 0; i--) {

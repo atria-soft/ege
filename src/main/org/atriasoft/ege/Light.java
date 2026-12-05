@@ -17,6 +17,9 @@ public class Light {
 	private float cutoffCosInner;
 	// Physical radius of the light source. 0 = point source. Used for soft shadows and source visualization.
 	private float radius;
+	// Reach of the light, metres: the programs that fade a light out read it (the terrain: no light from this distance on). 0 = none given.
+	// The radius above is the size of the source, the range is how far it lights: two meanings, two members.
+	private float range;
 
 	public Light(final Color color, final Vector3f positionDelta, final Vector3f attenuation) {
 		this.color = color;
@@ -26,6 +29,7 @@ public class Light {
 		this.cutoffCos = 0.0f;
 		this.cutoffCosInner = 0.0f;
 		this.radius = 0.0f;
+		this.range = 0.0f;
 	}
 
 	/**
@@ -45,6 +49,7 @@ public class Light {
 		final float innerHalfAngle = outerHalfAngle * (1.0f - blend);
 		this.cutoffCosInner = (float) Math.cos(innerHalfAngle);
 		this.radius = 0.0f;
+		this.range = 0.0f;
 	}
 
 	public Light() {
@@ -55,6 +60,7 @@ public class Light {
 		this.cutoffCos = 0.0f;
 		this.cutoffCosInner = 0.0f;
 		this.radius = 0.0f;
+		this.range = 0.0f;
 	}
 
 	public Color getColor() {
@@ -111,6 +117,23 @@ public class Light {
 
 	public void setRadius(final float radius) {
 		this.radius = radius;
+	}
+
+	/**
+	 * How far the light reaches.
+	 * @return the range in metres, 0 when none was given
+	 */
+	public float getRange() {
+		return this.range;
+	}
+
+	/**
+	 * Set how far the light reaches: the {@code range} member of {@code ege:lights.glsl} (the terrain's programs read it, not
+	 * ege's).
+	 * @param range the range in metres, 0 for none
+	 */
+	public void setRange(final float range) {
+		this.range = range;
 	}
 
 	@Override

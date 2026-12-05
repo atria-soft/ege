@@ -234,6 +234,7 @@ public class EngineLight extends Engine {
 			}
 			out[count] = new Light(elem.getLight().getColor(), elem.getPosition(), elem.getLight().getAttenuation());
 			out[count].setRadius(elem.getLight().getRadius());
+			out[count].setRange(elem.getLight().getRange());
 			count++;
 		}
 		final int free = MAX_LIGHTS - count;
@@ -301,6 +302,8 @@ public class EngineLight extends Engine {
 			out[count].setCutoffCos(src.getCutoffCos());
 			out[count].setCutoffCosInner(src.getCutoffCosInner());
 			out[count].setRadius(src.getRadius());
+			// how far it reaches: the distance it was chosen with (its own range, or the engine's)
+			out[count].setRange(this.ownRanges.getOrDefault(nearest[iii], this.lightRange));
 			count++;
 		}
 		return out;

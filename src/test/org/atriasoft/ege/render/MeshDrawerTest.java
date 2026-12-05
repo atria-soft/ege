@@ -85,7 +85,7 @@ class MeshDrawerTest {
 	private static BlockLayout lightStruct() {
 		return BlockLayout.builder("Light").add("color", UniformType.VEC3).add("position", UniformType.VEC3)
 				.add("attenuation", UniformType.VEC3).add("direction", UniformType.VEC3).add("cutoffCos", UniformType.FLOAT)
-				.add("cutoffCosInner", UniformType.FLOAT).add("radius", UniformType.FLOAT).buildStruct();
+				.add("cutoffCosInner", UniformType.FLOAT).add("radius", UniformType.FLOAT).add("range", UniformType.FLOAT).buildStruct();
 	}
 
 	/** What the build says of a lit textured native program of ege: view, material, lights, the transform pushed. */
@@ -137,6 +137,7 @@ class MeshDrawerTest {
 	private static Light sun() {
 		final Light light = new Light(new Color(0.25f, 0.5f, 0.75f, 1f), new Vector3f(1, 2, 3), new Vector3f(1, 0.1f, 0.01f));
 		light.setRadius(12f);
+		light.setRange(90f);
 		return light;
 	}
 
@@ -190,6 +191,8 @@ class MeshDrawerTest {
 		assertEquals(3f, MeshDrawerTest.float32(drawer, "in_lights[1].position", 2));
 		assertEquals(0.1f, MeshDrawerTest.float32(drawer, "in_lights[1].attenuation", 1));
 		assertEquals(12f, MeshDrawerTest.float32(drawer, "in_lights[1].radius", 0));
+		assertEquals(90f, MeshDrawerTest.float32(drawer, "in_lights[1].range", 0), "the range the request carries, 4 bytes after the radius");
+		assertEquals(0f, MeshDrawerTest.float32(drawer, "in_lights[0].range", 0));
 		assertEquals(0f, MeshDrawerTest.float32(drawer, "in_lights[0].color", 0));
 		assertEquals(1f, MeshDrawerTest.float32(drawer, "in_lights[0].attenuation", 0));
 		assertEquals(1f, MeshDrawerTest.float32(drawer, "in_lights[7].attenuation", 0));

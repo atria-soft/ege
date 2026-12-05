@@ -57,7 +57,7 @@ const vec3 in_sky_color = vec3(0.5, 0.7, 1.0);
 layout(location = 0) out vec4 out_Color;
 
 // PCF shadow calculation using hardware shadow comparison (sampler2DShadow).
-// Each texture() call performs a bilinear-interpolated depth comparison,
+// Each textureLod() call performs a bilinear-interpolated depth comparison,
 // yielding a smooth 0.0-1.0 value per sample instead of hard 0/1.
 // The PCF kernel averages multiple such samples for even smoother edges.
 float calculateShadow(vec4 fragPosLightSpace, sampler2DShadow shadowTex, float bias) {
@@ -74,8 +74,10 @@ float calculateShadow(vec4 fragPosLightSpace, sampler2DShadow shadowTex, float b
 	int sampleCount = 0;
 	for (int x = -halfK; x <= halfK; x++) {
 		for (int y = -halfK; y <= halfK; y++) {
-			// texture() on sampler2DShadow returns the interpolated comparison result (0.0-1.0)
-			shadow += texture(shadowTex, vec3(projCoords.xy + vec2(x, y) * texelSize, refDepth));
+			// textureLod() on sampler2DShadow returns the interpolated comparison result (0.0-1.0). Level 0, not the implicit level of
+			// texture(): after terminateInvocation a quad may be partly terminated, and its derivatives are undefined. The maps have a
+			// single level, so it is the level the implicit choice gave.
+			shadow += textureLod(shadowTex, vec3(projCoords.xy + vec2(x, y) * texelSize, refDepth), 0.0);
 			sampleCount++;
 		}
 	}

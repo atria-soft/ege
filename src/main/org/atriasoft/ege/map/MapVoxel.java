@@ -27,6 +27,10 @@ import org.atriasoft.ege.components.PhysicBodyType;
 import org.atriasoft.ege.engines.EngineMap;
 
 public class MapVoxel extends EngineMap {
+	/** The native program the chunks are drawn with through the render API (the application's DATA, as the loxel sample's). */
+	public static final Uri MATERIAL_VERTEX = new Uri("DATA", "basicMaterialNative.vert");
+	/** The fragment stage of {@link #MATERIAL_VERTEX}. */
+	public static final Uri MATERIAL_FRAGMENT = new Uri("DATA", "basicMaterialNative.frag");
 	//List<VoxelChunk> listOfChunks = new ArrayList<VoxelChunk>();
 	ComponentTextures textures;
 	
@@ -68,9 +72,7 @@ public class MapVoxel extends EngineMap {
 		materials.setMaterial("watter", new Material());
 		materials.setMaterial("unbreakable", new Material());
 		tmpEntity.addComponent(materials);
-		tmpEntity.addComponent(new ComponentRenderTexturedMaterialsDynamicMeshs(
-				new Uri("DATA", "basicMaterial.vert"),
-				new Uri("DATA", "basicMaterial.frag")));
+		tmpEntity.addComponent(new ComponentRenderTexturedMaterialsDynamicMeshs(null, null, MapVoxel.MATERIAL_VERTEX, MapVoxel.MATERIAL_FRAGMENT));
 		ComponentPhysics physics = new ComponentPhysics();
 		// the terrain never moves: a dynamic (default) shapeless body would sink under gravity
 		physics.setBodyType(PhysicBodyType.BODY_STATIC);

@@ -18,6 +18,8 @@ import org.atriasoft.ege.render.ViewPass;
 public class RenderContext {
 	private final EngineLight engineLight;
 	private final EngineShadow engineShadow;
+	/** Whether the view being drawn sees the shadows ({@link #setShadows}). */
+	private boolean shadows = true;
 	/** The pass of the view being drawn, null when the view opened none. */
 	private ViewPass viewPass = null;
 	/** What the components share to draw through the render API, null when the view cannot be drawn that way. */
@@ -34,8 +36,21 @@ public class RenderContext {
 		return this.engineLight;
 	}
 
+	/**
+	 * The shadow engine of the view being drawn.
+	 * @return the engine, null when there is none or the view is drawn without shadows ({@code RenderOptions.withoutShadows()})
+	 */
 	public EngineShadow getEngineShadow() {
-		return this.engineShadow;
+		return this.shadows ? this.engineShadow : null;
+	}
+
+	/**
+	 * Say whether the view being drawn sees the shadows (by {@link org.atriasoft.ege.engines.EngineRender}, from the options of the
+	 * view).
+	 * @param value false for a view without shadows
+	 */
+	public void setShadows(final boolean value) {
+		this.shadows = value;
 	}
 
 	/**

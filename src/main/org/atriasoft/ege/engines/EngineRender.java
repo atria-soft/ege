@@ -92,6 +92,9 @@ public class EngineRender extends Engine {
 		// the view the environment draws (its projection, in [-1, 1], converted by the drawers), else the facade's (the legacy
 		// overloads, an engine called directly: dementia's insets)
 		final SceneView view = this.env.viewOf(ENGINE_NAME, camera);
+		// a view without shadows (dementia's insets, RenderOptions.withoutShadows()): no shadow engine, so the set 0 holds the dummy maps
+		// and zero casters, and the facade fallbacks of the components are not given the engine either
+		this.renderContext.setShadows(this.env.getRenderOptions().shadows());
 		this.sceneDraw.begin(pass, view, this.renderContext.getEngineShadow());
 		this.renderContext.setScene(this.sceneDraw);
 		this.renderContext.setSceneView(view);
@@ -100,6 +103,7 @@ public class EngineRender extends Engine {
 				it.render(this.renderContext);
 			}
 		} finally {
+			this.renderContext.setShadows(true);
 			this.renderContext.setSceneView(null);
 			this.renderContext.setScene(null);
 			this.sceneDraw.end();

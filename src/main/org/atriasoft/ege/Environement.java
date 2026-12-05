@@ -20,6 +20,7 @@ import org.atriasoft.ege.engines.EnginePostProcess;
 import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.ege.engines.EngineShadow;
 import org.atriasoft.ege.engines.EngineSkybox;
+import org.atriasoft.ege.render.RenderOptions;
 import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ScenePasses;
 import org.atriasoft.ege.render.ViewPass;
@@ -82,6 +83,8 @@ public class Environement {
 	private ViewPass viewPass = null;
 	/** The view being drawn by {@link #render(long, SceneView, ViewPass)} (or a legacy overload), null outside it. */
 	private SceneView sceneView = null;
+	/** The options of the view being drawn ({@link #getRenderOptions}). */
+	private RenderOptions renderOptions = RenderOptions.ALL;
 	/** The passes of the views, declared by the engines (see {@link #passes()}). */
 	private ScenePasses passes = null;
 	/** The engines the passes were declared from: a change of the list declares them again. */
@@ -571,7 +574,7 @@ public class Environement {
 			LOGGER.error("Render: Can not get camera named: '{}'", cameraName);
 			return;
 		}
-		renderView(deltaMilli, SceneView.legacy(cameraName, camera), view);
+		renderView(deltaMilli, SceneView.legacy(cameraName, camera), view, RenderOptions.ALL);
 	}
 
 	/**
@@ -588,22 +591,52 @@ public class Environement {
 	 *            thread ({@link ViewPass#current()}), if any: the components of the render API draw nothing without one
 	 */
 	public void render(final long deltaMilli, final SceneView view, final ViewPass pass) {
-		renderView(deltaMilli, Objects.requireNonNull(view, "view"), pass);
+		renderView(deltaMilli, Objects.requireNonNull(view, "view"), pass, RenderOptions.ALL);
 	}
 
-	private void renderView(final long deltaMilli, final SceneView view, final ViewPass given) {
+	/**
+	 * Draw the environment for {@code view} as {@link #render(long, SceneView, ViewPass)} does, for the engines and the shadows the
+	 * options say (lot R4.4a): dementia's insets draw the sky and the components, without shadows, with
+	 * {@code RenderOptions.engines(EngineSkybox.ENGINE_NAME, EngineRender.ENGINE_NAME).withoutShadows()}, where they called the two
+	 * engines one by one with the sun switched off. Such a view has no {@link #renderAhead}: it does not enter the pair of
+	 * {@code renderAhead} and {@code render} of the main view (its maps stay the main view's, which it does not read), and it draws
+	 * with the dummy shadow map the main view's {@code renderAhead} made earlier in the frame. The passes {@code AFTER} are not
+	 * run by this call, as for any view ({@link #renderAfter}).
+	 *
+	 * @param deltaMilli time since the last render
+	 * @param view the view: its name, camera, projection and rectangle
+	 * @param pass the pass of the view (opened and closed by the code that draws the view), null for the pass open on this thread
+	 * @param options the engines that draw and whether the view sees the shadows
+	 */
+	public void render(final long deltaMilli, final SceneView view, final ViewPass pass, final RenderOptions options) {
+		renderView(deltaMilli, Objects.requireNonNull(view, "view"), pass, Objects.requireNonNull(options, "options"));
+	}
+
+	/**
+	 * The options of the view being drawn.
+	 * @return the options given to {@link #render(long, SceneView, ViewPass, RenderOptions)}, {@link RenderOptions#ALL} for the
+	 *         other calls and outside a draw
+	 */
+	public RenderOptions getRenderOptions() {
+		return this.renderOptions;
+	}
+
+	private void renderView(final long deltaMilli, final SceneView view, final ViewPass given, final RenderOptions options) {
 		Environement.bridgeToFacade(view);
 		final ViewPass pass = given != null ? given : ViewPass.current();
 		// a view drawn while another one is (an inset drawn from a component): the outer one is the view again afterwards
 		final ViewPass outerPass = this.viewPass;
 		final SceneView outerView = this.sceneView;
+		final RenderOptions outerOptions = this.renderOptions;
 		this.viewPass = pass;
 		this.sceneView = view;
+		this.renderOptions = options;
 		try {
-			passes().renderView(view, pass, deltaMilli);
+			passes().renderView(view, pass, deltaMilli, options);
 		} finally {
 			this.viewPass = outerPass;
 			this.sceneView = outerView;
+			this.renderOptions = outerOptions;
 		}
 	}
 

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,7 +23,14 @@ import org.atriasoft.ege.engines.EnginePhysics;
 import org.atriasoft.ege.engines.EnginePostProcess;
 import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.ege.engines.EngineSkybox;
+import org.atriasoft.ege.celestial.CelestialBody;
+import org.atriasoft.ege.celestial.CelestialBodyType;
+import org.atriasoft.ege.engines.EngineShadow;
 import org.atriasoft.ege.render.Phase;
+import org.atriasoft.ege.render.RenderOptions;
+import org.atriasoft.ege.render.ViewSet0;
+import org.atriasoft.etk.Color;
+import org.atriasoft.gale.render.GpuTexture;
 import org.atriasoft.ege.render.ScenePass;
 import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ScenePasses;
@@ -495,6 +503,122 @@ class EnvironementPassesTest {
 				assertNull(legacy.projection());
 				assertEquals(projection, spy.ofCamera.get(2).projection(), "the facade's projection");
 				assertEquals(projection, component.views.get(2).projection(), "the facade's projection");
+			}
+		});
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
+	@Test
+	void aViewDrawnWithNamedEnginesRunsTheirStepsAndNoOthers() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
+			final List<String> calls = new ArrayList<>();
+			EnvironementPassesTest.noteTheEnginesOfEge(env, calls);
+			env.addEngine(new Spy(env, calls));
+			final PixelRect rect = new PixelRect(0, 0, 64, 64);
+			final SceneView view = new SceneView("inset", camera, Matrix4f.createMatrixPerspective(1.2f, 1.0f, 0.5f, 400f), rect);
+			try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
+				env.render(1, view, pass, RenderOptions.engines(EngineSkybox.ENGINE_NAME, EngineRender.ENGINE_NAME).withoutShadows());
+				assertEquals(List.of("skybox", "render"), calls, "the engines named, in the order of the steps (the sky, then the components)");
+				calls.clear();
+				// the order of the names does not matter: the order of the view is kept
+				env.render(1, view, pass, RenderOptions.engines(EngineRender.ENGINE_NAME, EngineSkybox.ENGINE_NAME));
+				assertEquals(List.of("skybox", "render"), calls);
+				calls.clear();
+				env.render(1, view, pass, RenderOptions.engines("spy"));
+				assertEquals(List.of("spy"), calls, "an engine of a caller is named like those of ege");
+				calls.clear();
+				env.render(1, view, pass, RenderOptions.engines("no-such-engine"));
+				assertEquals(List.of(), calls, "a name no step carries draws nothing (and is warned once)");
+				calls.clear();
+				// the options of the other calls: every engine
+				env.render(1, view, pass);
+				assertEquals(List.of("skybox", "render", "postprocess", "physics", "spy"), calls);
+				assertSame(RenderOptions.ALL, env.getRenderOptions(), "the options of a view are those of its draw only");
+			}
+		});
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
+	@Test
+	void aViewWithoutRenderAheadDoesNotTakePartInThePairOfTheMainView() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
+			final PixelRect rect = new PixelRect(0, 0, 64, 64);
+			final Matrix4f projection = Matrix4f.createMatrixPerspective(1.2f, 1.0f, 0.5f, 400f);
+			final SceneView main = new SceneView("main", camera, projection, rect);
+			final SceneView inset = new SceneView("inset", camera, projection, rect);
+			final SceneView other = new SceneView("other", camera, projection, rect);
+			final RenderOptions options = RenderOptions.engines(EngineSkybox.ENGINE_NAME, EngineRender.ENGINE_NAME).withoutShadows();
+			try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
+				env.renderAhead(main);
+				// the inset is drawn between the maps of the main view and its draw: it does not take the maps, nor give them back
+				env.render(1, inset, pass, options);
+				assertThrows(IllegalStateException.class, () -> env.renderAhead(other), "the maps are still the main view's, waiting for its draw");
+				env.render(1, main, pass);
+				env.renderAhead(other);
+				env.render(1, other, pass);
+			}
+		});
+		assertNull(failure, () -> String.valueOf(failure));
+	}
+
+	/** A component that notes the shadows the view it is drawn in gives it. */
+	private static final class ShadowNotingComponent extends ComponentRender {
+		final List<ViewSet0.Shadows> shadows = new ArrayList<>();
+		final List<EngineShadow> engines = new ArrayList<>();
+		final List<List<GpuTexture>> maps = new ArrayList<>();
+
+		@Override
+		public void render(final RenderContext context) {
+			this.engines.add(context.getEngineShadow());
+			this.shadows.add(context.getScene() == null ? null : context.getScene().shadows());
+			this.maps.add(context.getScene() == null ? null : context.getScene().shadowMaps());
+		}
+	}
+
+	@Test
+	void aViewWithoutShadowsSeesTheDummyMapsAndNoCaster() {
+		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
+			final Environement env = new Environement();
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
+			env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
+			env.getCelestialSystem().update(0L);
+			final ShadowNotingComponent component = new ShadowNotingComponent();
+			final Entity entity = new Entity(env);
+			entity.addComponent(component);
+			env.addEntity(entity);
+			final PixelRect rect = new PixelRect(0, 0, 64, 64);
+			final Matrix4f projection = Matrix4f.createMatrixPerspective(1.2f, 1.0f, 0.5f, 400f);
+			final SceneView main = new SceneView("main", camera, projection, rect);
+			final SceneView inset = new SceneView("inset", camera, projection, rect);
+			try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
+				env.renderAhead(main);
+				env.render(1, main, pass);
+				final EngineShadow engine = env.getEngineShadow();
+				assertEquals(1, component.shadows.get(0).casterCount(), "the main view sees the sun's shadows");
+				assertSame(engine, component.engines.get(0));
+				final List<GpuTexture> shadowed = component.maps.get(0);
+				assertEquals(12, shadowed.size());
+				assertTrue(shadowed.stream().distinct().count() > 1, "real maps among the dummies");
+				env.render(1, inset, pass, RenderOptions.engines(EngineRender.ENGINE_NAME).withoutShadows());
+				assertEquals(0, component.shadows.get(1).casterCount(), "zero casters: every receiver sees everything lit");
+				assertEquals(ViewSet0.Shadows.none().cascadeCount(), component.shadows.get(1).cascadeCount());
+				assertEquals(0, component.shadows.get(1).lightSpace().size());
+				assertNull(component.engines.get(1), "the components get no shadow engine in such a view");
+				final List<GpuTexture> dark = component.maps.get(1);
+				assertEquals(12, dark.size(), "Vulkan wants a valid descriptor in each element: the 12 maps are there");
+				assertEquals(1, dark.stream().distinct().count(), "all of them the one dummy map of the main view's renderAhead");
+				assertSame(dark.get(0), shadowed.get(shadowed.size() - 1), "the dummy the main view uses for the maps it does not have");
+				// the view after it sees its shadows again: the options were the inset's draw only
+				env.render(1, main, pass);
+				assertEquals(1, component.shadows.get(2).casterCount());
+				assertSame(engine, component.engines.get(2));
 			}
 		});
 		assertNull(failure, () -> String.valueOf(failure));

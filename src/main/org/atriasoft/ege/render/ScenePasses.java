@@ -54,6 +54,8 @@ public final class ScenePasses {
 	/** The view whose {@link #renderAhead} waits for its {@link #renderView}, null when none does. */
 	/** The steps of {@code AHEAD} that failed: logged once each. */
 	private final Set<String> failedAhead = new HashSet<>();
+	/** The engines named by the options of a view that declare no step: logged once each. */
+	private final Set<String> warnedEngines = new HashSet<>();
 	private String aheadView;
 	/** The frame the waiting {@link #renderAhead} was made in: one of an earlier frame is forgotten. */
 	private long aheadFrame;
@@ -302,8 +304,19 @@ public final class ScenePasses {
 	 * @param deltaMilli the time since the last render
 	 */
 	public void renderView(final SceneView view, final ViewPass pass, final long deltaMilli) {
+		renderView(view, pass, deltaMilli, RenderOptions.ALL);
+	}
+
+	/**
+	 * {@link #renderView(RenderDevice, Frame, SceneView, ViewPass, long, RenderOptions)} in the frame gale is drawing.
+	 * @param view the view being drawn
+	 * @param pass the open pass of the view, null for none
+	 * @param deltaMilli the time since the last render
+	 * @param options which engines draw
+	 */
+	public void renderView(final SceneView view, final ViewPass pass, final long deltaMilli, final RenderOptions options) {
 		final GaleContext context = Gale.getContext();
-		renderView(context == null ? null : context.getRenderDevice(), context == null ? null : context.getFrame(), view, pass, deltaMilli);
+		renderView(context == null ? null : context.getRenderDevice(), context == null ? null : context.getFrame(), view, pass, deltaMilli, options);
 	}
 
 	/**
@@ -317,14 +330,30 @@ public final class ScenePasses {
 	 * @param deltaMilli the time since the last render
 	 */
 	public void renderView(final RenderDevice device, final Frame frame, final SceneView view, final ViewPass pass, final long deltaMilli) {
+		renderView(device, frame, view, pass, deltaMilli, RenderOptions.ALL);
+	}
+
+	/**
+	 * {@link #renderView(RenderDevice, Frame, SceneView, ViewPass, long)} for the steps of the engines the options name: a view
+	 * drawn without {@code renderAhead} (dementia's insets) takes no part in the pair, the others do as before.
+	 * @param device the device of the frame, null outside a frame
+	 * @param frame the frame being drawn, null outside one
+	 * @param view the view being drawn
+	 * @param pass the open pass of the view, null for none
+	 * @param deltaMilli the time since the last render
+	 * @param options which engines draw (the steps of the others are skipped)
+	 */
+	public void renderView(final RenderDevice device, final Frame frame, final SceneView view, final ViewPass pass, final long deltaMilli,
+			final RenderOptions options) {
 		if (this.aheadView != null && this.aheadView.equals(view.name())) {
 			// the maps drawn ahead are this view's: it is paired
 			this.aheadView = null;
 		}
 		final PassContext context = new PassContext(this, device, frame, view, pass, deltaMilli);
+		warnUnknownEngines(options);
 		final List<ScenePass> steps = new ArrayList<>();
 		for (final ScenePass candidate : this.passes) {
-			if (candidate.phase() == Phase.VIEW) {
+			if (candidate.phase() == Phase.VIEW && options.wants(candidate.name())) {
 				steps.add(candidate);
 			}
 		}
@@ -333,6 +362,19 @@ public final class ScenePasses {
 		for (final ScenePass step : steps) {
 			if (step.wanted(view)) {
 				step.record(context);
+			}
+		}
+	}
+
+	/** A name of the options that no step of the view carries is a typo: nothing would be drawn for it, say so once. */
+	private void warnUnknownEngines(final RenderOptions options) {
+		if (options.engineNames() == null) {
+			return;
+		}
+		for (final String name : options.engineNames()) {
+			if (this.passes.stream().noneMatch(candidate -> candidate.phase() == Phase.VIEW && candidate.name().equals(name))
+					&& this.warnedEngines.add(name)) {
+				LOGGER.warn("The view is asked to draw the engine '{}', which declares no step of the view: nothing is drawn for it", name);
 			}
 		}
 	}

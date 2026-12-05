@@ -151,7 +151,7 @@ public class ComponentRenderTexturedMaterialsDynamicMeshs extends ComponentRende
 			final MaterialSets set = this.sets.computeIfAbsent(key, name -> materialSets());
 			set.texture("in_textureBase", image.texture(), MipTexture.SAMPLER);
 			set.material(this.materialsComponent.getMaterial(key));
-			requests.add(new MeshDrawer.Request().mesh(draw, false)
+			requests.add(new MeshDrawer.Request().extras(drawExtras()).mesh(draw, false)
 					.transform(this.renderTransform.getPositionning().getTransform().getOpenGLMatrix())
 					.lights(nearestLights(context, this.renderTransform.getPositionning())).material(set)
 					.cull(image.cull()));

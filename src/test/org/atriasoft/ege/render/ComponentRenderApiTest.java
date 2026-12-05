@@ -80,7 +80,7 @@ class ComponentRenderApiTest {
 				return false;
 			}
 			this.sets.texture("in_textureBase", image.texture(), SamplerDesc.LINEAR_MIPMAP_REPEAT);
-			return drawer.draw(scene, new MeshDrawer.Request().mesh(this.mesh, false).material(this.sets).cull(image.cull()));
+			return drawer.draw(scene, new MeshDrawer.Request().extras(drawExtras()).mesh(this.mesh, false).material(this.sets).cull(image.cull()));
 		}
 
 		@Override

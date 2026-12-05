@@ -10,6 +10,7 @@ import org.atriasoft.ege.components.part.PositionningInterface;
 import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.engines.EngineLight;
 import org.atriasoft.ege.engines.EngineRender;
+import org.atriasoft.ege.render.DrawExtras;
 import org.atriasoft.ege.render.MaterialSets;
 import org.atriasoft.ege.render.MeshDrawer;
 import org.atriasoft.ege.render.SceneDraw;
@@ -32,6 +33,8 @@ public abstract class ComponentRender extends Component {
 	private SceneDraw attached;
 	/** The sets 1 of the component ({@link #materialSets}), given back with it. */
 	private final List<MaterialSets> ownedSets = new ArrayList<>();
+	/** What the owner of the component writes into the Draw block of its program, null for nothing. */
+	private DrawExtras drawExtras;
 
 	@Override
 	public String getType() {
@@ -55,6 +58,25 @@ public abstract class ComponentRender extends Component {
 	protected final void setApiProgram(final Uri vertex, final Uri fragment) {
 		this.apiVertex = vertex;
 		this.apiFragment = fragment;
+	}
+
+	/**
+	 * Give the values the owner of the component writes into the {@code Draw} block of its program itself (lot R4.4a): the
+	 * "Surface light" block of dementia's lamps. The program may then declare uniforms ege does not know, as long as the extras name
+	 * them ({@link DrawExtras#names()}); it is drawn through the render API instead of being left to the facade, whose uniforms its
+	 * owner keeps sending as before (the extras are not used by the facade fallback).
+	 * @param extras the values, null for none
+	 */
+	public final void setDrawExtras(final DrawExtras extras) {
+		this.drawExtras = extras;
+	}
+
+	/**
+	 * What the owner writes into the Draw block, for the requests of the component.
+	 * @return the extras, null for none
+	 */
+	protected final DrawExtras drawExtras() {
+		return this.drawExtras;
 	}
 
 	/**
@@ -115,7 +137,7 @@ public abstract class ComponentRender extends Component {
 			return null;
 		}
 		final MeshDrawer drawer = scene.drawer(this.apiVertex, this.apiFragment);
-		return drawer.usable(scene) ? drawer : null;
+		return drawer.usable(scene, this.drawExtras) ? drawer : null;
 	}
 
 	/**

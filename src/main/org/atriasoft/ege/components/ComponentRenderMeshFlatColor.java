@@ -98,7 +98,7 @@ public class ComponentRenderMeshFlatColor extends ComponentRender {
 			return false;
 		}
 		final MeshDraw draw = this.mesh.getMesh().drawInfo();
-		return drawer.draw(context.getScene(), new MeshDrawer.Request().mesh(draw, true)
+		return drawer.draw(context.getScene(), new MeshDrawer.Request().extras(drawExtras()).mesh(draw, true)
 				.transform(this.renderTransform.getPositionning().getTransform().getOpenGLMatrix())
 				.lights(nearestLights(context, this.renderTransform.getPositionning())));
 	}

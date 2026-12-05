@@ -130,7 +130,7 @@ public class ComponentRenderTexturedMaterialsStaticMesh extends ComponentRender 
 		final MeshDraw draw = this.mesh.getMesh().drawInfo();
 		this.sets.texture("in_textureBase", image.texture(), MipTexture.SAMPLER);
 		this.sets.material(this.materialComponent.getMaterial());
-		return drawer.draw(scene, new MeshDrawer.Request().mesh(draw, false)
+		return drawer.draw(scene, new MeshDrawer.Request().extras(drawExtras()).mesh(draw, false)
 				.transform(this.renderTransform.getPositionning().getTransform().getOpenGLMatrix())
 				.lights(nearestLights(context, this.renderTransform.getPositionning())).material(this.sets)
 				.cull(image.cull()));

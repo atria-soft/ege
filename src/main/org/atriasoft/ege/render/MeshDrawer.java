@@ -1,5 +1,6 @@
 package org.atriasoft.ege.render;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -51,6 +52,8 @@ import org.slf4j.LoggerFactory;
  * <li>set 2, the {@code Draw} block: the lights of the entity ({@link LightBlock}); a legacy program has all its loose uniforms
  * there, the view ones included (written here by {@link DrawBinder}, the same code as for a native one);</li>
  * <li>the push constants: {@code in_matrixTransformation}.</li>
+ * <li>what the caller writes itself ({@link DrawExtras}, lot R4.4a): values by name in the {@code Draw} block, for the programs
+ * that declare uniforms ege does not know.</li>
  * </ul>
  * The state of the pipelines is the one the facade gives these draws: the triangles of the mesh (or its topology), the culling
  * the caller asks for (the facade culls the back faces of a mesh textured by an image without alpha), depth test {@code LESS} with
@@ -60,8 +63,8 @@ import org.slf4j.LoggerFactory;
  * <p>
  * <b>When it does not draw</b> ({@link #draw} returns false, the component draws through the facade as before): a program that
  * does not load (a build without the native shaders: one warning), a program whose uniforms or samplers ege does not write (the
- * legacy {@code lampPalette} of dementia: its block of lights and ambiance is sent to the facade's program by the game; one
- * info), a mesh without a stream the program reads, a pipeline the device refuses (reported once per layout and topology), a
+ * legacy {@code lampPalette} of dementia, as long as its owner gives no {@link DrawExtras} naming them: its block of lights and
+ * ambiance is sent to the facade's program by the game; one info), a mesh without a stream the program reads, a pipeline the device refuses (reported once per layout and topology), a
  * texture not made yet. Nothing is recorded in that case. Rendering thread only.
  */
 public final class MeshDrawer {
@@ -76,12 +79,14 @@ public final class MeshDrawer {
 
 	/** What a draw is: the mesh, how it is assembled, where it stands, what lights it, what it is made of. */
 	public static final class Request {
+		private static final DrawExtras[] NO_EXTRAS = new DrawExtras[0];
 		private MeshDraw mesh;
 		private boolean arrays;
 		private Matrix4f transform = Matrix4f.IDENTITY;
 		private Light[] lights;
 		private MaterialSets material;
 		private CullMode cull = CullMode.NONE;
+		private DrawExtras[] extras = Request.NO_EXTRAS;
 
 		/**
 		 * The mesh to draw.
@@ -135,6 +140,23 @@ public final class MeshDrawer {
 			this.cull = value;
 			return this;
 		}
+
+		/**
+		 * What the caller writes into the {@code Draw} block itself: a program whose uniforms other than ege's are all named by
+		 * these is drawn through the render API instead of being left to the facade.
+		 * @param values the extras, written in this order; null entries are skipped
+		 * @return this request
+		 */
+		public Request extras(final DrawExtras... values) {
+			final List<DrawExtras> kept = new ArrayList<>();
+			for (final DrawExtras value : values) {
+				if (value != null) {
+					kept.add(value);
+				}
+			}
+			this.extras = kept.isEmpty() ? Request.NO_EXTRAS : kept.toArray(new DrawExtras[0]);
+			return this;
+		}
 	}
 
 	/** What a pipeline is made for. */
@@ -158,6 +180,14 @@ public final class MeshDrawer {
 	private final Set<Key> failedKeys = new HashSet<>();
 	private boolean warnedStream;
 	private Pipeline lastPipeline;
+	/** The uniforms of the Draw block and the push constants the program declares that ege does not write: the caller's. */
+	private Set<String> foreign = Set.of();
+	private DrawWriter writer;
+	/** The extras the Draw block holds (and the version of each), to write them again only when one changed. */
+	private DrawExtras[] writtenExtras = new DrawExtras[0];
+	private long[] writtenVersions = new long[0];
+	private int extrasWrites;
+	private boolean warnedForeign;
 
 	/**
 	 * A drawer of a program.
@@ -175,7 +205,39 @@ public final class MeshDrawer {
 	 * @return false when the components that use this program draw through the facade
 	 */
 	public boolean usable(final SceneDraw scene) {
-		return scene.canDraw() && ready(scene.device(), scene);
+		return usable(scene, new DrawExtras[0]);
+	}
+
+	/**
+	 * Whether this drawer can draw into the view now, for a caller that writes uniforms of its own into the program.
+	 * @param scene the view being drawn
+	 * @param extras what the caller writes (null entries are ignored), see {@link Request#extras}
+	 * @return false when the components that use this program draw through the facade
+	 */
+	public boolean usable(final SceneDraw scene, final DrawExtras... extras) {
+		return scene.canDraw() && ready(scene.device(), scene) && accepts(extras);
+	}
+
+	/** Whether every uniform ege does not write is written by one of the extras (once refused, reported once). */
+	private boolean accepts(final DrawExtras[] extras) {
+		if (this.foreign.isEmpty()) {
+			return true;
+		}
+		final Set<String> missing = new HashSet<>(this.foreign);
+		for (final DrawExtras given : extras) {
+			if (given != null) {
+				missing.removeAll(given.names());
+			}
+		}
+		if (missing.isEmpty()) {
+			return true;
+		}
+		if (!this.warnedForeign) {
+			this.warnedForeign = true;
+			LOGGER.info("{}: drawn through the facade (its uniforms {} are not ege's, and no DrawExtras of the caller names them)",
+					this.program.label(), missing);
+		}
+		return false;
 	}
 
 	/** What a draw needs once everything it depends on is ready: nothing is recorded to get it. */
@@ -187,7 +249,7 @@ public final class MeshDrawer {
 			return null;
 		}
 		final RenderDevice current = scene.device();
-		if (!ready(current, scene)) {
+		if (!ready(current, scene) || !accepts(request.extras)) {
 			return null;
 		}
 		final MeshDraw mesh = request.mesh;
@@ -304,6 +366,7 @@ public final class MeshDrawer {
 		}
 		this.binder.set("in_matrixTransformation", request.transform);
 		this.lights.write(request.lights);
+		writeExtras(request.extras);
 		if (request.material != null && this.materialInDraw) {
 			final Material value = request.material.material();
 			this.binder.set("in_material.ambientFactor", value.getAmbientFactor());
@@ -311,6 +374,42 @@ public final class MeshDrawer {
 			this.binder.set("in_material.specularFactor", value.getSpecularFactor());
 			this.binder.set("in_material.shininess", value.getShininess());
 		}
+	}
+
+	/**
+	 * Write the values of the caller. The block keeps what it holds from one draw to the next (it is copied into the ring whole),
+	 * so each extras is written again only when it is another object than the one written last, or has another version.
+	 */
+	private void writeExtras(final DrawExtras[] extras) {
+		if (extras.length == 0) {
+			return;
+		}
+		boolean same = extras.length == this.writtenExtras.length;
+		for (int i = 0; same && i < extras.length; i++) {
+			same = extras[i] == this.writtenExtras[i] && extras[i].version() == this.writtenVersions[i];
+		}
+		if (same) {
+			return;
+		}
+		if (this.writer == null) {
+			this.writer = new DrawWriter(this.binder);
+		}
+		final long[] versions = new long[extras.length];
+		for (int i = 0; i < extras.length; i++) {
+			versions[i] = extras[i].version();
+			extras[i].write(this.writer.allow(extras[i].names()));
+		}
+		this.writtenExtras = extras.clone();
+		this.writtenVersions = versions;
+		this.extrasWrites++;
+	}
+
+	/**
+	 * How many times the values of the caller were written into the block, for the tests.
+	 * @return the count
+	 */
+	public int extrasWriteCount() {
+		return this.extrasWrites;
 	}
 
 	private Pipeline pipeline(final RenderDevice current, final Topology topology, final CullMode cull) {
@@ -414,6 +513,8 @@ public final class MeshDrawer {
 			this.binder = made2;
 			this.lights = new LightBlock(made2);
 			this.legacy = made.reflection().dialect() == ShaderDialect.LEGACY;
+			this.foreign = MeshDrawer.foreignUniforms(made);
+			this.writer = null;
 			final UniformRef inDraw = made2.ref("in_material.ambientFactor");
 			this.materialInDraw = !inDraw.isAbsent() && inDraw.set() == 2;
 			final UniformRef casters = made2.ref("in_shadowCasterCount");
@@ -461,23 +562,8 @@ public final class MeshDrawer {
 		}
 	}
 
+	/** What ege cannot serve at all: a binding of set 1 that is not its own (the caller cannot write the material). */
 	private static String refusal(final ShaderProgram candidate) {
-		final SetLayout draw = candidate.reflection().set(2);
-		if (draw != null && draw.binding(0) != null && draw.binding(0).block() != null) {
-			for (final BlockMember member : draw.binding(0).block().members()) {
-				if (!MeshDrawer.DRAW_MEMBERS.contains(member.name())) {
-					return "its uniform " + member.name() + " is not one of ege's";
-				}
-			}
-		}
-		final BlockLayout push = candidate.reflection().pushConstants();
-		if (push != null) {
-			for (final BlockMember member : push.members()) {
-				if (!MeshDrawer.PUSH_MEMBERS.contains(member.name())) {
-					return "its push constant " + member.name() + " is not one of ege's";
-				}
-			}
-		}
 		final SetLayout material = candidate.reflection().set(1);
 		if (material != null) {
 			for (final BindingLayout binding : material.bindings()) {
@@ -491,6 +577,28 @@ public final class MeshDrawer {
 		return null;
 	}
 
+	/** The uniforms of the Draw block and the push constants that are not ege's: the program is drawn when the caller writes them. */
+	private static Set<String> foreignUniforms(final ShaderProgram candidate) {
+		final Set<String> found = new HashSet<>();
+		final SetLayout draw = candidate.reflection().set(2);
+		if (draw != null && draw.binding(0) != null && draw.binding(0).block() != null) {
+			for (final BlockMember member : draw.binding(0).block().members()) {
+				if (!MeshDrawer.DRAW_MEMBERS.contains(member.name())) {
+					found.add(member.name());
+				}
+			}
+		}
+		final BlockLayout push = candidate.reflection().pushConstants();
+		if (push != null) {
+			for (final BlockMember member : push.members()) {
+				if (!MeshDrawer.PUSH_MEMBERS.contains(member.name())) {
+					found.add(member.name());
+				}
+			}
+		}
+		return found.isEmpty() ? Set.of() : Set.copyOf(found);
+	}
+
 	/** Give the program (and its pipelines) back to its device, and forget the objects. */
 	public void release() {
 		if (this.device != null && this.program != null && !this.program.isDestroyed()) {
@@ -501,6 +609,11 @@ public final class MeshDrawer {
 		this.binder = null;
 		this.lights = null;
 		this.layout = null;
+		this.foreign = Set.of();
+		this.writer = null;
+		this.writtenExtras = new DrawExtras[0];
+		this.writtenVersions = new long[0];
+		this.warnedForeign = false;
 		this.pipelines.clear();
 		this.failedKeys.clear();
 		this.unusable = false;

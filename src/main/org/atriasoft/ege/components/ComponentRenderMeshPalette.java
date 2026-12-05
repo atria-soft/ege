@@ -113,7 +113,7 @@ public class ComponentRenderMeshPalette extends ComponentRender {
 		final MeshDraw draw = this.mesh.getMesh().drawInfo();
 		this.sets.texture("in_textureBase", palette, this.texture.getSamplerDesc());
 		final SceneDraw scene = context.getScene();
-		return drawer.draw(scene, new MeshDrawer.Request().mesh(draw, true)
+		return drawer.draw(scene, new MeshDrawer.Request().extras(drawExtras()).mesh(draw, true)
 				.transform(this.renderTransform.getPositionning().getTransform().getOpenGLMatrix())
 				.lights(nearestLights(context, this.renderTransform.getPositionning())).material(this.sets));
 	}

@@ -84,7 +84,7 @@ public class ComponentRenderColoredStaticMesh extends ComponentRender {
 			return false;
 		}
 		final MeshDraw draw = this.mesh.getMesh().drawInfo();
-		return drawer.draw(context.getScene(), new MeshDrawer.Request().mesh(draw, false)
+		return drawer.draw(context.getScene(), new MeshDrawer.Request().extras(drawExtras()).mesh(draw, false)
 				.transform(this.renderTransform.getPositionning().getTransform().getOpenGLMatrix()));
 	}
 

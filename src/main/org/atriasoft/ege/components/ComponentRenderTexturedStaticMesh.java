@@ -108,7 +108,7 @@ public class ComponentRenderTexturedStaticMesh extends ComponentRender {
 		}
 		final MeshDraw draw = this.mesh.getMesh().drawInfo();
 		this.sets.texture("in_textureBase", image.texture(), MipTexture.SAMPLER);
-		return drawer.draw(scene, new MeshDrawer.Request().mesh(draw, false)
+		return drawer.draw(scene, new MeshDrawer.Request().extras(drawExtras()).mesh(draw, false)
 				.transform(this.renderTransform.getPositionning().getTransform().getOpenGLMatrix()).material(this.sets)
 				.cull(image.cull()));
 	}

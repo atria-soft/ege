@@ -23,6 +23,7 @@ import org.atriasoft.ege.components.ComponentTexture;
 import org.atriasoft.ege.components.ComponentTexturePalette;
 import org.atriasoft.ege.engines.EngineShadow;
 import org.atriasoft.ege.shadow.ShadowCascade;
+import org.atriasoft.ege.widget.Ege3DSceneWidget;
 import org.atriasoft.etk.Color;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
@@ -34,13 +35,11 @@ import org.atriasoft.loader3d.resources.ResourceMesh;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import sample.atriasoft.ege.mapFactory.EgeScene;
-
 /**
- * 3D scene widget for shadow test — extends EgeScene to integrate
+ * 3D scene widget for shadow test — extends Ege3DSceneWidget to integrate
  * into an ewol widget tree alongside UI controls.
  */
-public class ShadowScene extends EgeScene {
+public class ShadowScene extends Ege3DSceneWidget {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ShadowScene.class);
 	private static final float SUN_LIGHT_DISTANCE = 1000.0f;
 

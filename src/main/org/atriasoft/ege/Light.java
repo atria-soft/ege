@@ -121,7 +121,7 @@ public class Light {
 
 	/**
 	 * How far the light reaches.
-	 * @return the range in metres, 0 when none was given
+	 * @return the range in metres, 0 when none was given (unlimited: a shader reads it as {@code range <= 0 || distance < range})
 	 */
 	public float getRange() {
 		return this.range;
@@ -130,7 +130,8 @@ public class Light {
 	/**
 	 * Set how far the light reaches: the {@code range} member of {@code ege:lights.glsl} (the terrain's programs read it, not
 	 * ege's).
-	 * @param range the range in metres, 0 for none
+	 * @param range the range in metres, 0 for none (unlimited); a local light that has one is chosen and drawn with it by
+	 *            {@code EngineLight}, else with the engine's
 	 */
 	public void setRange(final float range) {
 		this.range = range;

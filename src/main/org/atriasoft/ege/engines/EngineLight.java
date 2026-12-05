@@ -115,9 +115,16 @@ public class EngineLight extends Engine {
 
 	/**
 	 * How far {@code light} reaches when choosing the lights of a drawn
-	 * object: its own range, else {@link #getLightRange()}.
+	 * object, and the {@code range} the shader of the terrain reads: the range
+	 * the lamp itself carries ({@link Light#getRange()}, when it has one:
+	 * above 0), else the one given to it here
+	 * ({@link #setLightRange(ComponentLight, float)}), else {@link #getLightRange()}.
 	 */
 	public float getLightRange(final ComponentLight light) {
+		final float lamp = light.getLight().getRange();
+		if (lamp > 0.0f) {
+			return lamp;
+		}
 		final Float own = this.ownRanges.get(light);
 		return own != null ? own : this.lightRange;
 	}
@@ -258,7 +265,10 @@ public class EngineLight extends Engine {
 				continue;
 			}
 			float maxDistance2 = defaultDistance2;
-			if (anyOwnRange) {
+			final float lampRange = elem.getLight().getRange();
+			if (lampRange > 0.0f) {
+				maxDistance2 = lampRange * lampRange;
+			} else if (anyOwnRange) {
 				final Float own = this.ownRanges.get(elem);
 				if (own != null) {
 					maxDistance2 = own * own;
@@ -302,8 +312,8 @@ public class EngineLight extends Engine {
 			out[count].setCutoffCos(src.getCutoffCos());
 			out[count].setCutoffCosInner(src.getCutoffCosInner());
 			out[count].setRadius(src.getRadius());
-			// how far it reaches: the distance it was chosen with (its own range, or the engine's)
-			out[count].setRange(this.ownRanges.getOrDefault(nearest[iii], this.lightRange));
+			// how far it reaches: the distance it was chosen with (the lamp's own range when it has one, else the engine's)
+			out[count].setRange(getLightRange(nearest[iii]));
 			count++;
 		}
 		return out;

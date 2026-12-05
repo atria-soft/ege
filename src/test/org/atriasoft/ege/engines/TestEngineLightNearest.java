@@ -79,6 +79,32 @@ class TestEngineLightNearest {
 	}
 
 	@Test
+	void aLampThatCarriesARangeKeepsItAndIsChosenWithIt() {
+		final EngineLight engine = new EngineLight(null);
+		final ComponentLight tight = lampAt(40.0f, 0.0f, new Color(0.9f, 0.9f, 0.9f, 1.0f));
+		tight.getLight().setRange(30.0f);
+		final ComponentLight wide = lampAt(100.0f, 0.0f, new Color(0.5f, 0.5f, 0.5f, 1.0f));
+		wide.getLight().setRange(120.0f);
+		final ComponentLight plain = lampAt(20.0f, 0.0f, new Color(0.2f, 0.2f, 0.2f, 1.0f));
+		final ComponentLight given = lampAt(10.0f, 0.0f, new Color(0.3f, 0.3f, 0.3f, 1.0f));
+		given.getLight().setRange(25.0f);
+		engine.componentAdd(tight);
+		engine.componentAdd(wide);
+		engine.componentAdd(plain);
+		engine.componentAdd(given);
+		// the engine gives the lamp that has a range of its own another one: the lamp's wins
+		engine.setLightRange(given, 200.0f);
+		final Light[] lights = engine.getNearest(Vector3f.ZERO);
+		assertEquals(25.0f, lights[0].getRange(), "the lamp's own, not the 200 m the engine gave it");
+		assertEquals(50.0f, lights[1].getRange(), "no range on the lamp: the engine's (50 m by default)");
+		assertEquals(120.0f, lights[2].getRange(), "100 m away, within its own 120 m though the engine's 50 m would not reach it");
+		assertNull(lights[3], "40 m away, out of its own 30 m though the engine's 50 m would reach it");
+		assertEquals(30.0f, engine.getLightRange(tight));
+		assertEquals(25.0f, engine.getLightRange(given));
+		assertEquals(50.0f, engine.getLightRange(plain));
+	}
+
+	@Test
 	void atMostEightLightsKeepingTheNearest() {
 		final EngineLight engine = new EngineLight(null);
 		for (int i = 12; i > 0; i--) {

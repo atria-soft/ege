@@ -7,13 +7,17 @@ import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.etk.math.Vector4f;
+import org.atriasoft.gale.render.BlockMember;
+import org.atriasoft.gale.render.SetLayout;
 import org.atriasoft.gale.render.UniformRef;
 
 /**
  * What a {@link DrawExtras} writes with (lot R4.4a): the uniforms of the program being drawn by name, each name resolved once
  * through its reflection ({@link DrawBinder#ref}) and written into the block of the set it lives in, at its offset. A name the
- * program does not declare is skipped; a name the extras did not declare in {@link DrawExtras#names()} is refused, so that a
- * caller cannot overwrite what ege writes by mistake.
+ * program does not declare is skipped; a name the extras did not declare in {@link DrawExtras#names()} is refused, and so is a name
+ * ege writes itself (the members of the draw block and the push constants it fills, the view block of set 0): a caller cannot
+ * overwrite what ege writes. {@link MeshDrawer} does not accept extras that declare such a name (one warning, the facade draws), so
+ * the refusal here is the last guard of a writer used on its own.
  */
 public final class DrawWriter {
 	private final DrawBinder binder;
@@ -38,7 +42,34 @@ public final class DrawWriter {
 		return this.binder.has(name);
 	}
 
-	private UniformRef check(final String name) {
+	/**
+	 * The reason a name cannot be written by a caller.
+	 * @param binder the binder of the program being drawn
+	 * @param name a uniform, or the member of a block that holds it ({@code in_dynamic} for {@code in_dynamic[2].color})
+	 * @return null when the caller may write it, else why not
+	 */
+	static String refusal(final DrawBinder binder, final String name) {
+		final String member = DrawWriter.memberOf(name);
+		if (MeshDrawer.writesItself(member)) {
+			return member + " is written by ege";
+		}
+		final UniformRef ref = binder.ref(name);
+		if (!ref.isAbsent() && ref.set() == 0) {
+			return name + " lives in the view block (set 0), which ege writes once per view";
+		}
+		final SetLayout view = binder.program().reflection().set(0);
+		if (view != null && view.binding(0) != null && view.binding(0).block() != null) {
+			for (final BlockMember inView : view.binding(0).block().members()) {
+				if (inView.name().equals(member)) {
+					return member + " is in the view block (set 0), which ege writes once per view";
+				}
+			}
+		}
+		return null;
+	}
+
+	/** The name of the block member that holds a uniform ({@code in_dynamic} for {@code in_dynamic[2].color}). */
+	private static String memberOf(final String name) {
 		int end = name.length();
 		final int bracket = name.indexOf('[');
 		final int dot = name.indexOf('.');
@@ -48,9 +79,17 @@ public final class DrawWriter {
 		if (dot >= 0) {
 			end = Math.min(end, dot);
 		}
-		final String member = name.substring(0, end);
+		return name.substring(0, end);
+	}
+
+	private UniformRef check(final String name) {
+		final String member = DrawWriter.memberOf(name);
 		if (!this.allowed.contains(member)) {
 			throw new IllegalArgumentException("the extras write " + name + " and did not declare " + member + " in names(): " + this.allowed);
+		}
+		final String refusal = DrawWriter.refusal(this.binder, name);
+		if (refusal != null) {
+			throw new IllegalArgumentException("the extras write " + name + ", which a caller cannot: " + refusal);
 		}
 		return this.binder.ref(name);
 	}

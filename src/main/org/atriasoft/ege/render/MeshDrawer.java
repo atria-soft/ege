@@ -77,6 +77,15 @@ public final class MeshDrawer {
 	/** The members of the push constants ege writes ({@code in_colors}: left to zero, nothing in ege sets a colour). */
 	private static final Set<String> PUSH_MEMBERS = Set.of("in_matrixTransformation", "in_colors");
 
+	/**
+	 * Whether ege writes a member of the draw block or of the push constants itself: a caller's extras cannot name it.
+	 * @param member the name of the member
+	 * @return true for ege's members
+	 */
+	static boolean writesItself(final String member) {
+		return MeshDrawer.DRAW_MEMBERS.contains(member) || MeshDrawer.PUSH_MEMBERS.contains(member);
+	}
+
 	/** What a draw is: the mesh, how it is assembled, where it stands, what lights it, what it is made of. */
 	public static final class Request {
 		private static final DrawExtras[] NO_EXTRAS = new DrawExtras[0];
@@ -188,6 +197,7 @@ public final class MeshDrawer {
 	private long[] writtenVersions = new long[0];
 	private int extrasWrites;
 	private boolean warnedForeign;
+	private boolean warnedForbidden;
 
 	/**
 	 * A drawer of a program.
@@ -218,8 +228,31 @@ public final class MeshDrawer {
 		return scene.canDraw() && ready(scene.device(), scene) && accepts(extras);
 	}
 
-	/** Whether every uniform ege does not write is written by one of the extras (once refused, reported once). */
+	/**
+	 * Whether the extras may be drawn with: none of them names a uniform ege writes (one warning, then the facade draws), and every
+	 * uniform ege does not write is written by one of them (once refused, reported once).
+	 */
 	private boolean accepts(final DrawExtras[] extras) {
+		return decide(extras);
+	}
+
+	private boolean decide(final DrawExtras[] extras) {
+		for (final DrawExtras given : extras) {
+			if (given == null) {
+				continue;
+			}
+			for (final String name : given.names()) {
+				final String refusal = DrawWriter.refusal(this.binder, name);
+				if (refusal != null) {
+					if (!this.warnedForbidden) {
+						this.warnedForbidden = true;
+						LOGGER.warn("{}: the DrawExtras of the caller name {}, which it cannot write ({}): they are refused, the facade draws",
+								this.program.label(), name, refusal);
+					}
+					return false;
+				}
+			}
+		}
 		if (this.foreign.isEmpty()) {
 			return true;
 		}
@@ -614,6 +647,7 @@ public final class MeshDrawer {
 		this.writtenExtras = new DrawExtras[0];
 		this.writtenVersions = new long[0];
 		this.warnedForeign = false;
+		this.warnedForbidden = false;
 		this.pipelines.clear();
 		this.failedKeys.clear();
 		this.unusable = false;

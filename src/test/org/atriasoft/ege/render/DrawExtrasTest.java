@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.foreign.ValueLayout;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -203,6 +204,74 @@ class DrawExtrasTest {
 			final IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
 					() -> drawer.draw(scene, new MeshDrawer.Request().mesh(MeshDrawerTest.mesh(device, false), false).extras(liar)));
 			assertTrue(refused.getMessage().contains("in_lights"), refused.getMessage());
+		}
+	}
+
+	/** An extras that declares (and writes) the names it is given, the first one first. */
+	private static DrawExtras writing(final Set<String> names, final String written) {
+		return new DrawExtras() {
+			int writes;
+
+			@Override
+			public Set<String> names() {
+				return names;
+			}
+
+			@Override
+			public long version() {
+				return 1;
+			}
+
+			@Override
+			public void write(final DrawWriter writer) {
+				this.writes++;
+				writer.set(written, new Vector3f(1, 1, 1));
+			}
+		};
+	}
+
+	@Test
+	void extrasThatNameWhatEgeWritesAreRefusedAndTheFacadeDraws() {
+		final NullDevice device = MeshDrawerTest.device(DrawExtrasTest.program());
+		final MeshDrawer drawer = new MeshDrawer(MeshDrawerTest.VERTEX, MeshDrawerTest.FRAGMENT);
+		final MeshDraw mesh = MeshDrawerTest.mesh(device, false);
+		// all the uniforms that are not ege's are named, but so are a member of ege's lights, the view block and the push constants
+		final Set<String> own = Set.of("in_ambient", "in_sunCount", "in_dynamic");
+		for (final String ege : List.of("in_lights", "in_matrixView", "in_matrixTransformation")) {
+			final Set<String> names = new HashSet<>(own);
+			names.add(ege);
+			final DrawExtras greedy = DrawExtrasTest.writing(names, "in_ambient");
+			try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+				final SceneDraw scene = MeshDrawerTest.scene(device, frame, pass);
+				final int written = drawer.extrasWriteCount();
+				assertFalse(drawer.usable(scene, greedy), ege + ": refused, so that a component falls back to the facade");
+				assertFalse(drawer.draw(scene, new MeshDrawer.Request().mesh(mesh, false).extras(greedy)), ege);
+				assertEquals(written, drawer.extrasWriteCount(), "nothing is written for extras that are refused");
+				// the same program with extras that keep to their own names is drawn
+				assertTrue(drawer.draw(scene, new MeshDrawer.Request().mesh(mesh, false).extras(DrawExtrasTest.writing(own, "in_ambient"))));
+			}
+		}
+		assertEquals(3, device.drawCalls(), "only the honest draws were recorded");
+	}
+
+	@Test
+	void theWriterRefusesWhatEgeWritesEvenWhenTheExtrasDeclaredIt() {
+		final NullDevice device = MeshDrawerTest.device(DrawExtrasTest.program());
+		final MeshDrawer drawer = new MeshDrawer(MeshDrawerTest.VERTEX, MeshDrawerTest.FRAGMENT);
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+			final SceneDraw scene = MeshDrawerTest.scene(device, frame, pass);
+			// make the program and the binder
+			assertTrue(drawer.draw(scene, new MeshDrawer.Request().mesh(MeshDrawerTest.mesh(device, false), false)
+					.extras(DrawExtrasTest.writing(Set.of("in_ambient", "in_sunCount", "in_dynamic"), "in_ambient"))));
+			final DrawBinder binder = new DrawBinder(drawer.program(), scene.viewBlock());
+			for (final String name : List.of("in_lights[0].color", "in_matrixView", "in_matrixTransformation", "in_shadowCasterCount")) {
+				final String member = name.contains("[") ? name.substring(0, name.indexOf('[')) : name;
+				final DrawWriter writer = new DrawWriter(binder).allow(Set.of(member));
+				final IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> writer.set(name, 1f), name);
+				assertTrue(refused.getMessage().contains("ege"), refused.getMessage());
+			}
+			// a caller's own name is written
+			new DrawWriter(binder).allow(Set.of("in_ambient")).set("in_ambient", new Vector3f(1, 2, 3));
 		}
 	}
 

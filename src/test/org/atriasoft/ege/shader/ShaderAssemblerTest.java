@@ -20,10 +20,13 @@ import org.junit.jupiter.api.io.TempDir;
 /** The assembly of the GLSL sources (headless): the include directive and the shaders that use it. */
 class ShaderAssemblerTest {
 	private static final Path EGE_DATA = Path.of("src/resources/resources/ege/data");
-	/** The receivers of the legacy dialect; the lab's (native since R4.3g) includes the native cascade code of {@code csm_view.glsl}. */
+	/**
+	 * The receivers of the legacy dialect: the two of the scene check (the samples' went native with lot R4.3i); the lab's (native
+	 * since R4.3g) includes the native cascade code of {@code csm_view.glsl}.
+	 */
 	private static final Path[] RECEIVERS = {
-			Path.of("samples/src/resources/resources/shadowTest/data/basicPalette.frag"),
-			Path.of("samples/src/resources/resources/shadowTest/data/shadowMaterial.frag") };
+			Path.of("src/testResources/resources/sceneCheck/data/basicPalette.frag"),
+			Path.of("src/testResources/resources/sceneCheck/data/shadowMaterial.frag") };
 
 	private static String read(final Path path) {
 		try {
@@ -34,7 +37,7 @@ class ShaderAssemblerTest {
 	}
 
 	private static String assembled(final Path shader) {
-		return ShaderAssembler.expand(read(shader), name -> read(EGE_DATA.resolve(name)));
+		return ShaderAssembler.expand(read(shader), name -> read(EGE_DATA.resolve(name.startsWith("ege:") ? name.substring("ege:".length()) : name)));
 	}
 
 	@Test

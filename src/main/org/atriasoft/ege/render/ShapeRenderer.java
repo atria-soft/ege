@@ -47,6 +47,13 @@ import org.slf4j.LoggerFactory;
  * it: every view of ege has it on, this one says what it means); a colour whose alpha is under 1 is blended
  * ({@code SRC_ALPHA, ONE_MINUS_SRC_ALPHA}), an opaque one is not; no culling; filled polygons; lines of one pixel.
  * <p>
+ * Lot R4.4a adds the fade of dementia's combat glows and overlays, {@link #fadedLines} and {@link #fadedTriangles}: the blend of
+ * {@code glBlendFunc(CONSTANT_ALPHA, ONE_MINUS_CONSTANT_ALPHA)} ({@link BlendState#CONSTANT_ALPHA}, the same factors on the colour and
+ * on the alpha channel: the images compare the four channels), with the constant {@code (0, 0, 0, alpha)} set for each draw (a
+ * group of shapes of one alpha is one call or several, whichever the caller makes: the constant is set before each).
+ * {@code depthTest} true with {@code depthWrite} false is the test without writing (the glows are tested, never written);
+ * {@code depthTest} false neither tests nor writes (the first-person flashes).
+ * <p>
  * {@link #begin} gives the pass of the view, the projection (in [-1, 1], as the facade's: converted once by
  * {@link ClipSpace#zeroToOne}) and the view matrix of the draws that follow, until {@link #end}. Nothing is drawn, with one
  * warning, when there is no pass of the view with pixels, or the device cannot draw the program (a build without the native
@@ -62,8 +69,24 @@ public final class ShapeRenderer {
 			List.of(new VertexAttribute(0, 0, VertexFormat.FLOAT3, 0)));
 	private static final ValueLayout.OfFloat FLOAT = ValueLayout.JAVA_FLOAT_UNALIGNED;
 
+	/** How a shape is blended. */
+	enum Blend {
+		/** Written as it is. */
+		OPAQUE(BlendState.OPAQUE),
+		/** {@code SRC_ALPHA, ONE_MINUS_SRC_ALPHA}: a colour whose alpha is under 1. */
+		ALPHA(BlendState.ALPHA),
+		/** {@code CONSTANT_ALPHA, ONE_MINUS_CONSTANT_ALPHA}, the constant set for each draw. */
+		CONSTANT_ALPHA(BlendState.CONSTANT_ALPHA);
+
+		private final BlendState state;
+
+		Blend(final BlendState state) {
+			this.state = state;
+		}
+	}
+
 	/** What a pipeline is made for. */
-	private record Key(Topology topology, boolean depthTest, boolean depthWrite, boolean blend) {
+	private record Key(Topology topology, boolean depthTest, boolean depthWrite, Blend blend) {
 	}
 
 	/** The device the objects below belong to, null before the first draw. */
@@ -115,7 +138,22 @@ public final class ShapeRenderer {
 	 */
 	public boolean triangles(final List<Vector3f> vertices, final Color color, final Matrix4f transform, final boolean depthTest,
 			final boolean depthWrite) {
-		return shape(Topology.TRIANGLES, vertices, color, transform, depthTest, depthWrite);
+		return shape(Topology.TRIANGLES, vertices, color, transform, depthTest, depthWrite, Float.NaN);
+	}
+
+	/**
+	 * Draw triangles blended by a constant alpha ({@code CONSTANT_ALPHA, ONE_MINUS_CONSTANT_ALPHA}, whatever the alpha of the colour).
+	 * @param vertices the corners, in the local space of {@code transform}
+	 * @param color the colour
+	 * @param transform the place of the shape in the world
+	 * @param depthTest whether the depth test ({@code LESS}) applies
+	 * @param depthWrite whether the shape writes its depth (with the test only)
+	 * @param alpha the blend constant, in [0, 1]
+	 * @return true when the shape was recorded
+	 */
+	public boolean fadedTriangles(final List<Vector3f> vertices, final Color color, final Matrix4f transform, final boolean depthTest,
+			final boolean depthWrite, final float alpha) {
+		return shape(Topology.TRIANGLES, vertices, color, transform, depthTest, depthWrite, ShapeRenderer.checkAlpha(alpha));
 	}
 
 	/**
@@ -129,11 +167,34 @@ public final class ShapeRenderer {
 	 */
 	public boolean lines(final List<Vector3f> vertices, final Color color, final Matrix4f transform, final boolean depthTest,
 			final boolean depthWrite) {
-		return shape(Topology.LINES, vertices, color, transform, depthTest, depthWrite);
+		return shape(Topology.LINES, vertices, color, transform, depthTest, depthWrite, Float.NaN);
 	}
 
+	/**
+	 * Draw lines blended by a constant alpha ({@code CONSTANT_ALPHA, ONE_MINUS_CONSTANT_ALPHA}, whatever the alpha of the colour).
+	 * @param vertices the ends, in the local space of {@code transform}
+	 * @param color the colour
+	 * @param transform the place of the shape in the world
+	 * @param depthTest whether the depth test ({@code LESS}) applies
+	 * @param depthWrite whether the shape writes its depth (with the test only)
+	 * @param alpha the blend constant, in [0, 1]
+	 * @return true when the shape was recorded
+	 */
+	public boolean fadedLines(final List<Vector3f> vertices, final Color color, final Matrix4f transform, final boolean depthTest,
+			final boolean depthWrite, final float alpha) {
+		return shape(Topology.LINES, vertices, color, transform, depthTest, depthWrite, ShapeRenderer.checkAlpha(alpha));
+	}
+
+	private static float checkAlpha(final float alpha) {
+		if (!(alpha >= 0f && alpha <= 1f)) {
+			throw new IllegalArgumentException("the blend constant is an alpha in [0, 1]: " + alpha);
+		}
+		return alpha;
+	}
+
+	/* fade: the constant alpha of a faded shape, NaN for a shape that is not */
 	private boolean shape(final Topology topology, final List<Vector3f> vertices, final Color color, final Matrix4f transform,
-			final boolean depthTest, final boolean depthWrite) {
+			final boolean depthTest, final boolean depthWrite, final float fade) {
 		if (vertices.isEmpty()) {
 			return false;
 		}
@@ -149,7 +210,7 @@ public final class ShapeRenderer {
 		if (!ready(current.device())) {
 			return false;
 		}
-		final boolean blend = color.a() < 1.0f;
+		final Blend blend = !Float.isNaN(fade) ? Blend.CONSTANT_ALPHA : color.a() < 1.0f ? Blend.ALPHA : Blend.OPAQUE;
 		final Pipeline pipeline = pipeline(new Key(topology, depthTest, depthTest && depthWrite, blend));
 		if (pipeline == null) {
 			return false;
@@ -171,6 +232,10 @@ public final class ShapeRenderer {
 		}
 		final RenderPassEncoder encoder = current.encoder();
 		encoder.setPipeline(pipeline);
+		if (blend == Blend.CONSTANT_ALPHA) {
+			// the constant is dynamic state: set for this draw, whatever the draw before it left
+			encoder.setBlendConstant(0f, 0f, 0f, fade);
+		}
 		encoder.setVertexBuffer(0, slice);
 		encoder.setDrawUniforms(this.draw);
 		encoder.pushConstants(this.push);
@@ -188,7 +253,7 @@ public final class ShapeRenderer {
 			try {
 				found = this.device.pipeline(new PipelineState(this.program, ShapeRenderer.LAYOUT, key.topology(), RasterState.DEFAULT,
 						new DepthState(key.depthTest(), key.depthWrite(), CompareFunc.LESS),
-						key.blend() ? BlendState.ALPHA : BlendState.OPAQUE), "ege.shapes");
+						key.blend().state), "ege.shapes");
 			} catch (final RuntimeException e) {
 				LOGGER.error("No pipeline for the debug shapes on this device for {}: they are not drawn", key, e);
 				this.failedKeys.add(key);
@@ -220,10 +285,10 @@ public final class ShapeRenderer {
 	 * @param topology the topology
 	 * @param depthTest whether the depth test applies
 	 * @param depthWrite whether the depth is written (only with the test)
-	 * @param blend whether the colour is blended
+	 * @param blend how the colour is blended
 	 * @return the state, null when no such pipeline was made
 	 */
-	PipelineState pipelineStateOf(final Topology topology, final boolean depthTest, final boolean depthWrite, final boolean blend) {
+	PipelineState pipelineStateOf(final Topology topology, final boolean depthTest, final boolean depthWrite, final Blend blend) {
 		final Pipeline found = this.pipelines.get(new Key(topology, depthTest, depthTest && depthWrite, blend));
 		return found == null ? null : found.state();
 	}

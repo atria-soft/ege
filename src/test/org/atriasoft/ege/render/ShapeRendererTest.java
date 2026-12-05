@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.foreign.ValueLayout;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.atriasoft.ege.Ege;
@@ -18,6 +20,7 @@ import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.backend3d.FacadeMode;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.gale.render.BlendFactor;
 import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.BlendState;
 import org.atriasoft.gale.render.CompareFunc;
@@ -141,16 +144,109 @@ class ShapeRendererTest {
 		} finally {
 			FacadeMode.set(before);
 		}
-		final PipelineState opaque = shapes.pipelineStateOf(Topology.LINES, true, false, false);
+		final PipelineState opaque = shapes.pipelineStateOf(Topology.LINES, true, false, ShapeRenderer.Blend.OPAQUE);
 		assertEquals(org.atriasoft.gale.backend3d.CompareFunc.LESS, depthFunc);
 		assertEquals(new DepthState(depthTest, depthMask, CompareFunc.LESS), opaque.depth());
 		assertEquals(blend ? BlendState.ALPHA : BlendState.OPAQUE, opaque.blend());
 		assertFalse(cullFace);
 		assertEquals(CullMode.NONE, opaque.raster().cull());
-		final PipelineState translucent = shapes.pipelineStateOf(Topology.TRIANGLES, false, false, true);
+		final PipelineState translucent = shapes.pipelineStateOf(Topology.TRIANGLES, false, false, ShapeRenderer.Blend.ALPHA);
 		assertEquals(new DepthState(false, false, CompareFunc.LESS), translucent.depth());
 		assertEquals(BlendState.ALPHA, translucent.blend());
 		shapes.release();
+	}
+
+	@Test
+	void aFadedShapeIsBlendedByTheConstantAlphaOfItsGroup() {
+		final NullDevice device = new NullDevice();
+		final ShapeRenderer shapes = new ShapeRenderer();
+		final List<String> log = new ArrayList<>();
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, PassLog.wrap(frame, log), new PixelRect(0, 0, 320, 200))) {
+			shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+			// the glows of the combat: a group of two segments at 0.25, a group of a triangle at 0.75, then an opaque one
+			assertTrue(shapes.fadedLines(ShapeRendererTest.SEGMENT, new Color(1f, 0.5f, 0f, 1f), null, true, false, 0.25f));
+			assertTrue(shapes.fadedLines(ShapeRendererTest.SEGMENT, new Color(1f, 0.5f, 0f, 1f), null, true, false, 0.25f));
+			assertTrue(shapes.fadedTriangles(ShapeRendererTest.TRIANGLE, new Color(0f, 1f, 0f, 1f), null, true, false, 0.75f));
+			assertTrue(shapes.lines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 0f, 1f), null, true, false));
+			// the same group again after the opaque one: its constant is set again, whatever the draw before left
+			assertTrue(shapes.fadedLines(ShapeRendererTest.SEGMENT, new Color(1f, 0.5f, 0f, 1f), null, true, false, 0.25f));
+			shapes.end();
+		}
+		assertEquals(List.of("pipeline", "blendConstant 0.0 0.0 0.0 0.25", "draw 2", "pipeline", "blendConstant 0.0 0.0 0.0 0.25", "draw 2",
+				"pipeline", "blendConstant 0.0 0.0 0.0 0.75", "draw 3", "pipeline", "draw 2", "pipeline", "blendConstant 0.0 0.0 0.0 0.25", "draw 2"),
+				log, "a constant before each faded draw (the colour and the alpha of the blend are 0, 0, 0, alpha), none for the others");
+		assertEquals(3, shapes.pipelineCount(), "faded lines, faded triangles, opaque lines: one pipeline each, whatever the alpha");
+		assertEquals(5, device.drawCalls());
+		shapes.release();
+	}
+
+	@Test
+	void theFadeHasTheFactorsOfGlBlendFuncOnTheColourAndOnTheAlpha() {
+		final NullDevice device = new NullDevice();
+		final ShapeRenderer shapes = new ShapeRenderer();
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+			shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+			assertTrue(shapes.fadedLines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 1f, 1f), null, true, false, 0.5f));
+			shapes.end();
+		}
+		// what the facade tracks after glBlendFunc(CONSTANT_ALPHA, ONE_MINUS_CONSTANT_ALPHA): the one factor pair of the colour and the alpha
+		final RenderApi before = FacadeMode.set(RenderApi.NONE);
+		final String source;
+		final String destination;
+		try {
+			OpenGL.blendFunc(org.atriasoft.gale.backend3d.BlendFactor.CONSTANT_ALPHA, org.atriasoft.gale.backend3d.BlendFactor.ONE_MINUS_CONSTANT_ALPHA);
+			source = OpenGL.getBlendSource().name();
+			destination = OpenGL.getBlendDestination().name();
+			OpenGL.blendFuncAuto();
+		} finally {
+			FacadeMode.set(before);
+		}
+		final BlendState blend = shapes.pipelineStateOf(Topology.LINES, true, false, ShapeRenderer.Blend.CONSTANT_ALPHA).blend();
+		assertEquals(BlendState.CONSTANT_ALPHA, blend);
+		assertTrue(blend.enabled());
+		assertEquals(BlendFactor.valueOf(source), blend.srcColor());
+		assertEquals(BlendFactor.valueOf(destination), blend.dstColor());
+		assertEquals(BlendFactor.valueOf(source), blend.srcAlpha(), "glBlendFunc is the same pair for the alpha channel: the images compare four channels");
+		assertEquals(BlendFactor.valueOf(destination), blend.dstAlpha());
+		assertEquals(BlendFactor.CONSTANT_ALPHA, blend.srcAlpha());
+		assertEquals(BlendFactor.ONE_MINUS_CONSTANT_ALPHA, blend.dstAlpha());
+		shapes.release();
+	}
+
+	@Test
+	void aFadedShapeTestsWithoutWritingOrDoesNeither() {
+		final NullDevice device = new NullDevice();
+		final ShapeRenderer shapes = new ShapeRenderer();
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+			shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+			// the world glows: tested, never written
+			assertTrue(shapes.fadedTriangles(ShapeRendererTest.TRIANGLE, new Color(1f, 0f, 0f, 1f), null, true, false, 0.5f));
+			// the flashes of the first person: not tested, so not written either, whatever depthWrite says
+			assertTrue(shapes.fadedTriangles(ShapeRendererTest.TRIANGLE, new Color(1f, 0f, 0f, 1f), null, false, true, 0.5f));
+			// a faded shape that writes (a tested overlay of the map lab)
+			assertTrue(shapes.fadedLines(ShapeRendererTest.SEGMENT, new Color(1f, 0f, 0f, 1f), null, true, true, 0.5f));
+			shapes.end();
+		}
+		assertEquals(new DepthState(true, false, CompareFunc.LESS),
+				shapes.pipelineStateOf(Topology.TRIANGLES, true, false, ShapeRenderer.Blend.CONSTANT_ALPHA).depth());
+		assertEquals(new DepthState(false, false, CompareFunc.LESS),
+				shapes.pipelineStateOf(Topology.TRIANGLES, false, true, ShapeRenderer.Blend.CONSTANT_ALPHA).depth());
+		assertEquals(new DepthState(true, true, CompareFunc.LESS),
+				shapes.pipelineStateOf(Topology.LINES, true, true, ShapeRenderer.Blend.CONSTANT_ALPHA).depth());
+		assertEquals(3, shapes.pipelineCount());
+		assertEquals(CullMode.NONE, shapes.pipelineStateOf(Topology.LINES, true, true, ShapeRenderer.Blend.CONSTANT_ALPHA).raster().cull());
+		shapes.release();
+	}
+
+	@Test
+	void theConstantIsAnAlpha() {
+		final ShapeRenderer shapes = new ShapeRenderer();
+		assertThrows(IllegalArgumentException.class,
+				() -> shapes.fadedLines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 1f, 1f), null, true, false, 1.5f));
+		assertThrows(IllegalArgumentException.class,
+				() -> shapes.fadedTriangles(ShapeRendererTest.TRIANGLE, new Color(1f, 1f, 1f, 1f), null, true, false, Float.NaN));
+		assertThrows(IllegalArgumentException.class,
+				() -> shapes.fadedLines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 1f, 1f), null, true, false, -0.1f));
 	}
 
 	@Test

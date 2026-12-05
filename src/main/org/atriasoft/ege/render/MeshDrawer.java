@@ -1,6 +1,5 @@
 package org.atriasoft.ege.render;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -69,6 +68,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class MeshDrawer {
 	private static final Logger LOGGER = LoggerFactory.getLogger(MeshDrawer.class);
+	private static final DrawExtras[] NO_EXTRAS = new DrawExtras[0];
 	/** The members of the Draw block ege writes. */
 	private static final Set<String> DRAW_MEMBERS = Set.of("in_matrixTransformation", "in_matrixProjection", "in_matrixView", "in_lights",
 			"in_material", "in_shadowCasterCount", "in_cascadeCount", "in_lightSpaceMatrix", "in_cascadeSplits", "in_pcfHalfKernel");
@@ -157,13 +157,29 @@ public final class MeshDrawer {
 		 * @return this request
 		 */
 		public Request extras(final DrawExtras... values) {
-			final List<DrawExtras> kept = new ArrayList<>();
-			for (final DrawExtras value : values) {
-				if (value != null) {
-					kept.add(value);
+			int kept = 0;
+			if (values != null) {
+				for (final DrawExtras value : values) {
+					if (value != null) {
+						kept++;
+					}
 				}
 			}
-			this.extras = kept.isEmpty() ? Request.NO_EXTRAS : kept.toArray(new DrawExtras[0]);
+			if (kept == 0) {
+				// the common draw (a component without extras): nothing is allocated
+				this.extras = Request.NO_EXTRAS;
+			} else if (kept == values.length) {
+				this.extras = values.clone();
+			} else {
+				final DrawExtras[] copy = new DrawExtras[kept];
+				int next = 0;
+				for (final DrawExtras value : values) {
+					if (value != null) {
+						copy[next++] = value;
+					}
+				}
+				this.extras = copy;
+			}
 			return this;
 		}
 	}
@@ -198,6 +214,9 @@ public final class MeshDrawer {
 	private int extrasWrites;
 	private boolean warnedForeign;
 	private boolean warnedForbidden;
+	/** The extras {@link #accepts} decided on last (by identity of each, null when none was): decided again only when they change. */
+	private DrawExtras[] decidedExtras;
+	private boolean decidedAccepted;
 
 	/**
 	 * A drawer of a program.
@@ -215,7 +234,7 @@ public final class MeshDrawer {
 	 * @return false when the components that use this program draw through the facade
 	 */
 	public boolean usable(final SceneDraw scene) {
-		return usable(scene, new DrawExtras[0]);
+		return usable(scene, MeshDrawer.NO_EXTRAS);
 	}
 
 	/**
@@ -230,10 +249,27 @@ public final class MeshDrawer {
 
 	/**
 	 * Whether the extras may be drawn with: none of them names a uniform ege writes (one warning, then the facade draws), and every
-	 * uniform ege does not write is written by one of them (once refused, reported once).
+	 * uniform ege does not write is written by one of them (once refused, reported once). The answer holds as long as the same
+	 * objects are given: a draw, and each mesh of a component with several, ask again for the same extras without a copy.
 	 */
 	private boolean accepts(final DrawExtras[] extras) {
-		return decide(extras);
+		if (extras.length == 0 && this.foreign.isEmpty()) {
+			return true;
+		}
+		final DrawExtras[] decided = this.decidedExtras;
+		if (decided != null && decided.length == extras.length) {
+			boolean same = true;
+			for (int i = 0; same && i < extras.length; i++) {
+				same = decided[i] == extras[i];
+			}
+			if (same) {
+				return this.decidedAccepted;
+			}
+		}
+		final boolean accepted = decide(extras);
+		this.decidedExtras = extras.clone();
+		this.decidedAccepted = accepted;
+		return accepted;
 	}
 
 	private boolean decide(final DrawExtras[] extras) {
@@ -648,6 +684,7 @@ public final class MeshDrawer {
 		this.writtenVersions = new long[0];
 		this.warnedForeign = false;
 		this.warnedForbidden = false;
+		this.decidedExtras = null;
 		this.pipelines.clear();
 		this.failedKeys.clear();
 		this.unusable = false;

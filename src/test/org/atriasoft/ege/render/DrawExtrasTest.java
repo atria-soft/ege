@@ -61,7 +61,7 @@ class DrawExtrasTest {
 	}
 
 	/** A caller: counts how many times it wrote, and writes an ambient colour, a count and the second dynamic light. */
-	static final class Surface implements DrawExtras {
+	static class Surface implements DrawExtras {
 		private final Set<String> names;
 		private long version = 1;
 		private float ambient;
@@ -272,6 +272,57 @@ class DrawExtrasTest {
 			}
 			// a caller's own name is written
 			new DrawWriter(binder).allow(Set.of("in_ambient")).set("in_ambient", new Vector3f(1, 2, 3));
+		}
+	}
+
+	@Test
+	void theExtrasAreDecidedOnceForTheSameObjectsNotAtEveryDraw() {
+		final NullDevice device = MeshDrawerTest.device(DrawExtrasTest.program());
+		final MeshDrawer drawer = new MeshDrawer(MeshDrawerTest.VERTEX, MeshDrawerTest.FRAGMENT);
+		final MeshDraw mesh = MeshDrawerTest.mesh(device, false);
+		final int[] asked = { 0 };
+		final Surface counted = new Surface(1f, DrawExtrasTest.NAMES) {
+			@Override
+			public Set<String> names() {
+				asked[0]++;
+				return super.names();
+			}
+		};
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+			final SceneDraw scene = MeshDrawerTest.scene(device, frame, pass);
+			assertTrue(drawer.draw(scene, new MeshDrawer.Request().mesh(mesh, false).extras(counted)));
+			final int first = asked[0];
+			assertTrue(first > 0);
+			final List<MeshDrawer.Request> requests = List.of(new MeshDrawer.Request().mesh(mesh, false).extras(counted),
+					new MeshDrawer.Request().mesh(mesh, false).extras(counted), new MeshDrawer.Request().mesh(mesh, false).extras(counted));
+			for (int i = 0; i < 5; i++) {
+				assertTrue(drawer.usable(scene, counted));
+				assertTrue(drawer.canDrawAll(scene, requests));
+				for (final MeshDrawer.Request request : requests) {
+					assertTrue(drawer.draw(scene, request));
+				}
+			}
+			assertEquals(first, asked[0], "the same extras: decided at the first draw, never again");
+			// other objects are decided again
+			assertFalse(drawer.usable(scene));
+			assertTrue(drawer.usable(scene, new Surface(2f, DrawExtrasTest.NAMES)));
+			assertTrue(drawer.usable(scene, counted), "and back to the first ones");
+		}
+	}
+
+	@Test
+	void aNullExtrasIsTheSameAsNone() {
+		final NullDevice device = MeshDrawerTest.device(DrawExtrasTest.program());
+		final MeshDrawer drawer = new MeshDrawer(MeshDrawerTest.VERTEX, MeshDrawerTest.FRAGMENT);
+		final MeshDraw mesh = MeshDrawerTest.mesh(device, false);
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+			final SceneDraw scene = MeshDrawerTest.scene(device, frame, pass);
+			assertFalse(drawer.draw(scene, new MeshDrawer.Request().mesh(mesh, false).extras((DrawExtras) null)));
+			assertFalse(drawer.draw(scene, new MeshDrawer.Request().mesh(mesh, false).extras((DrawExtras[]) null)));
+			assertFalse(drawer.draw(scene, new MeshDrawer.Request().mesh(mesh, false).extras(null, null)));
+			final Surface surface = new Surface(1f, DrawExtrasTest.NAMES);
+			assertTrue(drawer.draw(scene, new MeshDrawer.Request().mesh(mesh, false).extras(null, surface, null)), "null entries are skipped");
+			assertEquals(1, surface.writes);
 		}
 	}
 

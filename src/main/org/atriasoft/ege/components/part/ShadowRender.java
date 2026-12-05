@@ -47,14 +47,16 @@ public class ShadowRender {
 	}
 
 	public void bindForRendering(final ResourceProgram program, final EngineShadow shadowEngine) {
+		// No engine: a view drawn without shadows ({@code RenderOptions.withoutShadows()}). The program keeps what the last draw gave
+		// it, so a component initialised in the main view would show the main view's shadows in the inset: no caster is written.
+		final int casterCount = shadowEngine == null ? 0 : shadowEngine.getActiveShadowCasterCount();
+		program.uniformInt(this.glShadowCasterCount, casterCount);
 		if (shadowEngine == null) {
 			return;
 		}
-		final int casterCount = shadowEngine.getActiveShadowCasterCount();
 		final int cascadeCount = shadowEngine.getCascadeCount();
 		final int totalMaps = casterCount * cascadeCount;
 
-		program.uniformInt(this.glShadowCasterCount, casterCount);
 		program.uniformInt(this.glCascadeCount, cascadeCount);
 		// PCF half-kernel: kernel size 1 → 0, 3 → 1, 5 → 2
 		program.uniformInt(this.glPcfHalfKernel, shadowEngine.getPcfHalfKernel());

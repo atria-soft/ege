@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.atriasoft.ege.Light;
 import org.atriasoft.ege.Material;
@@ -598,7 +599,12 @@ public final class MeshDrawer {
 			}
 			this.device = current;
 			this.unusable = false;
-			LOGGER.info("{}: drawn through the render API ({} dialect)", made.label(), this.legacy ? "legacy" : "native");
+			if (this.foreign.isEmpty()) {
+				LOGGER.info("{}: drawn through the render API ({} dialect)", made.label(), this.legacy ? "legacy" : "native");
+			} else {
+				LOGGER.info("{}: drawn through the render API ({} dialect) by the components whose DrawExtras name {}, through the facade by the others",
+						made.label(), this.legacy ? "legacy" : "native", new TreeSet<>(this.foreign));
+			}
 			return true;
 		} catch (final RuntimeException e) {
 			// a native program that does not load is a build without the native shaders (a warning); a legacy one that gale cannot

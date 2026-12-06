@@ -1,5 +1,6 @@
 package org.atriasoft.ege.render;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -9,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.foreign.ValueLayout;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.atriasoft.ege.Ege;
@@ -247,6 +249,47 @@ class ShapeRendererTest {
 				() -> shapes.fadedTriangles(ShapeRendererTest.TRIANGLE, new Color(1f, 1f, 1f, 1f), null, true, false, Float.NaN));
 		assertThrows(IllegalArgumentException.class,
 				() -> shapes.fadedLines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 1f, 1f), null, true, false, -0.1f));
+	}
+
+	/** The projection and the view of the Draw block, as the last shape left them: 16 floats each. */
+	private static float[] drawBlock(final ShapeRenderer shapes) {
+		final float[] values = new float[32];
+		final long projection = shapes.program().uniform("in_matrixProjection").offset();
+		final long view = shapes.program().uniform("in_matrixView").offset();
+		for (int i = 0; i < 16; i++) {
+			values[i] = shapes.drawData().data().get(ShapeRendererTest.FLOAT, projection + 4L * i);
+			values[16 + i] = shapes.drawData().data().get(ShapeRendererTest.FLOAT, view + 4L * i);
+		}
+		return values;
+	}
+
+	@Test
+	void theProjectionIsConvertedAndWrittenOncePerBeginAndFollowsEachBegin() {
+		final NullDevice device = new NullDevice();
+		final ShapeRenderer shapes = new ShapeRenderer();
+		final Matrix4f other = Matrix4f.createMatrixPerspective(0.9f, 2.0f, 0.1f, 100f);
+		final Matrix4f moved = Matrix4f.createMatrixTranslate(new Vector3f(4, 5, 6));
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+			shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+			assertTrue(shapes.triangles(ShapeRendererTest.TRIANGLE, new Color(1f, 0f, 0f, 1f), null, true, true));
+			final float[] first = ShapeRendererTest.drawBlock(shapes);
+			assertArrayEquals(ClipSpace.zeroToOne(ShapeRendererTest.PROJECTION).asArrayTransposed(), Arrays.copyOf(first, 16),
+					"the projection of the Draw block is in [0, 1]");
+			// the other groups of the view find the block written: the same values, whatever their state
+			assertTrue(shapes.lines(ShapeRendererTest.SEGMENT, new Color(0f, 1f, 0f, 1f), null, false, false));
+			assertTrue(shapes.fadedTriangles(ShapeRendererTest.TRIANGLE, new Color(0f, 0f, 1f, 1f), null, true, false, 0.5f));
+			assertEquals(Arrays.toString(first), Arrays.toString(ShapeRendererTest.drawBlock(shapes)));
+			shapes.end();
+			// a new begin: the new projection and the new view reach the block with its first shape
+			shapes.begin(pass, other, moved);
+			assertTrue(shapes.triangles(ShapeRendererTest.TRIANGLE, new Color(1f, 0f, 0f, 1f), null, true, true));
+			final float[] second = ShapeRendererTest.drawBlock(shapes);
+			assertArrayEquals(ClipSpace.zeroToOne(other).asArrayTransposed(), Arrays.copyOf(second, 16));
+			assertArrayEquals(moved.asArrayTransposed(), Arrays.copyOfRange(second, 16, 32), "the view of the second begin");
+			assertFalse(Arrays.equals(first, second));
+			shapes.end();
+		}
+		shapes.release();
 	}
 
 	@Test

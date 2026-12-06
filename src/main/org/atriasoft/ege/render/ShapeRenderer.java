@@ -55,7 +55,8 @@ import org.slf4j.LoggerFactory;
  * {@code depthTest} false neither tests nor writes (the first-person flashes).
  * <p>
  * {@link #begin} gives the pass of the view, the projection (in [-1, 1], as the facade's: converted once by
- * {@link ClipSpace#zeroToOne}) and the view matrix of the draws that follow, until {@link #end}. Nothing is drawn, with one
+ * {@link ClipSpace#zeroToOne}, there, not for each shape) and the view matrix of the draws that follow, until {@link #end}; the
+ * first shape after it writes them into the Draw block, the others find it written. Nothing is drawn, with one
  * warning, when there is no pass of the view with pixels, or the device cannot draw the program (a build without the native
  * shaders): there is no facade fallback, the facade's drawer is gone from ege with this class. Rendering thread only.
  */
@@ -103,8 +104,11 @@ public final class ShapeRenderer {
 	private final Map<Key, Pipeline> pipelines = new HashMap<>();
 	private final Set<Key> failedKeys = new HashSet<>();
 	private ViewPass pass;
-	private Matrix4f projection;
+	/** The projection of the view in [0, 1], converted once by {@link #begin}; null without a projection. */
+	private Matrix4f clipProjection;
 	private Matrix4f view;
+	/** Whether the Draw block holds the projection and the view of this {@link #begin}: written by the first shape after it. */
+	private boolean blockWritten;
 	private boolean warnedNoPass;
 	private int drawn;
 
@@ -116,15 +120,18 @@ public final class ShapeRenderer {
 	 */
 	public void begin(final ViewPass viewPass, final Matrix4f projectionMatrix, final Matrix4f viewMatrix) {
 		this.pass = viewPass;
-		this.projection = projectionMatrix;
+		// converted once for all the groups of the view, and written once into the Draw block by the first of them
+		this.clipProjection = projectionMatrix == null ? null : ClipSpace.zeroToOne(projectionMatrix);
 		this.view = viewMatrix;
+		this.blockWritten = false;
 	}
 
 	/** The draws of the view are done. */
 	public void end() {
 		this.pass = null;
-		this.projection = null;
+		this.clipProjection = null;
 		this.view = null;
+		this.blockWritten = false;
 	}
 
 	/**
@@ -199,7 +206,7 @@ public final class ShapeRenderer {
 			return false;
 		}
 		final ViewPass current = this.pass;
-		if (current == null || current.isEmpty() || this.projection == null) {
+		if (current == null || current.isEmpty() || this.clipProjection == null) {
 			if (!this.warnedNoPass) {
 				this.warnedNoPass = true;
 				LOGGER.warn("A debug shape is drawn outside the pass of a view with pixels (or without a projection): not drawn");
@@ -216,8 +223,12 @@ public final class ShapeRenderer {
 			return false;
 		}
 		final Matrix4f world = transform == null ? Matrix4f.IDENTITY : transform;
-		this.draw.set(this.projectionRef, ClipSpace.zeroToOne(this.projection));
-		this.draw.set(this.viewRef, this.view);
+		if (!this.blockWritten) {
+			// the block of the view, the same for every shape until end(): the draws below copy it at setDrawUniforms
+			this.draw.set(this.projectionRef, this.clipProjection);
+			this.draw.set(this.viewRef, this.view);
+			this.blockWritten = true;
+		}
 		this.push.set(this.transformRef, world);
 		this.push.set(this.colorRef, color);
 		// the vertices go into the ring of the frame: written now, valid in this frame only
@@ -302,6 +313,14 @@ public final class ShapeRenderer {
 	}
 
 	/**
+	 * The Draw block as the last shape left it, for the tests.
+	 * @return the block, null before the first draw
+	 */
+	UniformData drawData() {
+		return this.draw;
+	}
+
+	/**
 	 * The program, for the tests.
 	 * @return the program, null before the first draw or when it cannot be drawn
 	 */
@@ -332,6 +351,7 @@ public final class ShapeRenderer {
 			this.colorRef = this.program.uniform("in_colors");
 			this.device = current;
 			this.unusable = false;
+			this.blockWritten = false;
 			LOGGER.info("{}: the debug shapes are drawn through the render API", this.program.label());
 			return true;
 		} catch (final RuntimeException e) {
@@ -364,5 +384,6 @@ public final class ShapeRenderer {
 		this.pipelines.clear();
 		this.failedKeys.clear();
 		this.unusable = false;
+		this.blockWritten = false;
 	}
 }

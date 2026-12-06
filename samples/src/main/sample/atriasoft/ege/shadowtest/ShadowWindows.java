@@ -43,14 +43,14 @@ public class ShadowWindows extends Window {
 			sun.setAngularSpeed(self.savedAngularSpeed);
 			moon.setAngularSpeed(self.savedAngularSpeed);
 			self.sunPaused = false;
-			self.pauseButton.label("Pause");
+			self.pauseButton.text("Pause");
 			LOGGER.info("Sun/Moon RESUMED (speed={})", self.savedAngularSpeed);
 		} else {
 			self.savedAngularSpeed = sun.getAngularSpeed();
 			sun.setAngularSpeed(0.0f);
 			moon.setAngularSpeed(0.0f);
 			self.sunPaused = true;
-			self.pauseButton.label("Resume");
+			self.pauseButton.text("Resume");
 			LOGGER.info("Sun/Moon PAUSED at angle={}", sun.getCurrentAngle());
 		}
 	}
@@ -102,7 +102,7 @@ public class ShadowWindows extends Window {
 		}
 		config.setPcfKernelSize(next);
 		final String label = next == 1 ? "hard (1x1)" : next == 3 ? "medium (3x3)" : "soft (5x5)";
-		self.pcfButton.label("PCF: " + label);
+		self.pcfButton.text("PCF: " + label);
 	}
 
 	private static void onThumbnailsToggled(final ShadowWindows self, final Boolean value) {

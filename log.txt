@@ -37,3 +37,4 @@
             Review: a switch ends a press the lab took (its drag would change pixels midway) and frames the free
             camera again (not on foot); the wheel zooms the quarter under the pointer even during a press; the boxes
             stay in the upper quarters; F leaves room for the problems when the info lines are hidden.
+2026-12-06 ewol phase 2 lot 1: ShadowWindows (samples) rewritten by ewol/tools/migrate-text (Button.label -> text).

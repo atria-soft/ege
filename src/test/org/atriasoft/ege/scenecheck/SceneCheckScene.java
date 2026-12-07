@@ -62,7 +62,7 @@ import org.atriasoft.loader3d.resources.ResourceMesh;
  */
 final class SceneCheckScene {
 	/** The scenes, in the order they are recorded. */
-	static final List<String> NAMES = List.of("materials", "skybox", "postprocess", "debug", "widget");
+	static final List<String> NAMES = List.of("materials", "skybox", "postprocess", "debug", "widget", "widgetoff");
 	static final String CAMERA = "default";
 	private static final float SUN_DISTANCE = 1000.0f;
 	private static final float FOV = 3.14f * 0.5f;
@@ -91,7 +91,7 @@ final class SceneCheckScene {
 	 * @return pixels
 	 */
 	static int widthOf(final String name) {
-		if ("widget".equals(name)) {
+		if ("widget".equals(name) || "widgetoff".equals(name)) {
 			return SceneCheckWidgetRun.WIDGET_WIDTH;
 		}
 		return "debug".equals(name) ? 960 : 640;
@@ -203,7 +203,7 @@ final class SceneCheckScene {
 			final Entity tinted = tower(new Vector3f(0.8f, 0, 0.6f), palette);
 			tinted.addComponent(new ComponentPostProcess().addEffect(new TintOverlayEffect(new Color(1.0f, 0.2f, 0.2f, 0.45f))));
 		}
-		case "widget" -> {
+		case "widget", "widgetoff" -> {
 			ground(shadow);
 			cubes(shadow);
 		}

@@ -12,12 +12,13 @@
 #                                             draws each scene on the Vulkan device of lavapipe, without a window and without
 #                                             X, and compares it with its OpenGL reference within the tolerance of the scene
 #
-# Scenes (without SCENE, all): materials skybox postprocess debug widget. They are drawn in a window of 640x360 (960x540 for debug) in their own virtual
+# Scenes (without SCENE, all): materials skybox postprocess debug widget widgetoff. They are drawn in a window of 640x360 (960x540 for debug) in their own virtual
 # X server (Xvfb, picked with -displayfd: safe in parallel) with the software OpenGL of Mesa (llvmpipe): the same pictures on
 # every machine. Programs: the legacy ones of the samples of ege (src/testResources/resources/sceneCheck).
 # widget (lot R4.2a of gale/doc/RENDER_R4_EWOL.md) is the one scene drawn through ewol: an Ege3DSceneWidget at the bottom left of a window of ewol,
 # a panel to its right, a label over the view (SceneCheckWidgetRun); it draws the picture twice in its run and requires the two equal.
-# It has no Vulkan comparison before ewol draws through the render API (R4.2i): --backend vulkan plays the other scenes and refuses it.
+# widgetoff (lot R4.2g) is the same widget away from every corner of a larger window (a panel on its left, a bar under it): its view must
+# be the one of widget, cropped (compare checks it: the 3D widget used to ignore its own origin). Both are compared on Vulkan too.
 # A scene that is not drawn by llvmpipe (the GL_RENDERER line of its log) fails: the references are its pixels.
 # --backend vulkan (lot R4.3h, gale/doc/RENDER_R4.md section 3.9): the native programs (a Vulkan device loads no legacy one),
 # -Dgale.backend=vulkan -Dgale.window=headless on lavapipe only (VK_DRIVER_FILES, implicit layers off: never a real GPU, as
@@ -379,9 +380,9 @@ if [ "$MODE" = selftest ]; then
 	selftest
 	exit $?
 fi
-KNOWN_SCENES="materials skybox postprocess debug widget"
-# the scenes a Vulkan device draws: the ones without ewol
-VULKAN_SCENES="materials skybox postprocess debug"
+KNOWN_SCENES="materials skybox postprocess debug widget widgetoff"
+# the scenes a Vulkan device draws
+VULKAN_SCENES="materials skybox postprocess debug widget widgetoff"
 BACKEND=gl
 SCENES=()
 while [ $# -gt 0 ]; do
@@ -434,10 +435,18 @@ VULKAN_REGIONS_postprocess=""
 VULKAN_REST_postprocess="320 2 2 1 0"
 VULKAN_REGIONS_debug="lines|colors|255,0,0/255,26,204/255,255,0|1150|255;thumbnail|rect|350,0,949,529|55|22;bands|rect|274,116,296,127/263,138,293,148/116,148,154,166/261,285,313,317|960|20"
 VULKAN_REST_debug="345 12 10 8 0"
+VULKAN_REGIONS_widget=""
+VULKAN_REST_widget="310 1 1 0 0"
+VULKAN_REGIONS_widgetoff=""
+VULKAN_REST_widgetoff="340 2 2 1 1"
+# - widget (lot R4.2g, a window of ewol, an Ege3DSceneWidget in it): 281 pixels (280 at 1 level, 1 at 2 and 3), no region, as materials
+#   (the same ground and cubes): 310, 1, 1, 0, 0;
+# - widgetoff: 307 (the same, plus 1 pixel at 11 levels, a crack of the ground), no region: 340, 2, 2, 1, 1.
 # 4 samples against 1: the edges of the geometry, resolved over 4 samples. SCENE:MOST PIXELS:MOST LEVELS:LEAST PIXELS (the
 # least is half the measured count: a window that did not get its 4 samples draws the 1-sample picture, 0 pixel apart).
-# Measured 1335 / 142 levels (materials), 1071 / 70 (skybox), 971 / 73 (postprocess), 11058 / 202 (debug).
-VULKAN_4_SAMPLES=(materials:1400:147:667 skybox:1130:75:535 postprocess:1020:78:485 debug:11620:207:5529)
+# Measured 1335 / 142 levels (materials), 1071 / 70 (skybox), 971 / 73 (postprocess), 11058 / 202 (debug), 590 / 87 (widget), 588 / 87
+# (widgetoff).
+VULKAN_4_SAMPLES=(materials:1400:147:667 skybox:1130:75:535 postprocess:1020:78:485 debug:11620:207:5529 widget:650:90:295 widgetoff:650:90:294)
 if [ "$BACKEND" = vulkan ]; then
 	[ ${#SCENES[@]} -gt 0 ] || read -r -a SCENES <<< "$VULKAN_SCENES"
 else
@@ -642,6 +651,29 @@ vulkan_scene() {
 	return $status
 }
 
+# crop_check OFF REFERENCE: the view of widgetoff (480x360, at 160 pixels from the left and 40 from the bottom of a window of 640x400,
+# so at (160, 0) from the top left of the picture) is the view of widget (the same widget at the corner of a window of 640x360), cropped.
+# A view put at the wrong place differs almost everywhere (about 150000 pixels). The two are not equal to the pixel: 137 pixels of
+# 172800 differ (up to 34 levels), scattered over the ground texture and none on the cubes nor the label, most likely the texel
+# llvmpipe picks on a few cracks of the ground when its tiles are cut at other places (not established: no pixel of the view moves).
+CROP_MAX_PIXELS=${CROP_MAX_PIXELS:-150}
+crop_check() {
+	local off=$1 widget=$2 tmp result count levels
+	tmp=$(mktemp -d)
+	magick "$off" -crop 480x360+160+0 +repage "$tmp/off.png" && magick "$widget" -crop 480x360+0+0 +repage "$tmp/widget.png" \
+		|| { echo "FAIL     widgetoff (the view cannot be cropped)"; rm -rf "$tmp"; return 1; }
+	result=$(FUZZ=0 differ "$tmp/widget.png" "$tmp/off.png" "$OUT/diff-widgetoff-crop.png") || { echo "FAIL     widgetoff crop ($result)"; rm -rf "$tmp"; return 1; }
+	rm -rf "$tmp"
+	read -r count levels <<< "$result"
+	if [ "$count" -le "$CROP_MAX_PIXELS" ]; then
+		echo "PASS     widgetoff view against widget ($count pixels differ, at most $CROP_MAX_PIXELS; largest difference $levels levels)"
+		rm -f "$OUT/diff-widgetoff-crop.png"
+	else
+		echo "FAIL     widgetoff view against widget ($count pixels differ, at most $CROP_MAX_PIXELS; largest difference $levels levels): $OUT/diff-widgetoff-crop.png"
+		return 1
+	fi
+}
+
 failed=0
 for scene in "${SCENES[@]}"; do
 	if [ "$BACKEND" = vulkan ]; then
@@ -698,6 +730,9 @@ for scene in "${SCENES[@]}"; do
 	if [ "$count" -le "$MAX_PIXELS" ]; then
 		echo "PASS     $scene ($count pixels differ, at most $MAX_PIXELS, fuzz ${FUZZ}%; largest difference $levels levels)"
 		rm -f "$diff"
+		if [ "$scene" = widgetoff ]; then
+			crop_check "$current" "$REF_DIR/widget.png" || failed=1
+		fi
 	else
 		echo "FAIL     $scene ($count pixels differ, at most $MAX_PIXELS, fuzz ${FUZZ}%; largest difference $levels levels): $diff"
 		failed=1

@@ -7,10 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import org.atriasoft.etk.Color;
+import org.atriasoft.ewol.render.UiFrame;
 import org.atriasoft.gale.render.ColorAttachment;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.LoadOp;
@@ -23,8 +23,6 @@ import org.atriasoft.gale.render.StoreOp;
 import org.atriasoft.gale.render.TextureFormat;
 import org.atriasoft.gale.render.TextureView;
 import org.atriasoft.gale.render.WindowTarget;
-import org.atriasoft.gale.render.gl.GlInterop;
-import org.atriasoft.gale.render.gl.GlInterop.Target;
 import org.atriasoft.gale.render.nil.NullDevice;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -32,9 +30,9 @@ import org.junit.jupiter.api.Test;
 /**
  * The pass of a view on the null device: without the facade, the window of the frame at the rectangle of the view,
  * cleared by the pass when the view gives a colour, begun at the first draw otherwise; off-screen, into textures of the
- * API, resolved when it closes; under OpenGL (through the {@link ViewPass.FacadeSide} seam: a recording facade stands for
- * gale's tracker and the facade's end of pass) where the facade draws, read when the pass begins. Begun at the first
- * draw only, once however many drawers ask, again after {@link ViewPass#suspend()}.
+ * API, resolved when it closes; in a frame of ewol ({@link ViewPass#openInUi}), at the absolute rectangle of the widget and inside the
+ * clip of its parents, in the target of ewol's drawing at that point (the window, or the off-screen target under a pop-up's veil).
+ * Begun at the first draw only, once however many drawers ask, again after {@link ViewPass#suspend()}.
  */
 class ViewPassTest {
 
@@ -129,36 +127,6 @@ class ViewPassTest {
 	}
 
 	@Test
-	void underTheFacadeTheTargetIsReadWhenThePassBeginsAndAgainAfterASuspend() {
-		final NullDevice device = new NullDevice();
-		try (Frame frame = device.beginFrame()) {
-			final WindowTarget window = frame.window();
-			final List<Target> targets = new ArrayList<>();
-			targets.add(new Target(0, window.width(), window.height(), 1, new PixelRect(10, 20, 300, 200), true, new PixelRect(0, 0, 100, 100),
-					window.color(), window.depth()));
-			targets.add(new Target(0, window.width(), window.height(), 1, new PixelRect(0, 0, 64, 64), false, null, window.color(),
-					window.depth()));
-			final int[] reads = { 0 };
-			try (ViewPass view = ViewPass.onFacade(device, frame, () -> targets.get(reads[0]++))) {
-				assertEquals(0, reads[0], "nothing asked before a drawer of the API comes");
-				view.encoder();
-				assertEquals(1, reads[0]);
-				assertEquals(new PixelRect(10, 20, 300, 200), view.viewport(), "the facade's viewport");
-				assertEquals(new PixelRect(0, 0, 100, 100), view.scissor(), "clipped as the facade's draws: its scissor test is on");
-				view.encoder();
-				assertEquals(1, reads[0], "read once per pass");
-				view.suspend();
-				view.encoder();
-				assertEquals(2, reads[0], "read again: the facade may draw the view elsewhere after a framebuffer of its own");
-				assertEquals(new PixelRect(0, 0, 64, 64), view.viewport());
-				assertEquals(new PixelRect(0, 0, window.width(), window.height()), view.scissor(), "no scissor test: the whole target");
-			}
-		}
-		assertEquals(2, device.passCount());
-	}
-
-
-	@Test
 	void aViewWithAColourIsClearedByItsPassEvenWhenNothingDrawsInIt() {
 		final NullDevice device = new NullDevice();
 		try (Frame frame = device.beginFrame()) {
@@ -224,127 +192,52 @@ class ViewPassTest {
 		assertEquals(1, device.passCount());
 	}
 
-	/** A facade that says where the view is (the window of the frame), counts the readings and records what ends a pass. */
-	private static final class RecordingFacade implements ViewPass.FacadeSide {
-		final List<String> events = new ArrayList<>();
-		final Frame frame;
-		final boolean scissorTest;
-		final PixelRect scissor;
-		final PixelRect viewport;
-		int readings;
-		RuntimeException failure;
-
-		RecordingFacade(final Frame frame, final PixelRect viewport, final boolean scissorTest, final PixelRect scissor) {
-			this.frame = frame;
-			this.viewport = viewport;
-			this.scissorTest = scissorTest;
-			this.scissor = scissor;
-		}
-
-		@Override
-		public GlInterop.Target currentTarget() {
-			this.readings++;
-			if (this.failure != null) {
-				throw this.failure;
-			}
-			return new GlInterop.Target(0, this.frame.window().width(), this.frame.window().height(), 1, this.viewport, this.scissorTest,
-					this.scissor, this.frame.window().color(), this.frame.window().depth());
-		}
-
-		@Override
-		public void afterPass() {
-			// a new pass can only begin once the one of the view is closed
-			String state = "pass closed";
+	@Test
+	void aViewOfAWidgetIsAtItsAbsoluteRectangleInsideTheClipOfItsParents() {
+		final NullDevice device = new NullDevice();
+		try (Frame frame = device.beginFrame()) {
+			final UiFrame ui = UiFrame.begin(frame, device);
 			try {
-				final RenderPassEncoder probe = this.frame.encoder().beginPass(new RenderPassDesc("probe",
-						List.of(new ColorAttachment(this.frame.window().color(), LoadOp.LOAD, StoreOp.STORE, null, null)), null, null));
-				probe.close();
-			} catch (final IllegalStateException e) {
-				state = "pass still open";
+				final PixelRect rect = new PixelRect(200, 100, 300, 150);
+				try (ViewPass view = ViewPass.openInUi(device, frame, ui, rect, new PixelRect(250, 0, 100, 120), null)) {
+					assertEquals(rect, view.viewport(), "the widget is not at the corner of its window");
+					assertEquals(new PixelRect(250, 100, 100, 20), view.scissor(), "what the parents leave of it");
+					assertFalse(view.hasBegun());
+					view.encoder();
+				}
+				try (ViewPass view = ViewPass.openInUi(device, frame, ui, rect, new PixelRect(0, 0, 100, 50), null)) {
+					assertTrue(view.isEmpty(), "the parents leave nothing of the view");
+				}
+				try (ViewPass view = ViewPass.openInUi(device, frame, ui, rect, null, Color.BLUE)) {
+					assertTrue(view.hasBegun(), "cleared as it opens");
+					assertEquals(rect, view.scissor());
+				}
+			} finally {
+				ui.end();
 			}
-			this.events.add("afterPass (" + state + ")");
 		}
-	}
-
-	private static RecordingFacade whole(final Frame frame) {
-		return new RecordingFacade(frame, new PixelRect(0, 0, frame.window().width(), frame.window().height()), false, null);
 	}
 
 	@Test
-	void underOpenGLTheFacadeIsAskedAtTheFirstUseAndOnce() {
+	void underAVeilTheViewDrawsIntoTheOffScreenTargetOfEwolNotTheWindow() {
 		final NullDevice device = new NullDevice();
+		final RenderTarget capture = target(device, 160, 100, 1);
 		try (Frame frame = device.beginFrame()) {
-			final RecordingFacade facade = new RecordingFacade(frame, new PixelRect(10, 20, 100, 50), true, new PixelRect(30, 25, 40, 200));
-			final ViewPass view = ViewPass.onFacade(device, frame, facade);
-			assertEquals(0, facade.readings, "a view nothing asks about reads nothing");
-			assertEquals(new PixelRect(10, 20, 100, 50), view.viewport());
-			assertEquals(new PixelRect(30, 25, 40, 200), view.scissor(), "the clip of the facade's scissor box");
-			view.encoder();
-			assertFalse(view.isEmpty());
-			assertEquals(1, facade.readings, "read once, whatever the number of drawers");
-			view.close();
-		}
-		assertEquals(2, device.passCount(), "the pass of the view, and the probe the facade opened once it was closed");
-	}
-
-	@Test
-	void underOpenGLAViewNothingDrawsInCostsNoPassAndNoHandBack() {
-		final NullDevice device = new NullDevice();
-		try (Frame frame = device.beginFrame()) {
-			final RecordingFacade facade = whole(frame);
-			try (ViewPass view = ViewPass.onFacade(device, frame, facade)) {
-				assertFalse(view.hasBegun());
+			final UiFrame ui = UiFrame.begin(frame, device);
+			try {
+				ui.into(new UiFrame.Offscreen("ewol.backdrop", TextureView.of(capture.color(0)), TextureView.of(capture.depth()), 160, 100, Color.BLUE),
+						() -> {
+							try (ViewPass view = ViewPass.openInUi(device, frame, ui, new PixelRect(100, 50, 200, 100), null, null)) {
+								assertEquals(new PixelRect(100, 50, 60, 50), view.scissor(), "kept inside the off-screen target, not the window");
+								view.encoder();
+								view.suspend();
+								view.encoder();
+							}
+						});
+			} finally {
+				ui.end();
 			}
-			assertEquals(0, facade.readings, "closed without a look at the facade");
-			assertEquals(List.of(), facade.events, "the facade's state is not reset when the pass never began");
-			// asked about, not drawn in
-			final RecordingFacade asked = whole(frame);
-			try (ViewPass view = ViewPass.onFacade(device, frame, asked)) {
-				view.viewport();
-			}
-			assertEquals(List.of(), asked.events);
-			// no pixel: the pass is refused, so nothing is reset either
-			final RecordingFacade nothing = new RecordingFacade(frame, new PixelRect(0, 0, 100, 100), true, new PixelRect(500, 0, 10, 10));
-			try (ViewPass view = ViewPass.onFacade(device, frame, nothing)) {
-				assertTrue(view.isEmpty());
-				assertThrows(IllegalStateException.class, view::encoder);
-			}
-			assertEquals(List.of(), nothing.events);
 		}
-		assertEquals(0, device.passCount());
-	}
-
-	@Test
-	void underOpenGLTheFacadeIsGivenItsStateOnceAfterThePassIsClosed() {
-		final NullDevice device = new NullDevice();
-		try (Frame frame = device.beginFrame()) {
-			final RecordingFacade facade = whole(frame);
-			final ViewPass view = ViewPass.onFacade(device, frame, facade);
-			view.encoder();
-			view.encoder();
-			assertEquals(List.of(), facade.events, "nothing before the end of the view");
-			view.close();
-			view.close();
-			assertEquals(List.of("afterPass (pass closed)"), facade.events, "once, after pass.close()");
-		}
-		assertEquals(2, device.passCount(), "the pass of the view, and the probe the facade opened once it was closed");
-	}
-
-	@Test
-	void underOpenGLAFacadeThatCannotDescribeItsFramebufferThrowsOnceThenTheViewHasNoPixel() {
-		final NullDevice device = new NullDevice();
-		try (Frame frame = device.beginFrame()) {
-			final RecordingFacade facade = whole(frame);
-			facade.failure = new IllegalStateException("framebuffer 7 has no colour nor depth");
-			final ViewPass view = ViewPass.onFacade(device, frame, facade);
-			assertThrows(IllegalStateException.class, view::encoder);
-			assertTrue(view.isEmpty(), "no half-read view: nothing to draw");
-			assertThrows(IllegalStateException.class, view::encoder);
-			assertEquals(1, facade.readings, "not read again");
-			view.close();
-			assertEquals(List.of(), facade.events, "nothing begun, nothing reset");
-		}
-		assertEquals(0, device.passCount());
 	}
 
 	@Test
@@ -377,7 +270,7 @@ class ViewPassTest {
 		final RenderTarget resolved = target(device, 64, 32, 1);
 		final RenderTarget smaller = target(device, 32, 32, 1);
 		try (Frame frame = device.beginFrame()) {
-			try (ViewPass view = ViewPass.offScreen(device, frame, null, TextureView.of(msaa.color(0)), TextureView.of(msaa.depth()),
+			try (ViewPass view = ViewPass.offScreen(device, frame, TextureView.of(msaa.color(0)), TextureView.of(msaa.depth()),
 					TextureView.of(resolved.color(0)), TextureView.of(resolved.depth()), 64, 32, Color.BLUE)) {
 				assertTrue(view.hasBegun(), "the clear of the view is the pass's");
 				assertEquals(new PixelRect(0, 0, 64, 32), view.viewport());
@@ -385,51 +278,8 @@ class ViewPassTest {
 			}
 			assertEquals(1, device.passCount());
 			// the resolves reach the pass: one the backend refuses (another size) is refused when the view opens
-			assertThrows(IllegalArgumentException.class, () -> ViewPass.offScreen(device, frame, null, TextureView.of(msaa.color(0)),
+			assertThrows(IllegalArgumentException.class, () -> ViewPass.offScreen(device, frame, TextureView.of(msaa.color(0)),
 					TextureView.of(msaa.depth()), TextureView.of(smaller.color(0)), TextureView.of(smaller.depth()), 64, 32, Color.BLUE));
-		}
-		assertEquals(1, device.passCount());
-	}
-
-	@Test
-	void underOpenGLAViewHandedToTheFacadeGivesItItsStateThenAndNotAgainAtTheClose() {
-		final NullDevice device = new NullDevice();
-		final RenderTarget single = target(device, 64, 32, 1);
-		try (Frame frame = device.beginFrame()) {
-			final RecordingFacade facade = whole(frame);
-			final ViewPass view = ViewPass.offScreen(device, frame, facade, TextureView.of(single.color(0)), TextureView.of(single.depth()), null,
-					null, 64, 32, Color.BLUE);
-			view.encoder();
-			assertFalse(view.isHandedToFacade());
-			view.handToFacade();
-			view.handToFacade();
-			assertTrue(view.isHandedToFacade());
-			assertEquals(List.of("afterPass (pass still open)"), facade.events, "once, inside the pass the facade draws in");
-			view.close();
-			assertEquals(List.of("afterPass (pass still open)"), facade.events, "not again when the pass closes");
-		}
-		assertEquals(1, device.passCount());
-	}
-
-	@Test
-	void underOpenGLAViewHandedToTheFacadeBeforeAnyDrawOfTheApiCostsNoHandBack() {
-		final NullDevice device = new NullDevice();
-		final RenderTarget single = target(device, 64, 32, 1);
-		try (Frame frame = device.beginFrame()) {
-			// the clear of the pass is its own write: nothing of the facade's state to give back
-			final RecordingFacade facade = whole(frame);
-			try (ViewPass view = ViewPass.offScreen(device, frame, facade, TextureView.of(single.color(0)), TextureView.of(single.depth()), null,
-					null, 64, 32, Color.BLUE)) {
-				view.handToFacade();
-			}
-			assertEquals(List.of(), facade.events);
-			// on the facade's framebuffer, likewise
-			final RecordingFacade onWindow = whole(frame);
-			try (ViewPass view = ViewPass.onFacade(device, frame, onWindow)) {
-				view.handToFacade();
-			}
-			assertEquals(List.of(), onWindow.events);
-			assertEquals(0, onWindow.readings, "a view handed over before any draw is not read");
 		}
 		assertEquals(1, device.passCount());
 	}
@@ -440,7 +290,7 @@ class ViewPassTest {
 		final RenderTarget msaa = target(device, 64, 32, 4);
 		final RenderTarget resolved = target(device, 64, 32, 1);
 		try (Frame frame = device.beginFrame()) {
-			try (ViewPass view = ViewPass.offScreen(device, frame, null, TextureView.of(msaa.color(0)), TextureView.of(msaa.depth()),
+			try (ViewPass view = ViewPass.offScreen(device, frame, TextureView.of(msaa.color(0)), TextureView.of(msaa.depth()),
 					TextureView.of(resolved.color(0)), TextureView.of(resolved.depth()), 64, 32, Color.BLUE)) {
 				assertThrows(IllegalStateException.class, view::suspend, "the samples are not stored: nothing to load again");
 				assertTrue(view.hasBegun());
@@ -454,7 +304,7 @@ class ViewPassTest {
 		final NullDevice device = new NullDevice();
 		final RenderTarget single = target(device, 64, 32, 1);
 		try (Frame frame = device.beginFrame()) {
-			try (ViewPass view = ViewPass.offScreen(device, frame, null, TextureView.of(single.color(0)), TextureView.of(single.depth()), null,
+			try (ViewPass view = ViewPass.offScreen(device, frame, TextureView.of(single.color(0)), TextureView.of(single.depth()), null,
 					null, 64, 32, Color.BLUE)) {
 				assertEquals(1, view.passCount(), "the clear is the first pass");
 				view.suspend();
@@ -465,19 +315,6 @@ class ViewPassTest {
 			}
 		}
 		assertEquals(2, device.passCount());
-	}
-
-	@Test
-	void underOpenGLTheFacadeIsGivenItsStateOnceEvenWhenThePassWasSuspendedBeforeTheEnd() {
-		final NullDevice device = new NullDevice();
-		try (Frame frame = device.beginFrame()) {
-			final RecordingFacade facade = whole(frame);
-			final ViewPass view = ViewPass.onFacade(device, frame, facade);
-			view.encoder();
-			view.suspend();
-			view.close();
-			assertEquals(List.of("afterPass (pass closed)"), facade.events);
-		}
 	}
 
 	@Test

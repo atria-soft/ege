@@ -19,6 +19,8 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.ewol.event.EventEntry;
 import org.atriasoft.ewol.event.EventInput;
+import org.atriasoft.ewol.render.UiFrame;
+import org.atriasoft.ewol.widget.DrawsThroughFacade;
 import org.atriasoft.ewol.widget.Widget;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
@@ -31,10 +33,14 @@ import org.slf4j.LoggerFactory;
  * It owns the environment, a default camera, redraws itself on every periodic call and
  * forwards keyboard and pointer events to the environment. Subclasses draw their own
  * overlay in {@link #onDrawScene()}. The view goes through the passes of the environment ({@link #onDraw()}): one pass of
- * gale's render API ({@link ViewPass}), begun at the first draw through it, which the components of the render API draw into;
- * the facade draws the rest of the view, {@link #onDrawScene()} included, inside it.
+ * gale's render API ({@link ViewPass}) at the absolute rectangle of the widget in the target ewol draws into (the window, or the
+ * off-screen target under a pop-up's veil), clipped by what the parents of the widget cut, which the components of the render API
+ * draw into; where the facade runs (OpenGL) the widget gives it the projection and the viewport of the view and the facade draws the
+ * rest of the view, {@link #onDrawScene()} included, inside the pass (the map editors, until lot R4.6: the widget is a
+ * {@link DrawsThroughFacade} for that, and for ewol to give it the scope of its drawing).
  */
-public class Ege3DSceneWidget extends Widget {
+@SuppressWarnings("deprecation")
+public class Ege3DSceneWidget extends Widget implements DrawsThroughFacade {
 	private static final Logger LOGGER = LoggerFactory.getLogger(Ege3DSceneWidget.class);
 	/** The name of the camera the widget draws. */
 	public static final String CAMERA = "default";
@@ -118,8 +124,22 @@ public class Ege3DSceneWidget extends Widget {
 	}
 
 	/**
+	 * The rectangle of the widget in the target ewol draws into (pixels, origin at the bottom left): the absolute one ewol gives for the
+	 * widget being drawn ({@link UiFrame#widgetRect()}), else, outside a frame of ewol, the one its origin and its size say.
+	 * @return the rectangle
+	 */
+	private PixelRect viewRect() {
+		final UiFrame ui = UiFrame.current();
+		if (ui != null && ui.widgetRect() != null) {
+			return ui.widgetRect();
+		}
+		return new PixelRect((int) getOrigin().x(), (int) getOrigin().y(), (int) getSize().x(), (int) getSize().y());
+	}
+
+	/**
 	 * The view the widget draws: the camera {@value #CAMERA} of its environment, the projection of the widget (in [-1, 1]) and
-	 * its rectangle (pixels of the widget, origin at the bottom left).
+	 * its rectangle (the absolute one in the target ewol draws into, pixels, origin at the bottom left: the widget need not be at the
+	 * corner of its window).
 	 * @return the view, null when the environment has no such camera
 	 */
 	protected SceneView sceneView() {
@@ -127,17 +147,17 @@ public class Ege3DSceneWidget extends Widget {
 		if (camera == null) {
 			return null;
 		}
-		return new SceneView(Ege3DSceneWidget.CAMERA, camera, this.projection.getMatrix(),
-				new PixelRect(0, 0, (int) getSize().x(), (int) getSize().y()));
+		return new SceneView(Ege3DSceneWidget.CAMERA, camera, this.projection.getMatrix(), viewRect());
 	}
 
 	/**
 	 * Draw the scene through the passes of the environment ({@code ScenePasses}): the passes ahead of the view (shadow maps,
-	 * silhouettes), then the view in one pass of gale's render API ({@link ViewPass}, begun at its first draw through it),
-	 * {@link #onDrawScene()} inside it, then the passes that read the finished view. The view carries its own projection and
-	 * rectangle ({@link #sceneView()}): the environment does not read them from the facade. Where the facade runs (OpenGL)
-	 * the widget still gives it the projection, the viewport and the depth test for ewol and {@link #onDrawScene()}, which draw
-	 * through it, and the depth clears around the view (until lots R4.2 and R4.6).
+	 * silhouettes), then the view in one pass of gale's render API ({@link ViewPass#openInUi}, at the rectangle of the widget and
+	 * inside the clip of its parents, in the target ewol draws into), {@link #onDrawScene()} inside it, then the passes that read the
+	 * finished view. The view carries its own projection and rectangle ({@link #sceneView()}): the environment does not read them from
+	 * the facade. Where the facade runs (OpenGL) the widget still gives it the projection, the viewport of the view and the depth test
+	 * for {@link #onDrawScene()}, which draws through it, and its pass begins at once so that the facade draws inside it, the depth
+	 * of the view cleared (until lot R4.6).
 	 */
 	@Override
 	protected void onDraw() {
@@ -146,32 +166,37 @@ public class Ege3DSceneWidget extends Widget {
 			LOGGER.error("No camera named '{}' in the environment: nothing drawn", Ege3DSceneWidget.CAMERA);
 			return;
 		}
+		final UiFrame ui = UiFrame.current();
 		final boolean facade = SceneView.facadeUsable();
 		if (facade) {
-			// Store openGl context, set the projection matrix and the view port of the widget
+			// Store openGl context, set the projection matrix and the view port of the widget (the absolute rectangle: onDrawScene
+			// of the editors draws through the facade in it)
 			OpenGL.push();
 			OpenGL.setMatrix(view.projection());
-			OpenGL.setViewPort(new Vector2f(0, 0), new Vector2f(getSize().x(), getSize().y()));
+			OpenGL.setViewPort(new Vector2f(view.viewport().x(), view.viewport().y()),
+					new Vector2f(view.viewport().width(), view.viewport().height()));
 		}
-		// the passes ahead of the view first: their depth passes stay out of the pass of the view
-		this.env.renderAhead(view);
-		if (facade) {
-			// real clear request:
-			OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-			OpenGL.enable(Flag.flag_depthTest);
-		}
-		// One pass of the render API for the view (begun at its first draw), the facade draws the rest inside it; without the
-		// facade the pass clears the depth of the view itself when it begins.
-		try (ViewPass pass = ViewPass.open(view.viewport())) {
-			this.env.render(Ege3DSceneWidget.DELTA_MILLI, view, pass);
-			onDrawScene();
-			this.env.renderAfter(Ege3DSceneWidget.DELTA_MILLI, view, pass);
-		}
-		if (facade) {
-			OpenGL.disable(Flag.flag_depthTest);
-			OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-			// Restore context of matrix
-			OpenGL.pop();
+		try {
+			// the passes ahead of the view first: their depth passes stay out of the pass of the view
+			this.env.renderAhead(view);
+			if (facade) {
+				OpenGL.enable(Flag.flag_depthTest);
+			}
+			// One pass of the render API for the view: it clears the depth of the view when it begins, the facade draws the rest inside.
+			try (ViewPass pass = ViewPass.openInUi(view.viewport(), ui == null ? null : ui.clipRect())) {
+				if (facade) {
+					pass.begin();
+				}
+				this.env.render(Ege3DSceneWidget.DELTA_MILLI, view, pass);
+				onDrawScene();
+				this.env.renderAfter(Ege3DSceneWidget.DELTA_MILLI, view, pass);
+			}
+		} finally {
+			if (facade) {
+				OpenGL.disable(Flag.flag_depthTest);
+				// Restore context of matrix
+				OpenGL.pop();
+			}
 		}
 	}
 

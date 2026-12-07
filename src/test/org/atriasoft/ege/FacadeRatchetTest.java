@@ -54,19 +54,22 @@ class FacadeRatchetTest {
 	 * the calls that give ewol the state it expects (the matrix stack, the viewport and scissor the pass reads under OpenGL, the depth
 	 * test and the blend function of the widgets drawn after). 61 since lot R4.3h: the wireframe component draws with the view of
 	 * the environment (its projection and its camera), not the facade's matrix stack; the environment gives the view it is handed to
-	 * the facade (projection and camera) only where the facade runs.
+	 * the facade (projection and camera) only where the facade runs. 34 since lot R4.2g: the view pass no longer reads where the facade
+	 * draws (the rectangle and the target of the view come from ewol's frame) and no longer gives the facade its blend function and flags
+	 * back (gale's tracker does), and the lab view draws no longer through the facade at all; what is left of the 3D widget is the state
+	 * the map editors' {@code onDrawScene} expects (the projection, the viewport, the depth test).
 	 */
-	private static final int OPENGL_CEILING = 61;
+	private static final int OPENGL_CEILING = 34;
 	/**
 	 * Uses of {@code GlInterop.} allowed: the OpenGL name of each shadow map, read once per texture by
 	 * {@code ShadowMapResources} for every receiver of the facade (pilot 1 of R4, gale/doc/RENDER_API.md section 8); where
 	 * the facade draws the view, read by {@code ViewPass} when its pass begins under OpenGL (pilot 4: the wireframe of the
 	 * map editors drawn through the render API in the facade's view; dementia's views use the same class since the two passes
-	 * were merged, so dementia has none of its own).
+	 * were merged, so dementia has none of its own). 1 since lot R4.2g: the view is placed by ewol's frame, not read from the facade; only the shadow maps are left.
 	 */
-	private static final int GL_INTEROP_CEILING = 2;
+	private static final int GL_INTEROP_CEILING = 1;
 	/**
-	 * Hidden legacy uses allowed (see the class comment): 73 measured since lot R4.3h (the import of {@code OpenGL} of the wireframe
+	 * Hidden legacy uses allowed (see the class comment): 71 since lot R4.2g (the 3D widget and the lab view lose their imports of {@code gale.backend3d}), 73 measured since lot R4.3h (the import of {@code OpenGL} of the wireframe
 	 * component goes), 74 since lot R4.3g (the lab renderer: its two legacy programs, their by-name
 	 * uniforms and its imports of {@code gale.backend3d} go), 106 measured since lot R4.3e (the three programs of the post-process, their
 	 * by-name uniforms and the imports of {@code gale.backend3d} of its resources go), 143 since lot R4.3f (the programs, the quad and the by-name uniforms of
@@ -79,7 +82,7 @@ class FacadeRatchetTest {
 	 * remove file by file. It was 115 with the first pattern of lot R4.3a, which missed {@code setTexture1}, {@code setTexture2D*}
 	 * and {@code getUniform} and a space before the parenthesis.
 	 */
-	private static final int HIDDEN_CEILING = 73;
+	private static final int HIDDEN_CEILING = 71;
 
 	/** An import statement: the names it brings in are not uses, only the code that follows is. */
 	private static final Pattern IMPORT = Pattern.compile("\\bimport\\s[^;]*;");

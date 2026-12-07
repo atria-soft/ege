@@ -14,19 +14,18 @@ import org.atriasoft.ege.camera.ProjectionPerspective;
 import org.atriasoft.ege.celestial.CelestialBody;
 import org.atriasoft.ege.celestial.CelestialBodyType;
 import org.atriasoft.ege.engines.EngineShadow;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.ege.shadow.ShadowConfig;
 import org.atriasoft.etk.Color;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector2f;
-import org.atriasoft.etk.math.Vector2i;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.ewol.Ewol;
 import org.atriasoft.ewol.event.EventInput;
+import org.atriasoft.ewol.render.UiFrame;
 import org.atriasoft.ewol.widget.Widget;
 import org.atriasoft.gale.Gale;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.key.KeyKeyboard;
 import org.atriasoft.gale.key.KeyStatus;
 import org.atriasoft.gale.render.PixelRect;
@@ -809,7 +808,6 @@ public final class LabView extends Widget implements LabReporter {
 		if (this.detached) {
 			return;
 		}
-		final Matrix4f widgetCamera = OpenGL.getCameraMatrix();
 		if (this.renderer == null && !this.rendererFailed) {
 			try {
 				this.renderer = new LabRenderer(this.env.getEngineShadow());
@@ -835,32 +833,36 @@ public final class LabView extends Widget implements LabReporter {
 		final float freeAspect = this.fourViews ? quarter(LabQuad.Pane.FREE).aspect() : aspect();
 		shadow.setCameraAspectRatio(freeAspect);
 		shadow.setCameraFovY(fovY(freeAspect));
-		OpenGL.push();
-		OpenGL.setMatrix(this.projection.getMatrix());
-		OpenGL.setViewPort(origin, size);
+		final UiFrame ui = UiFrame.current();
+		// the rectangle of the view in the target ewol draws into (the absolute one: the lab is not always at the corner of its
+		// window) and the part of it the parents of the widget leave
+		final PixelRect whole = ui != null && ui.widgetRect() != null ? ui.widgetRect()
+				: new PixelRect((int) origin.x(), (int) origin.y(), (int) size.x(), (int) size.y());
+		final PixelRect clip = ui != null ? ui.clipRect() : null;
+		final SceneView view = new SceneView("default", this.egeCamera, this.projection.getMatrix(), whole);
 		try {
 			if (this.renderer != null) {
 				// What needs the encoder outside any pass, then the depth passes of the shadows (the content casts through
 				// LabRenderer): both before the first pass of a view opens, as the scene's.
 				this.renderer.prepare(Gale.getContext().getRenderDevice(), Gale.getContext().getFrame());
-				this.env.renderShadowMaps("default");
+				this.env.renderAhead(view);
 			}
 		} catch (final Throwable e) {
 			report(RENDERING, e);
 		}
-		final PixelRect whole = new PixelRect((int) origin.x(), (int) origin.y(), (int) size.x(), (int) size.y());
-		// The sky over this view alone (glClear ignores the viewport): the facade clears, the passes of the views load it.
-		aim(whole, true);
-		ViewPass.clearFacadeView(SKY);
 		try {
-			if (this.renderer != null) {
-				if (this.fourViews) {
-					drawFourViews(whole, viewMatrix, eyePosition, freeAspect);
-				} else {
-					aim(whole, false);
-					try (ViewPass pass = ViewPass.open(whole, SKY)) {
+			if (this.fourViews) {
+				// The sky over the whole view first (the line between the quarters shows it), then each quarter loads it.
+				ViewPass.openInUi(whole, clip, SKY).close();
+				if (this.renderer != null) {
+					drawFourViews(whole, clip, viewMatrix, eyePosition, freeAspect);
+				}
+			} else {
+				// The sky over this view alone, cleared as its pass opens
+				try (ViewPass pass = ViewPass.openInUi(whole, clip, SKY)) {
+					if (this.renderer != null) {
 						// The ege entities (none) and the engines that run in the pass of the view.
-						this.env.render(20, "default", pass);
+						this.env.render(20, view, pass);
 						this.renderer.draw(pass, this.projection.getMatrix(), viewMatrix, eyePosition);
 					}
 				}
@@ -869,58 +871,27 @@ public final class LabView extends Widget implements LabReporter {
 		} catch (final Throwable e) {
 			report(RENDERING, e);
 		}
-		if (this.fourViews) {
-			// The panel (the info, the names of the views) is drawn over the whole view.
-			OpenGL.disable(Flag.flag_scissorTest);
-			OpenGL.setViewPort(new Vector2i(whole.x(), whole.y()), new Vector2i(whole.width(), whole.height()));
-		}
-		OpenGL.disable(Flag.flag_depthTest);
-		OpenGL.updateAllFlags();
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-		OpenGL.pop();
-		OpenGL.setCameraMatrix(widgetCamera);
 		if (this.panel != null) {
 			this.panel.draw();
 		}
-		OpenGL.enable(Flag.flag_blend);
-		OpenGL.updateAllFlags();
-		OpenGL.blendFuncAuto();
 	}
 
 	/**
-	 * Where the facade says the next pass of a view is (under OpenGL it reads the viewport and the scissor from it): the
-	 * rectangle {@code rect} of the window, clipped to it by the scissor box or not.
+	 * Draw the four views, each in its quarter, one pass of the render API each (its viewport, the scissor on it inside the clip): the
+	 * free camera with the shadows of this frame, the three views along the axes without them.
 	 */
-	private static void aim(final PixelRect rect, final boolean scissor) {
-		OpenGL.setViewPort(new Vector2i(rect.x(), rect.y()), new Vector2i(rect.width(), rect.height()));
-		if (scissor) {
-			OpenGL.enable(Flag.flag_scissorTest);
-			OpenGL.updateAllFlags();
-			OpenGL.setScissor(rect.x(), rect.y(), rect.width(), rect.height());
-		} else {
-			OpenGL.disable(Flag.flag_scissorTest);
-			OpenGL.updateAllFlags();
-		}
-	}
-
-	/**
-	 * Draw the four views, each in its quarter, one pass of the render API each (its viewport, the scissor on it): the free camera
-	 * with the shadows of this frame, the three views along the axes without them. The scissor and the viewport of the last quarter
-	 * are left on.
-	 */
-	private void drawFourViews(final PixelRect whole, final Matrix4f freeView, final Vector3f freeEye, final float freeAspect) {
+	private void drawFourViews(final PixelRect whole, final PixelRect clip, final Matrix4f freeView, final Vector3f freeEye, final float freeAspect) {
 		for (final LabQuad.Pane pane : LabQuad.Pane.values()) {
 			final LabQuad.Rect rect = LabQuad.rect(pane, whole.width(), whole.height());
 			if (rect.width() <= 0 || rect.height() <= 0) {
 				continue;
 			}
 			final PixelRect area = new PixelRect(whole.x() + rect.x(), whole.y() + rect.y(), rect.width(), rect.height());
-			aim(area, true);
-			try (ViewPass pass = ViewPass.open(area, SKY)) {
+			try (ViewPass pass = ViewPass.openInUi(area, clip)) {
 				final LabOrtho ortho = ortho(pane);
 				if (ortho == null) {
 					// The free camera, the one the shadow maps were drawn for: the engines run in its pass.
-					this.env.render(20, "default", pass);
+					this.env.render(20, new SceneView("default", this.egeCamera, this.projection.getMatrix(), area), pass);
 					this.renderer.draw(pass, Matrix4f.createMatrixPerspective(FOV_X, freeAspect, NEAR, FAR), freeView, freeEye, true);
 				} else {
 					this.renderer.draw(pass, ortho.projection(rect.width(), rect.height()), ortho.view(), ortho.eye(), false);

@@ -30,6 +30,11 @@ public final class SceneCheckRun {
 			System.err.println("usage: SceneCheckRun SCENE FILE.png (scenes: " + SceneCheckScene.NAMES + ")");
 			System.exit(2);
 		}
+		if ("widget".equals(args[0])) {
+			// a window of ewol with a 3D widget in it: its own application (gale/doc/RENDER_R4_EWOL.md section 4.2)
+			SceneCheckWidgetRun.run(Path.of(args[1]));
+			return;
+		}
 		Gale.init();
 		Ege.init();
 		Uri.setGroup("DATA", "data");

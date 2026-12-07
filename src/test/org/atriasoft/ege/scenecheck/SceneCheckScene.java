@@ -51,6 +51,9 @@ import org.atriasoft.loader3d.resources.ResourceMesh;
  * tree with a palette ({@link ComponentRenderMeshPalette}), a street lamp, a sun with 3 cascades and a 3x3 PCF;</li>
  * <li>{@code skybox}: the same cubes under a cube map;</li>
  * <li>{@code postprocess}: two overlapping towers, one with an outline, the other with a tint;</li>
+ * <li>{@code widget} (lot R4.2a of gale/doc/RENDER_R4_EWOL.md): the ground and the cubes, as the view of an {@code Ege3DSceneWidget} in a
+ * window of ewol ({@link SceneCheckWidgetRun}: the widget at the bottom left, a panel on its right, a label over it); the camera
+ * and the sun are those of {@code materials}, the view is {@code WIDGET_WIDTH} x {@code HEIGHT} of the 640x360 window;</li>
  * <li>{@code debug}: the thumbnails of the shadow maps, the grid ({@code wireColor}), a line of the debug drawer and a tower as
  * lines ({@link ComponentRenderMeshWireframe}: the render API drawing inside the pass of the view, among the facade's draws).</li>
  * </ul>
@@ -59,7 +62,7 @@ import org.atriasoft.loader3d.resources.ResourceMesh;
  */
 final class SceneCheckScene {
 	/** The scenes, in the order they are recorded. */
-	static final List<String> NAMES = List.of("materials", "skybox", "postprocess", "debug");
+	static final List<String> NAMES = List.of("materials", "skybox", "postprocess", "debug", "widget");
 	static final String CAMERA = "default";
 	private static final float SUN_DISTANCE = 1000.0f;
 	private static final float FOV = 3.14f * 0.5f;
@@ -88,6 +91,9 @@ final class SceneCheckScene {
 	 * @return pixels
 	 */
 	static int widthOf(final String name) {
+		if ("widget".equals(name)) {
+			return SceneCheckWidgetRun.WIDGET_WIDTH;
+		}
 		return "debug".equals(name) ? 960 : 640;
 	}
 
@@ -196,6 +202,10 @@ final class SceneCheckScene {
 			outlined.addComponent(new ComponentPostProcess().addEffect(new OutlineEffect(6.0f, Color.BLACK)));
 			final Entity tinted = tower(new Vector3f(0.8f, 0, 0.6f), palette);
 			tinted.addComponent(new ComponentPostProcess().addEffect(new TintOverlayEffect(new Color(1.0f, 0.2f, 0.2f, 0.45f))));
+		}
+		case "widget" -> {
+			ground(shadow);
+			cubes(shadow);
 		}
 		case "debug" -> {
 			// the scene sits in the left of the view, the thumbnails take the right

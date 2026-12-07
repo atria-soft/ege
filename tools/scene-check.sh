@@ -12,9 +12,12 @@
 #                                             draws each scene on the Vulkan device of lavapipe, without a window and without
 #                                             X, and compares it with its OpenGL reference within the tolerance of the scene
 #
-# Scenes (without SCENE, all): materials skybox postprocess debug. They are drawn in a window of 640x360 (960x540 for debug) in their own virtual
+# Scenes (without SCENE, all): materials skybox postprocess debug widget. They are drawn in a window of 640x360 (960x540 for debug) in their own virtual
 # X server (Xvfb, picked with -displayfd: safe in parallel) with the software OpenGL of Mesa (llvmpipe): the same pictures on
 # every machine. Programs: the legacy ones of the samples of ege (src/testResources/resources/sceneCheck).
+# widget (lot R4.2a of gale/doc/RENDER_R4_EWOL.md) is the one scene drawn through ewol: an Ege3DSceneWidget at the bottom left of a window of ewol,
+# a panel to its right, a label over the view (SceneCheckWidgetRun); it draws the picture twice in its run and requires the two equal.
+# It has no Vulkan comparison before ewol draws through the render API (R4.2i): --backend vulkan plays the other scenes and refuses it.
 # A scene that is not drawn by llvmpipe (the GL_RENDERER line of its log) fails: the references are its pixels.
 # --backend vulkan (lot R4.3h, gale/doc/RENDER_R4.md section 3.9): the native programs (a Vulkan device loads no legacy one),
 # -Dgale.backend=vulkan -Dgale.window=headless on lavapipe only (VK_DRIVER_FILES, implicit layers off: never a real GPU, as
@@ -51,7 +54,7 @@ MODE=${1:-}
 case "$MODE" in
 	record | compare | selftest) shift ;;
 	*)
-		sed -n '2,47p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,50p' "$0" | sed 's/^# \{0,1\}//'
 		exit 2
 		;;
 esac
@@ -376,7 +379,9 @@ if [ "$MODE" = selftest ]; then
 	selftest
 	exit $?
 fi
-KNOWN_SCENES="materials skybox postprocess debug"
+KNOWN_SCENES="materials skybox postprocess debug widget"
+# the scenes a Vulkan device draws: the ones without ewol
+VULKAN_SCENES="materials skybox postprocess debug"
 BACKEND=gl
 SCENES=()
 while [ $# -gt 0 ]; do
@@ -433,8 +438,16 @@ VULKAN_REST_debug="345 12 10 8 0"
 # least is half the measured count: a window that did not get its 4 samples draws the 1-sample picture, 0 pixel apart).
 # Measured 1335 / 142 levels (materials), 1071 / 70 (skybox), 971 / 73 (postprocess), 11058 / 202 (debug).
 VULKAN_4_SAMPLES=(materials:1400:147:667 skybox:1130:75:535 postprocess:1020:78:485 debug:11620:207:5529)
-[ ${#SCENES[@]} -gt 0 ] || read -r -a SCENES <<< "$KNOWN_SCENES"
+if [ "$BACKEND" = vulkan ]; then
+	[ ${#SCENES[@]} -gt 0 ] || read -r -a SCENES <<< "$VULKAN_SCENES"
+else
+	[ ${#SCENES[@]} -gt 0 ] || read -r -a SCENES <<< "$KNOWN_SCENES"
+fi
 for scene in "${SCENES[@]}"; do
+	if [ "$BACKEND" = vulkan ] && [[ " $VULKAN_SCENES " != *" $scene "* ]]; then
+		echo "scene-check: the scene '$scene' is drawn through ewol, which has no Vulkan path yet (scenes on Vulkan: $VULKAN_SCENES)" >&2
+		exit 2
+	fi
 	if ! [[ "$scene" =~ ^[a-z]+$ ]] || [[ " $KNOWN_SCENES " != *" $scene "* ]]; then
 		echo "scene-check: unknown scene '$scene' (scenes: $KNOWN_SCENES)" >&2
 		exit 2
@@ -513,6 +526,11 @@ if [ "$BACKEND" = gl ]; then
 	unset WAYLAND_DISPLAY
 	# The same pictures on every machine: the software OpenGL of Mesa, never the graphics card.
 	export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LP_NUM_THREADS=${LP_NUM_THREADS:-4}
+	# Nothing of the session of the user is reached (the widget scene opens a window of ewol): no session bus (an address to a socket
+	# that does not exist: an unset one would let libdbus launch a daemon), no input method, an empty runtime directory.
+	unset XMODIFIERS GTK_IM_MODULE QT_IM_MODULE SDL_IM_MODULE
+	mkdir -p "$OUT/xdg" && chmod 700 "$OUT/xdg" && XDG_RUNTIME_DIR=$(cd "$OUT/xdg" && pwd) && export XDG_RUNTIME_DIR
+	export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/nobus" NO_AT_BRIDGE=1
 	BACKEND_OPTIONS=()
 else
 	# lavapipe only, no X server: the window is the device's own image (as gale's tools/render-api-check.sh --backend vulkan)

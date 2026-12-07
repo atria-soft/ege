@@ -734,6 +734,11 @@ class TestEngineShadowPass {
 			final CommandEncoder encoder = this.frame.encoder();
 			return new CommandEncoder() {
 				@Override
+				public RenderPassEncoder openPass() {
+					return encoder.openPass();
+				}
+
+				@Override
 				public RenderPassEncoder beginPass(final RenderPassDesc desc) {
 					RecordingFrame.this.passes.add(desc);
 					return RecordingFrame.this.log == null ? encoder.beginPass(desc) : new RecordingPass(encoder.beginPass(desc));

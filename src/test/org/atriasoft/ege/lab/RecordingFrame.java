@@ -79,6 +79,11 @@ final class RecordingFrame implements Frame {
 		final CommandEncoder real = this.frame.encoder();
 		return new CommandEncoder() {
 			@Override
+			public RenderPassEncoder openPass() {
+				return real.openPass();
+			}
+
+			@Override
 			public RenderPassEncoder beginPass(final RenderPassDesc desc) {
 				RecordingFrame.this.log.add("pass");
 				return new RecordingPass(real.beginPass(desc));

@@ -467,6 +467,10 @@ fi
 
 cd "$(dirname "$0")/.." || exit 2
 [ -n "${JAVA_HOME:-}" ] || . ../.island/manifest/java-home.sh
+# Nothing of the machine or of the session reaches a picture (the widget scene opens a window of ewol, whose language and user folder
+# count): the locale and the language are fixed, the scale of the screen is 1, and no option of the environment is added to the JVM.
+export LC_ALL=C.UTF-8 LANG=C.UTF-8 TZ=UTC
+unset LANGUAGE GDK_SCALE GDK_DPI_SCALE QT_SCALE_FACTOR QT_AUTO_SCREEN_SCALE_FACTOR J2D_UISCALE JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS
 FUZZ=${SCENE_FUZZ:-0}
 MAX_PIXELS=${SCENE_MAX_PIXELS:-0}
 [[ "$FUZZ" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "scene-check: SCENE_FUZZ is a percent, not '$FUZZ'" >&2; exit 2; }
@@ -548,7 +552,13 @@ draw() {
 	local scene=$1 file=$2 log=${3:-"$OUT/$1.log"}
 	shift 3 2> /dev/null || shift $#
 	rm -f "$file"
-	setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED -Dscenecheck.shaders="$SHADERS" "$@" \
+	# an empty user folder of its own for the scene (ewol reads its configuration there), the language of ewol and of the JVM fixed
+	local home="$OUT/home/$scene"
+	rm -rf "$home"
+	mkdir -p "$home"
+	setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED -Dscenecheck.shaders="$SHADERS" \
+		-Duser.home="$home" -Dewol.lang=en -Duser.language=en -Duser.country=US -Duser.timezone=UTC -Dfile.encoding=UTF-8 \
+		-Dsun.jnu.encoding=UTF-8 -Dsun.java2d.uiScale=1 "$@" \
 		-cp "target/test-classes:target/classes:$(cat target/cp-test.txt)" \
 		org.atriasoft.ege.scenecheck.SceneCheckRun "$scene" "$file" > "$log" 2>&1 &
 	RUN_PID=$!

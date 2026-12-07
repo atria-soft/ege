@@ -619,13 +619,18 @@ public final class LabView extends Widget implements LabReporter {
 		this.dragButton = 0;
 		this.clickFrom = null;
 		this.pressPane = null;
-		// ewol sends every event of the pointer to the view, gale hides the pointer and hands its motions.
+		// ewol sends every event of the pointer to the view and asks gale to hide the pointer and hand its motions.
 		if (take) {
 			grabCursor();
 		} else {
 			unGrabCursor();
 		}
-		Gale.getContext().grabPointerEvents(take, Vector2f.ZERO);
+	}
+
+	/** ewol gives the pointer back when the view loses the focus: the look no longer follows the mouse. */
+	@Override
+	protected void onLostFocus() {
+		takeMouse(false);
 	}
 
 	/** The frames the view drew per second, counted over about a second (0 before the first count). */

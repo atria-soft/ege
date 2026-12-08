@@ -20,8 +20,7 @@ import org.slf4j.LoggerFactory;
  * {@code PolygonMode.LINE}, pilot 4 of R4), into the pass of the view ({@link RenderContext#getViewPass()}): an overlay
  * over the fill of the same mesh (its own program, a depth bias toward the eye), or the mesh as lines alone. The renderer
  * is shared by every component that draws the same way (one program, one pipeline for all the chunks of a terrain).
- * Nothing leaks to the draws of the facade that follow: the pipeline is the API's, and gale's tracker gives the facade
- * its state back at its next draw.
+ * The state is the pipeline's alone: nothing leaks to the draws that follow.
  */
 public class ComponentRenderMeshWireframe extends ComponentRender {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ComponentRenderMeshWireframe.class);

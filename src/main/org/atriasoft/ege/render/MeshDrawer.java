@@ -153,7 +153,7 @@ public final class MeshDrawer {
 
 		/**
 		 * What the caller writes into the {@code Draw} block itself: a program whose uniforms other than ege's are all named by
-		 * these is drawn through the render API instead of being left to the facade.
+		 * these is drawn; with another one the component is not drawn (one warning).
 		 * @param values the extras, written in this order; null entries are skipped
 		 * @return this request
 		 */
@@ -361,8 +361,7 @@ public final class MeshDrawer {
 	}
 
 	/**
-	 * Whether every request can be drawn now (nothing is recorded): a component with several meshes draws them all through the
-	 * render API or all through the facade.
+	 * Whether every request can be drawn now (nothing is recorded): a component with several meshes draws them all or none.
 	 * @param scene the view being drawn
 	 * @param requests the draws
 	 * @return true when {@link #draw} will record each of them

@@ -10,8 +10,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The shapes the map editors draw over their 3D view (lot R4.6b of gale/doc/RENDER_R4_EDITORS.md section 2.1): the signatures
- * and the meaning of gale's {@code ResourceColored3DObject} (lines, spheres, capsules, cones, cylinders, boxes in lines, squares,
- * triangles), drawn by the {@link ShapeRenderer} of the view instead of the facade. The corners come from {@link ShapeGeometry},
+ * and the meaning of the {@code ResourceColored3DObject} that gale had (lines, spheres, capsules, cones, cylinders, boxes in lines,
+ * squares, triangles), drawn by the {@link ShapeRenderer} of the view. The corners come from {@link ShapeGeometry},
  * the geometry of that object copied as it is.
  * <p>
  * <b>The scope.</b> A {@code ViewShapes} holds nothing: it draws into the scope that is open on the rendering thread

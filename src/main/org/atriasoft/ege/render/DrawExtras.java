@@ -6,7 +6,7 @@ import java.util.Set;
  * Values a caller writes into the {@code Draw} block of the programs it gives to ege (lot R4.4a of gale/doc/RENDER_R4_GAME.md): the
  * "Surface light" block of dementia's shaders, the suns and the ambient light of eMapRender's terrain. ege writes what it knows
  * (the transformation, the lights, the material, the shadows of a legacy program); the caller writes the rest, by name, and says
- * which names those are so that {@link MeshDrawer} accepts a program that declares them instead of leaving it to the facade.
+ * which names those are so that {@link MeshDrawer} accepts a program that declares them.
  * <p>
  * Under OpenGL a legacy program has all its loose uniforms in the {@code Draw} block (gale/doc/RENDER_R4.md section 3.3), so the
  * same code serves both dialects. The {@code Draw} block of a draw is copied into the ring of the frame whole, so everything the

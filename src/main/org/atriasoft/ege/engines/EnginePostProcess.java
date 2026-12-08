@@ -57,8 +57,7 @@ import org.slf4j.LoggerFactory;
  * not call {@code renderAhead} for it, or that draws it without an open pass, has no effect (one warning per view): the
  * silhouettes cannot be drawn inside the pass of the view.
  * <p>
- * There is no fallback on the facade: it needed a framebuffer of its own and the end of the pass of the view. A build without the
- * native shaders draws no effect (one warning per program).
+ * A build without the native shaders draws no effect (one warning per program).
  *
  * @see ComponentPostProcess
  * @see PostProcessEffect

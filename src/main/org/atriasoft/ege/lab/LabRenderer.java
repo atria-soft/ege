@@ -66,8 +66,8 @@ import org.slf4j.LoggerFactory;
  * comes and given back ({@code destroyLater}) when it goes; the layers of the overlay are written into the ring of the frame
  * ({@link ViewPass#transientVertices}) at each draw, the overlay being small and changing as the lab wishes. Nothing is written
  * into a buffer after it is made (the rule of the render API: one upload before the draws). {@link #release()} gives everything
- * back, from any thread. There is <b>no fallback on the facade</b>: a program that does not load (a jar built without the native
- * shaders) draws no 3D, with one error, the panels still work; neither is there one where the facade cannot run. Created and drawn
+ * back, from any thread. A program that does not load (a jar built without the native
+ * shaders) draws no 3D, with one error, the panels still work. Created and drawn
  * on the rendering thread.
  */
 final class LabRenderer {
@@ -538,7 +538,7 @@ final class LabRenderer {
 			LOGGER.info("{}: the lab is drawn through the render API", this.litProgram.label());
 			return true;
 		} catch (final RuntimeException e) {
-			LOGGER.error("The lab draws no 3D: its native shaders are not usable (a build without them?), it has no fallback on the facade: {}",
+			LOGGER.error("The lab draws no 3D: its native shaders are not usable (a build without them?), nothing else draws it: {}",
 					e.getMessage());
 			dropObjects(current);
 			this.device = current;

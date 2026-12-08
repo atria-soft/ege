@@ -61,8 +61,8 @@ public abstract class ComponentRender extends Component {
 	/**
 	 * Give the values the owner of the component writes into the {@code Draw} block of its program itself (lot R4.4a): the
 	 * "Surface light" block of dementia's lamps. The program may then declare uniforms ege does not know, as long as the extras name
-	 * them ({@link DrawExtras#names()}); it is drawn through the render API instead of being left to the facade, whose uniforms its
-	 * owner keeps sending as before (the extras are not used by the facade fallback).
+	 * them ({@link DrawExtras#names()}); it is drawn through the render API, which refuses (not drawn, one warning) a program that
+	 * declares uniforms neither ege nor the extras write.
 	 * @param extras the values, null for none
 	 */
 	public final void setDrawExtras(final DrawExtras extras) {

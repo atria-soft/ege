@@ -35,7 +35,7 @@ import org.slf4j.LoggerFactory;
  * gale's render API ({@link ViewPass}) at the absolute rectangle of the widget in the target ewol draws into (the window, or the
  * off-screen target under a pop-up's veil), clipped by what the parents of the widget cut, which the components of the render API
  * draw into. {@link #onDrawScene()} is also the scope of {@link ViewShapes}: the shapes it draws through it go into the pass of the
- * view with the projection and the camera of the view, under every backend; the widget touches nothing of the facade.
+ * view with the projection and the camera of the view, under every backend.
  */
 public class Ege3DSceneWidget extends Widget {
 	private static final Logger LOGGER = LoggerFactory.getLogger(Ege3DSceneWidget.class);
@@ -153,8 +153,7 @@ public class Ege3DSceneWidget extends Widget {
 	 * Draw the scene through the passes of the environment ({@code ScenePasses}): the passes ahead of the view (shadow maps,
 	 * silhouettes), then the view in one pass of gale's render API ({@link ViewPass#openInUi}, at the rectangle of the widget and
 	 * inside the clip of its parents, in the target ewol draws into), {@link #onDrawScene()} inside it, then the passes that read the
-	 * finished view. The view carries its own projection and rectangle ({@link #sceneView()}): the environment does not read them from
-	 * the facade, which the widget does not touch. The pass begins at once, under every backend, so that what {@link #onDrawScene()}
+	 * finished view. The view carries its own projection and rectangle ({@link #sceneView()}): the environment reads no other. The pass begins at once, under every backend, so that what {@link #onDrawScene()}
 	 * draws finds the pass of the view begun and its depth cleared.
 	 */
 	@Override

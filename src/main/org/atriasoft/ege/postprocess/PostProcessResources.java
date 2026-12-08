@@ -75,8 +75,7 @@ import org.slf4j.LoggerFactory;
  * pipeline carries it, so nothing is left to restore for the draws that follow.</li>
  * </ul>
  * A program that does not load (a build without the native shaders) is said once and its draws are skipped; a pipeline the device
- * refuses is remembered per key (one error each). There is no fallback on the facade: it needed a framebuffer of its own and
- * the end of the pass of the view, which is what this lot removes. Rendering thread only.
+ * refuses is remembered per key (one error each). Rendering thread only.
  *
  * @see PostProcessEffect
  * @see org.atriasoft.ege.engines.EnginePostProcess

@@ -7,10 +7,10 @@ import org.atriasoft.etk.math.Vector3f;
 
 /**
  * The corners of the shapes of {@link ViewShapes} (lot R4.6b of gale/doc/RENDER_R4_EDITORS.md): spheres, capsules, cones,
- * cylinders, boxes in lines, squares and triangles, without a GPU. It is the geometry of gale's {@code ResourceColored3DObject}
- * copied as it is, arithmetic included (the order of the float operations, the angle of the first sector that starts one
- * step before the zero, the offset of the triangles of a mesh), so that a shape has the same vertices through either: the test
- * {@code ShapeGeometryTest} compares them, bit for bit, as long as that class exists. The oddities are kept on purpose (decision
+ * cylinders, boxes in lines, squares and triangles, without a GPU. It is the geometry of the {@code ResourceColored3DObject} that
+ * gale had, copied as it is, arithmetic included (the order of the float operations, the angle of the first sector that starts
+ * one step before the zero, the offset of the triangles of a mesh); it was compared to it bit for bit until that class was deleted
+ * (lot R4.6h), and {@code ShapeGeometryTest} now checks the counts, the bounds and the oddities. The oddities are kept on purpose (decision
  * Q-R4-23, shapes ported as they are): {@code drawTriangles} lifts the triangles by 0.1 along {@code z}, which is horizontal in
  * the map editors; the cone ignores its latitudes; a capsule is cut in an even number of latitudes. Triangles go by three
  * vertices, lines by two.

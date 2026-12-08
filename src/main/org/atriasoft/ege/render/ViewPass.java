@@ -32,27 +32,24 @@ import org.slf4j.LoggerFactory;
  * or the fog of dementia. The code that draws the view opens it, the drawers of the view that moved to the render API
  * (the wireframe of the map editors, {@link WireframeRenderer}; dementia's sky and fog) draw through {@link #encoder()}, and
  * it closes it (gale/doc/RENDER_API.md section 4 and "Pilote 3", "Pilote 4" in section 8). One pass per view, however many drawers
- * of the API draw in it; under OpenGL the facade's draws land in it too (gale's tracker gives the facade its state back at its next
- * entry, once per run of API draws).
+ * of the API draw in it.
  * <ul>
  * <li>{@link #openInUi}: the view of a widget of ewol, in the target ewol draws into at that point ({@link UiFrame#target()}: the
  * window of the frame, or the off-screen target under a pop-up's veil), the absolute rectangle of the widget
  * ({@link UiFrame#widgetRect()}) as viewport and, inside the area its parents leave ({@link UiFrame#clipRect()}) and the target, as
  * scissor box; the depth is cleared to 1 there when the pass first begins, the colour kept. The pass of ewol's window ends by itself when
- * it begins, and reopens with load behind it (lot R4.2b); the same under the veil (lot R4.2g). The same under OpenGL and Vulkan: nothing
- * of the facade says where the view is (lot R4.2g);</li>
+ * it begins, and reopens with load behind it (lot R4.2b); the same under the veil (lot R4.2g). The same under OpenGL and Vulkan;</li>
  * <li>{@link #open}: into the window of the frame, the rectangle of the view as viewport and, inside the window, as scissor box.
  * With a colour the view is cleared there (colour and depth 1) as the pass opens, whether something draws or not;
  * {@link #open(PixelRect)} without a colour clears the depth to 1 when the pass first begins, the colour is kept;
  * {@link #open(PixelRect, Color)} with a null colour keeps both;</li>
  * <li>{@link #offScreen}: into textures of the render API (the scene target of the fog), the whole target as viewport and
  * scissor box, cleared when the pass opens, its multisample colour and depth resolved into sampled textures when it
- * closes; under OpenGL the facade draws inside it as above, whatever the backend the API draws.</li>
+ * closes.</li>
  * </ul>
  * The pass begins at the first {@link #encoder()} (or at the opening for a view with a clear colour, or {@link #begin()}): a view
- * nothing draws in through the API asks nothing and costs no pass. A drawer of the facade that binds a framebuffer ends it first
- * ({@link #suspend()}); the next {@link #encoder()} begins it again, loading what is there. Rendering thread only, inside a frame of
- * the device.
+ * nothing draws in through the API asks nothing and costs no pass. {@link #suspend()} ends it early; the next {@link #encoder()}
+ * begins it again, loading what is there. Rendering thread only, inside a frame of the device.
  */
 public final class ViewPass implements AutoCloseable {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ViewPass.class);
@@ -78,7 +75,7 @@ public final class ViewPass implements AutoCloseable {
 	private PixelRect viewport;
 	private PixelRect scissor;
 	private boolean empty;
-	/** Whether the depth of the view is cleared to 1 when the pass first begins, the colour kept (the view of an ege scene without the facade). */
+	/** Whether the depth of the view is cleared to 1 when the pass first begins, the colour kept (the view of an ege scene). */
 	private boolean clearDepth;
 	private RenderPassEncoder pass;
 	private int passCount;
@@ -312,7 +309,7 @@ public final class ViewPass implements AutoCloseable {
 	}
 
 	/**
-	 * The pass of a view on a target without the facade: the rectangle is the viewport and, kept inside the target and inside
+	 * The pass of a view on a target: the rectangle is the viewport and, kept inside the target and inside
 	 * {@code clip}, the scissor box.
 	 */
 	private static ViewPass onTarget(final RenderDevice device, final Frame frame, final TextureView color, final TextureView depth, final int width,
@@ -336,8 +333,7 @@ public final class ViewPass implements AutoCloseable {
 	 * The pass of a view drawn off-screen into textures of the render API (the scene target of the fog), in {@code frame}
 	 * of {@code device}: the whole target is the viewport and the scissor box, cleared to {@code clear} and the depth to 1
 	 * at once, the colour and the depth resolved when it closes into {@code colorResolve} and {@code depthResolve} (the
-	 * depth in {@link DepthResolve#ANY}, what OpenGL's blit gives), when given. Under OpenGL the facade draws the rest of
-	 * the view inside it. It cannot be suspended when it resolves.
+	 * depth in {@link DepthResolve#ANY}, what OpenGL's blit gives), when given. It cannot be suspended when it resolves.
 	 * @param device the device, null outside a frame
 	 * @param frame the frame being drawn, null outside one
 	 * @param color the colour attachment (multisample when resolved)
@@ -431,7 +427,7 @@ public final class ViewPass implements AutoCloseable {
 	}
 
 	/**
-	 * How many passes the view began (more than one when a drawer of the facade ended it in between).
+	 * How many passes the view began (more than one when {@link #suspend()} ended it in between).
 	 * @return the count
 	 */
 	public int passCount() {
@@ -483,11 +479,11 @@ public final class ViewPass implements AutoCloseable {
 	}
 
 	/**
-	 * End the pass of the API now, if it began: a drawer of the facade that binds a framebuffer comes next, which the facade
-	 * refuses while a pass is open. The next {@link #encoder()} begins a pass again, loading what is there. Nothing when no pass is open.
+	 * End the pass of the API now, if it began, for what must record outside of it. The next {@link #encoder()} begins a pass again,
+	 * loading what is there. Nothing when no pass is open.
 	 * @throws IllegalStateException for a view that resolves its target (the multisample samples are not stored)
 	 * @deprecated ege no longer needs it (lot R4.3e: the silhouettes of the post-process are drawn ahead of the view, into
-	 *             targets of the render API); kept for a drawer of the facade that binds a framebuffer, it goes with the facade
+	 *             targets of the render API); kept for the callers that still end a pass early
 	 */
 	@Deprecated
 	public void suspend() {

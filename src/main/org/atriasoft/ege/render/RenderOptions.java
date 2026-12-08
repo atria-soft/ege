@@ -18,8 +18,8 @@ import org.atriasoft.ege.engines.EngineShadow;
  * <li>{@link #withoutShadows}: the set 0 of the view is written as {@link ViewSet0.Shadows#none()} says (the 12 dummy maps, zero
  * casters: every receiver sees everything lit, the same arithmetic as with a sun that casts nothing), and the components do not
  * get the shadow engine ({@code RenderContext.getEngineShadow()} is null), and the view step of the shadow engine does not run
- * ({@link #wants} says no, whatever the engines named): the maps of the main view are left as they are. A facade fallback of a
- * component gets no engine either: it writes zero casters, never the main view's maps.</li>
+ * ({@link #wants} says no, whatever the engines named): the maps of the main view are left as they are. A
+ * component of such a view writes zero casters, never the main view's maps.</li>
  * </ul>
  * A view drawn this way has no {@code renderAhead}: it does not enter the pair of {@link ScenePasses} (its maps would be the
  * main view's, which it does not use), it draws with the dummy map the {@code renderAhead} of the main view made earlier in the

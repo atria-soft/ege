@@ -16,7 +16,7 @@ import org.atriasoft.gale.render.UniformRef;
  * through its reflection ({@link DrawBinder#ref}) and written into the block of the set it lives in, at its offset. A name the
  * program does not declare is skipped; a name the extras did not declare in {@link DrawExtras#names()} is refused, and so is a name
  * ege writes itself (the members of the draw block and the push constants it fills, the view block of set 0): a caller cannot
- * overwrite what ege writes. {@link MeshDrawer} does not accept extras that declare such a name (one warning, the facade draws), so
+ * overwrite what ege writes. {@link MeshDrawer} does not accept extras that declare such a name (one warning, not drawn), so
  * the refusal here is the last guard of a writer used on its own.
  */
 public final class DrawWriter {

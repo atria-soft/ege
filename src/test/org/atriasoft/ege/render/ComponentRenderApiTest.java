@@ -1,6 +1,7 @@
 package org.atriasoft.ege.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,6 +15,10 @@ import javax.imageio.ImageIO;
 import org.atriasoft.ege.Component;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.components.ComponentRender;
+import org.atriasoft.ege.components.ComponentRenderTexturedMaterialsStaticMeshs;
+import org.atriasoft.ege.components.ComponentRenderTexturedStaticMesh;
+import org.atriasoft.ege.components.ComponentTexture;
+import org.atriasoft.ege.components.ComponentTextures;
 import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.etk.Uri;
@@ -148,6 +153,34 @@ class ComponentRenderApiTest {
 		ComponentRenderApiTest.frame(device, engine, true, late);
 		assertEquals(1, late.apiDraws, "the next frame draws through the API");
 		assertEquals(1, late.skipped);
+	}
+
+	@Test
+	void aTextureComponentJoiningAComponentOfTheSceneIsAskedForAtOnce(@TempDir final Path folder) throws IOException {
+		final NullDevice device = new NullDevice();
+		final EngineRender engine = new EngineRender(null);
+		final Uri single = ComponentRenderApiTest.png(folder, "single.png");
+		final Uri first = ComponentRenderApiTest.png(folder, "first.png");
+		final Uri second = ComponentRenderApiTest.png(folder, "second.png");
+		final ComponentRenderTexturedStaticMesh oneMesh = new ComponentRenderTexturedStaticMesh(MeshDrawerTest.VERTEX, MeshDrawerTest.FRAGMENT);
+		final ComponentRenderTexturedMaterialsStaticMeshs manyMeshes = new ComponentRenderTexturedMaterialsStaticMeshs(MeshDrawerTest.VERTEX,
+				MeshDrawerTest.FRAGMENT);
+		engine.componentAdd(oneMesh);
+		engine.componentAdd(manyMeshes);
+		oneMesh.addFriendComponent(new ComponentTexture(single));
+		final ComponentTextures textures = new ComponentTextures();
+		textures.setTexture("a", first);
+		textures.setTexture("b", second);
+		manyMeshes.addFriendComponent(textures);
+		// the first prepare makes them: nothing else asked for them
+		try (Frame frame = device.beginFrame()) {
+			engine.getSceneDraw().prepare(device, frame);
+		}
+		for (final Uri file : new Uri[] { single, first, second }) {
+			final MipTexture texture = engine.getSceneDraw().mipTexture(file);
+			assertNotNull(texture.texture(), file + " was prepared by the first prepare");
+			assertFalse(texture.hasFailed());
+		}
 	}
 
 	@Test

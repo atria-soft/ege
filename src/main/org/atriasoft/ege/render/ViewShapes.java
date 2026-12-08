@@ -21,8 +21,11 @@ import org.slf4j.LoggerFactory;
  * <p>
  * <b>What a flag means.</b> {@code depthtest} true tests {@code LESS} and writes the depth when {@code updateDepthBuffer} is true;
  * {@code depthtest} false does not test and does not write (the facade left the test as the caller had it: no editor draws so).
- * A colour whose alpha is under 1 blends ({@code SRC_ALPHA, ONE_MINUS_SRC_ALPHA}), an opaque one does not (the facade's draw kept
- * the blend its caller had set, which the editors took care to leave off or on as their shape asked); no culling, filled
+ * A colour whose alpha is under 1 blends ({@code SRC_ALPHA, ONE_MINUS_SRC_ALPHA}), an opaque one does not. <b>The facade's opaque draw
+ * kept the blend its caller had set</b>, and both colour shaders write the alpha 0.3 ({@code io_color = vec4(in_colors.xyz, 0.3)}): an
+ * opaque draw that comes before the first translucent draw of a frame inherits the blend that {@code FacadeHandOff.give} leaves on, and
+ * is drawn at 30 % (the checker of {@code ToolMapHeight}); a translucent draw switches the blend off after it. That inherited state is
+ * not reproduced here: give such a draw a colour whose alpha is under 1 (the shader forces 0.3, so the pixels stay the same). No culling, filled
  * polygons, lines of one pixel, no polygon offset. The facade's draws left the depth test off after a tested draw: here
  * nothing is left behind. The depth is the one of the render API, in [0, 1] (the projection of the view is converted once in
  * {@link ShapeRenderer#begin}), where the facade's was in [-1, 1]: a shape and the terrain that are at a rounding of the depth

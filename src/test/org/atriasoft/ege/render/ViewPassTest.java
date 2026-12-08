@@ -105,6 +105,49 @@ class ViewPassTest {
 	}
 
 	@Test
+	void beginOpensThePassAtOnceAndOnlyOnceWithoutAnyDrawer() {
+		final NullDevice device = new NullDevice();
+		try (Frame frame = device.beginFrame()) {
+			try (ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+				assertFalse(view.hasBegun());
+				view.begin();
+				assertTrue(view.hasBegun(), "the pass is open for the editors' drawers of the facade");
+				view.begin();
+				view.encoder();
+				assertEquals(1, view.passCount(), "begin() twice, then a drawer: still one pass");
+			}
+			assertEquals(1, device.passCount());
+			// a suspended pass begins again, loading what is there
+			try (ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
+				view.begin();
+				view.suspend();
+				view.begin();
+				assertEquals(2, view.passCount());
+			}
+		}
+	}
+
+	@Test
+	void beginDoesNothingForAnEmptyOrClosedView() {
+		try (ViewPass view = ViewPass.open(null, null, new PixelRect(0, 0, 320, 200))) {
+			view.begin();
+			assertFalse(view.hasBegun(), "outside a frame the view is empty");
+		}
+		final NullDevice device = new NullDevice();
+		try (Frame frame = device.beginFrame()) {
+			final ViewPass closed = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200));
+			closed.close();
+			closed.begin();
+			assertFalse(closed.hasBegun());
+			try (ViewPass nothing = ViewPass.open(device, frame, new PixelRect(0, 0, 0, 0))) {
+				nothing.begin();
+				assertFalse(nothing.hasBegun(), "a view with no pixel is never a pass");
+			}
+		}
+		assertEquals(0, device.passCount());
+	}
+
+	@Test
 	void outsideAFrameTheViewIsEmpty() {
 		try (ViewPass view = ViewPass.open(null, null, new PixelRect(0, 0, 320, 200))) {
 			assertTrue(view.isEmpty());

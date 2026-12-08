@@ -74,8 +74,7 @@ import org.slf4j.LoggerFactory;
  * when they close, even when a pass fails with an exception.
  * <p>
  * The shadow data (per-cascade depth textures, light-space matrices, split distances)
- * is accessed by {@link org.atriasoft.ege.components.part.ShadowRender}
- * during the main render pass.
+ * is read by {@link org.atriasoft.ege.render.ViewSet0.Shadows#of} when the main pass of a view begins.
  */
 public class EngineShadow extends Engine {
 	private static final Logger LOGGER = LoggerFactory.getLogger(EngineShadow.class);
@@ -571,7 +570,7 @@ public class EngineShadow extends Engine {
 		return this.meshCasterFilter;
 	}
 
-	// --- Accessors for ShadowRender ---
+	// --- Accessors for the set 0 of the view (ViewSet0.Shadows) ---
 	
 	/** @return Number of active shadow casters this frame */
 	public int getActiveShadowCasterCount() {

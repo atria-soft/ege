@@ -48,8 +48,8 @@ import org.slf4j.LoggerFactory;
  * closes.</li>
  * </ul>
  * The pass begins at the first {@link #encoder()} (or at the opening for a view with a clear colour, or {@link #begin()}): a view
- * nothing draws in through the API asks nothing and costs no pass. {@link #suspend()} ends it early; the next {@link #encoder()}
- * begins it again, loading what is there. Rendering thread only, inside a frame of the device.
+ * nothing draws in through the API asks nothing and costs no pass, and it is never cut: it ends at {@link #close()}.
+ * Rendering thread only, inside a frame of the device.
  */
 public final class ViewPass implements AutoCloseable {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ViewPass.class);
@@ -333,7 +333,7 @@ public final class ViewPass implements AutoCloseable {
 	 * The pass of a view drawn off-screen into textures of the render API (the scene target of the fog), in {@code frame}
 	 * of {@code device}: the whole target is the viewport and the scissor box, cleared to {@code clear} and the depth to 1
 	 * at once, the colour and the depth resolved when it closes into {@code colorResolve} and {@code depthResolve} (the
-	 * depth in {@link DepthResolve#ANY}, what OpenGL's blit gives), when given. It cannot be suspended when it resolves.
+	 * depth in {@link DepthResolve#ANY}, what OpenGL's blit gives), when given.
 	 * @param device the device, null outside a frame
 	 * @param frame the frame being drawn, null outside one
 	 * @param color the colour attachment (multisample when resolved)
@@ -420,14 +420,14 @@ public final class ViewPass implements AutoCloseable {
 
 	/**
 	 * Whether a pass of the render API is open for the view now.
-	 * @return true between the first {@link #encoder()} (or the clear of the view) and {@link #suspend()} or {@link #close()}
+	 * @return true between the first {@link #encoder()} (or the clear of the view) and {@link #close()}
 	 */
 	public boolean hasBegun() {
 		return this.pass != null;
 	}
 
 	/**
-	 * How many passes the view began (more than one when {@link #suspend()} ended it in between).
+	 * How many passes the view began (0 or 1: the pass is never cut).
 	 * @return the count
 	 */
 	public int passCount() {
@@ -435,7 +435,7 @@ public final class ViewPass implements AutoCloseable {
 	}
 
 	/**
-	 * The encoder of the pass, which begins at the first call (and again after {@link #suspend()}): viewport and scissor
+	 * The encoder of the pass, which begins at the first call: viewport and scissor
 	 * box of the view set, ready for a pipeline.
 	 * @return the encoder
 	 * @throws IllegalStateException when the view is empty or closed
@@ -462,10 +462,8 @@ public final class ViewPass implements AutoCloseable {
 	}
 
 	private void beginPass() {
-		// the clears are the first pass's: a pass begun again after a suspend loads what is there
-		final boolean first = this.passCount == 0;
-		final LoadOp colorLoad = first && this.clear != null ? LoadOp.CLEAR : LoadOp.LOAD;
-		final LoadOp depthLoad = first && (this.clear != null || this.clearDepth) ? LoadOp.CLEAR : LoadOp.LOAD;
+		final LoadOp colorLoad = this.clear != null ? LoadOp.CLEAR : LoadOp.LOAD;
+		final LoadOp depthLoad = this.clear != null || this.clearDepth ? LoadOp.CLEAR : LoadOp.LOAD;
 		// A multisample attachment that is resolved is read by nobody afterwards: its samples are not stored (OpenGL invalidates them)
 		final StoreOp depthStore = this.depthResolve != null ? StoreOp.DONT_CARE : StoreOp.STORE;
 		final StoreOp colorStore = this.colorResolve != null ? StoreOp.DONT_CARE : StoreOp.STORE;
@@ -476,26 +474,6 @@ public final class ViewPass implements AutoCloseable {
 		this.passCount++;
 		this.pass.setViewport(this.viewport);
 		this.pass.setScissor(this.scissor);
-	}
-
-	/**
-	 * End the pass of the API now, if it began, for what must record outside of it. The next {@link #encoder()} begins a pass again,
-	 * loading what is there. Nothing when no pass is open.
-	 * @throws IllegalStateException for a view that resolves its target (the multisample samples are not stored)
-	 * @deprecated ege no longer needs it (lot R4.3e: the silhouettes of the post-process are drawn ahead of the view, into
-	 *             targets of the render API); kept for the callers that still end a pass early
-	 */
-	@Deprecated
-	public void suspend() {
-		if (this.pass == null) {
-			return;
-		}
-		if (this.colorResolve != null || this.depthResolve != null) {
-			throw new IllegalStateException("ViewPass.suspend: a view that resolves its target cannot be suspended");
-		}
-		final RenderPassEncoder open = this.pass;
-		this.pass = null;
-		open.close();
 	}
 
 	/**

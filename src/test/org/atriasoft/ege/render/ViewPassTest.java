@@ -38,7 +38,7 @@ import ch.qos.logback.core.read.ListAppender;
  * cleared by the pass when the view gives a colour, begun at the first draw otherwise; off-screen, into textures of the
  * API, resolved when it closes; in a frame of ewol ({@link ViewPass#openInUi}), at the absolute rectangle of the widget and inside the
  * clip of its parents, in the target of ewol's drawing at that point (the window, or the off-screen target under a pop-up's veil).
- * Begun at the first draw only, once however many drawers ask, again after {@link ViewPass#suspend()}.
+ * Begun at the first draw only, once however many drawers ask.
  */
 class ViewPassTest {
 
@@ -93,24 +93,6 @@ class ViewPassTest {
 	}
 
 	@Test
-	void aSuspendedPassBeginsAgainAtTheNextDraw() {
-		final NullDevice device = new NullDevice();
-		try (Frame frame = device.beginFrame()) {
-			try (ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
-				view.suspend();
-				assertEquals(0, device.passCount(), "nothing to end");
-				view.encoder();
-				view.suspend();
-				assertFalse(view.hasBegun(), "ended for a drawer of the facade that binds a framebuffer");
-				view.encoder();
-				assertTrue(view.hasBegun());
-				assertEquals(2, view.passCount());
-			}
-			assertEquals(2, device.passCount());
-		}
-	}
-
-	@Test
 	void beginOpensThePassAtOnceAndOnlyOnceWithoutAnyDrawer() {
 		final NullDevice device = new NullDevice();
 		try (Frame frame = device.beginFrame()) {
@@ -123,13 +105,6 @@ class ViewPassTest {
 				assertEquals(1, view.passCount(), "begin() twice, then a drawer: still one pass");
 			}
 			assertEquals(1, device.passCount());
-			// a suspended pass begins again, loading what is there
-			try (ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
-				view.begin();
-				view.suspend();
-				view.begin();
-				assertEquals(2, view.passCount());
-			}
 		}
 	}
 
@@ -279,8 +254,6 @@ class ViewPassTest {
 							try (ViewPass view = ViewPass.openInUi(device, frame, ui, new PixelRect(100, 50, 200, 100), null, null)) {
 								assertEquals(new PixelRect(100, 50, 60, 50), view.scissor(), "kept inside the off-screen target, not the window");
 								view.encoder();
-								view.suspend();
-								view.encoder();
 							}
 						});
 			} finally {
@@ -386,47 +359,12 @@ class ViewPassTest {
 	}
 
 	@Test
-	void aViewThatResolvesItsTargetCannotBeSuspended() {
-		final NullDevice device = new NullDevice();
-		final RenderTarget msaa = target(device, 64, 32, 4);
-		final RenderTarget resolved = target(device, 64, 32, 1);
-		try (Frame frame = device.beginFrame()) {
-			try (ViewPass view = ViewPass.offScreen(device, frame, TextureView.of(msaa.color(0)), TextureView.of(msaa.depth()),
-					TextureView.of(resolved.color(0)), TextureView.of(resolved.depth()), 64, 32, Color.BLUE)) {
-				assertThrows(IllegalStateException.class, view::suspend, "the samples are not stored: nothing to load again");
-				assertTrue(view.hasBegun());
-			}
-		}
-		assertEquals(1, device.passCount());
-	}
-
-	@Test
-	void anOffScreenViewWithoutResolveBeginsAgainAfterASuspendWithoutClearingAgain() {
-		final NullDevice device = new NullDevice();
-		final RenderTarget single = target(device, 64, 32, 1);
-		try (Frame frame = device.beginFrame()) {
-			try (ViewPass view = ViewPass.offScreen(device, frame, TextureView.of(single.color(0)), TextureView.of(single.depth()), null,
-					null, 64, 32, Color.BLUE)) {
-				assertEquals(1, view.passCount(), "the clear is the first pass");
-				view.suspend();
-				assertFalse(view.hasBegun());
-				view.encoder();
-				assertEquals(new PixelRect(0, 0, 64, 32), view.viewport(), "the target the view was given, not the facade's");
-				assertEquals(2, view.passCount());
-			}
-		}
-		assertEquals(2, device.passCount());
-	}
-
-	@Test
 	void theOpenPassIsTheCurrentOneUntilItCloses() {
 		final NullDevice device = new NullDevice();
 		assertNull(ViewPass.current(), "no view open");
 		try (Frame frame = device.beginFrame()) {
 			final ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200));
 			assertSame(view, ViewPass.current(), "an engine called without a pass takes the one that is open");
-			view.suspend();
-			assertSame(view, ViewPass.current(), "suspended is still the view's pass");
 			view.close();
 			assertNull(ViewPass.current(), "closed: not the current one any more");
 			view.close();

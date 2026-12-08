@@ -331,8 +331,9 @@ public class EngineShadow extends Engine {
 		// The caller may draw into an off-screen target or a sub-rectangle of the window: each pass gives back its
 		// framebuffers, viewport, scissor box and program when it closes; the depth test, the polygon offset and the
 		// program the casters of the facade draw with are captured once and given back after the last pass. Only when something
-		// draws through the facade (a caster of its own, or a mesh without the native depth program): capturing its state hands the
-		// state of every pass back to it, a cost of each frame that nothing of the facade pays for.
+		// draws through the facade (a caster of its own, or a mesh without the native depth program): the capture and the restore are
+		// two entries of the facade (the restore hands gale's state back to it, once per frame), which a frame whose maps are all
+		// drawn through the render API has no reason to make. The hand-backs of each pass are gale's, not these.
 		final boolean touchesFacade = !facadeCasters.isEmpty() || !this.drawer.ready(device);
 		final ShadowMapResources.CallerState target = touchesFacade ? ShadowMapResources.CallerState.capture() : null;
 		// The pass begun and not ended yet: ended in the finally when a draw throws.

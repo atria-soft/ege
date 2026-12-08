@@ -21,9 +21,9 @@ import org.atriasoft.ewol.widget.Row;
 import org.atriasoft.ewol.widget.Stack;
 import org.atriasoft.ewol.widget.Window;
 import org.atriasoft.gale.Gale;
-import org.atriasoft.gale.backend3d.FrameCapture;
 import org.atriasoft.gale.render.DebugSetting;
 import org.atriasoft.gale.render.Frame;
+import org.atriasoft.gale.render.FrameCapture;
 import org.atriasoft.gale.render.RenderDevice;
 
 /**

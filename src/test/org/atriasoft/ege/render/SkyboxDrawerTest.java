@@ -24,7 +24,7 @@ import org.atriasoft.gale.render.GpuTexture;
 import org.atriasoft.gale.render.Pipeline;
 import org.atriasoft.gale.render.PipelineState;
 import org.atriasoft.gale.render.PixelRect;
-import org.atriasoft.gale.backend3d.PolygonMode;
+import org.atriasoft.gale.render.PolygonMode;
 import org.atriasoft.gale.render.ProgramReflection;
 import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.TextureDesc;
@@ -110,7 +110,7 @@ class SkyboxDrawerTest {
 		assertEquals(new DepthState(true, true, CompareFunc.LEQUAL), state.depth(), "the test on, LEQUAL, written");
 		assertEquals(BlendState.OPAQUE, state.blend(), "no blending");
 		assertEquals(CullMode.NONE, state.raster().cull());
-		assertEquals(org.atriasoft.gale.render.PolygonMode.FILL, state.raster().polygonMode(), "filled");
+		assertEquals(PolygonMode.FILL, state.raster().polygonMode(), "filled");
 		assertEquals(DepthBias.NONE, state.raster().depthBias());
 		assertEquals(1, state.vertexLayout().attributes().size(), "the position stream of the cube");
 		drawer.release();

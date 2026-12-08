@@ -40,6 +40,8 @@ import org.atriasoft.etk.math.Transform3D;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.gale.Gale;
+import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.GaleApplication;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.context.WindowContext;
@@ -491,6 +493,101 @@ class TestEngineShadowPass {
 			assertEquals(pipelinesBefore, device.pipelineCount(), "no pipeline without a program");
 			assertEquals(1, shadow.getActiveShadowCasterCount(), "the maps are drawn");
 			assertEquals(1, loads[0], "the failure is remembered for the device, the program is not loaded again by each cascade");
+			shadow.release();
+		});
+		assertNull(failure, () -> "the checks failed: " + failure);
+		assertTrue(checked[0], "the checks ran");
+	}
+
+	/**
+	 * A caster of the facade is registered: the state of the facade is captured before the cascades and given back after them
+	 * (the casters turn the depth test on for their draws, the callers of the facade find it as they left it).
+	 */
+	@Test
+	void theStateOfTheFacadeIsCapturedAndRestoredWhenACasterDrawsThroughIt() {
+		final boolean[] checked = { false };
+		final Scene[] scene = { null };
+		final List<String> log = new ArrayList<>();
+		final List<Boolean> depthInside = new ArrayList<>();
+		final Throwable failure = runHeadless(context -> {
+			if (checked[0]) {
+				return;
+			}
+			final NullDevice device = (NullDevice) context.getRenderDevice();
+			if (scene[0] == null) {
+				scene[0] = makeScene(device, log);
+				scene[0].env().getEngineShadow().addShadowCaster(() -> depthInside.add(OpenGL.isEnabled(Flag.flag_depthTest)));
+				return;
+			}
+			if (context.getFrame().index() < 2) {
+				return;
+			}
+			checked[0] = true;
+			final EngineShadow shadow = scene[0].env().getEngineShadow();
+			final RecordingFrame frame = new RecordingFrame(context.getFrame(), log);
+			OpenGL.disable(Flag.flag_depthTest);
+			shadow.renderMaps(new Camera(), device, frame);
+			assertEquals(shadow.getCascadeCount(), depthInside.size(), "the caster of the facade drew in every cascade");
+			assertFalse(depthInside.contains(false), "the maps draw the casters of the facade with the depth test on");
+			assertFalse(OpenGL.isEnabled(Flag.flag_depthTest), "the depth test is back as the caller left it");
+			OpenGL.enable(Flag.flag_depthTest);
+			shadow.renderMaps(new Camera(), device, frame);
+			assertTrue(OpenGL.isEnabled(Flag.flag_depthTest), "and as the caller left it when it was on");
+			OpenGL.disable(Flag.flag_depthTest);
+			shadow.release();
+		});
+		assertNull(failure, () -> "the checks failed: " + failure);
+		assertTrue(checked[0], "the checks ran");
+	}
+
+	/**
+	 * Nothing draws through the facade (the casters and the meshes are drawn by the render API): its state is not captured, so
+	 * not given back either, which would hand the state of every pass back to it for nothing.
+	 */
+	@Test
+	void theStateOfTheFacadeIsNotCapturedWhenOnlyTheRenderApiDraws() {
+		final boolean[] checked = { false };
+		final Environement[] scene = { null };
+		final Throwable failure = runHeadless(context -> {
+			if (checked[0]) {
+				return;
+			}
+			final NullDevice device = (NullDevice) context.getRenderDevice();
+			if (scene[0] == null) {
+				final Environement env = new Environement();
+				env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
+				env.getCelestialSystem().update(0L);
+				// a caster of the render API that, as a caller of the facade would, leaves the depth test on: a capture would undo it
+				env.getEngineShadow().addShadowCaster(new ShadowCaster() {
+					@Override
+					public boolean drawsThroughRenderApi() {
+						return true;
+					}
+
+					@Override
+					public void renderShadowDepth() {
+					}
+
+					@Override
+					public void renderShadowDepth(final ShadowDepthDraw draw) {
+						OpenGL.enable(Flag.flag_depthTest);
+					}
+				});
+				env.passes();
+				scene[0] = env;
+				return;
+			}
+			if (context.getFrame().index() < 2) {
+				return;
+			}
+			checked[0] = true;
+			final EngineShadow shadow = scene[0].getEngineShadow();
+			final RecordingFrame frame = new RecordingFrame(context.getFrame());
+			OpenGL.disable(Flag.flag_depthTest);
+			shadow.renderMaps(new Camera(), device, frame);
+			assertEquals(1, shadow.getActiveShadowCasterCount(), "the maps are drawn");
+			assertTrue(OpenGL.isEnabled(Flag.flag_depthTest), "what the casters left in the facade is left: nothing was captured to give back");
+			OpenGL.disable(Flag.flag_depthTest);
 			shadow.release();
 		});
 		assertNull(failure, () -> "the checks failed: " + failure);

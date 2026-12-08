@@ -2,6 +2,7 @@ package org.atriasoft.ege.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
@@ -78,6 +79,9 @@ class ShapeGeometryTest {
 		for (final float radius : ShapeGeometryTest.RADII) {
 			for (final float size : ShapeGeometryTest.SIZES) {
 				for (final int lats : ShapeGeometryTest.LATS) {
+					if (lats < 2) {
+						continue;
+					}
 					for (final int longs : ShapeGeometryTest.LONGS) {
 						final List<Vector3f> capsule = ShapeGeometry.capsule(radius, size, lats, longs);
 						final String what = "capsule " + radius + " " + size + " " + lats + " " + longs;
@@ -85,8 +89,7 @@ class ShapeGeometryTest {
 						// the half spheres: evenLats / 2 bands up and evenLats / 2 + 1 down, the side: one quad per sector
 						assertEquals(6 * longs * (evenLats + 2), capsule.size(), what + ": count");
 						final float half = size * 0.5f + radius;
-						// one latitude is cut to none: the half spheres divide by zero (the caller gives at least 2, as kept from the old object)
-						for (final Vector3f vertex : lats < 2 ? List.<Vector3f>of() : capsule) {
+						for (final Vector3f vertex : capsule) {
 							assertTrue(Math.abs(vertex.z()) <= half * (1 + ShapeGeometryTest.EPSILON), what + ": inside the length, z " + vertex.z());
 							assertTrue(ShapeGeometryTest.lengthXY(vertex) <= radius * (1 + ShapeGeometryTest.EPSILON), what + ": inside the radius");
 						}
@@ -94,6 +97,15 @@ class ShapeGeometryTest {
 					}
 				}
 			}
+		}
+	}
+
+	@Test
+	void aCapsuleOfLessThanTwoLatitudesIsRefusedNotMadeOfNaN() {
+		for (final int lats : new int[] { Integer.MIN_VALUE, -2, 0, 1 }) {
+			final IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> ShapeGeometry.capsule(1.0f, 2.0f, lats, 8),
+					"lats " + lats);
+			assertTrue(refused.getMessage().contains("at least 2 bands of latitude"), refused.getMessage());
 		}
 	}
 

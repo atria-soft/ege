@@ -66,11 +66,15 @@ public final class ShapeGeometry {
 	 * The triangles of a capsule: a cylinder of the length {@code size} along {@code z} between two half spheres.
 	 * @param radius the radius
 	 * @param size the length of the cylinder between the two half spheres
-	 * @param lats the bands of latitude of the two half spheres together (cut to an even number)
+	 * @param lats the bands of latitude of the two half spheres together (cut to an even number, at least 2: each half sphere has a band)
 	 * @param longs the sectors of longitude
 	 * @return the vertices
+	 * @throws IllegalArgumentException when {@code lats} is under 2: the half spheres would divide by zero and every vertex be NaN
 	 */
 	public static List<Vector3f> capsule(final float radius, final float size, final int lats, final int longs) {
+		if (lats < 2) {
+			throw new IllegalArgumentException("a capsule has at least 2 bands of latitude (one for each half sphere), not " + lats);
+		}
 		final List<Vector3f> tmpVertices = new ArrayList<>();
 		final int evenLats = lats / 2 * 2;
 

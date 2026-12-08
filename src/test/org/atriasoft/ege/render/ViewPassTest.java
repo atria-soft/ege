@@ -26,6 +26,12 @@ import org.atriasoft.gale.render.WindowTarget;
 import org.atriasoft.gale.render.nil.NullDevice;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 /**
  * The pass of a view on the null device: without the facade, the window of the frame at the rectangle of the view,
@@ -283,24 +289,56 @@ class ViewPassTest {
 		}
 	}
 
+	/** Opens a view on the window, from this line: one call site. */
+	private static void openOnTheWindow(final NullDevice device, final Frame frame) {
+		ViewPass.open(device, frame, new PixelRect(0, 0, 10, 10), null).close();
+	}
+
+	/** Opens a view on the window, from another line: another call site. */
+	private static void openOnTheWindowFromAnotherSite(final NullDevice device, final Frame frame) {
+		ViewPass.open(device, frame, new PixelRect(0, 0, 10, 10), null).close();
+	}
+
 	@Test
-	void aViewOpenedOnTheWindowUnderAVeilIsToldOnce() {
+	void aViewOpenedOnTheWindowUnderAVeilIsToldOncePerCallSite() {
 		final NullDevice device = new NullDevice();
 		final RenderTarget capture = target(device, 160, 100, 1);
-		ViewPass.warnedWindowUnderVeil = false;
+		ViewPass.WARNED_UNDER_VEIL.clear();
+		final Logger logger = (Logger) LoggerFactory.getLogger(ViewPass.class);
+		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.start();
+		logger.addAppender(appender);
 		try (Frame frame = device.beginFrame()) {
 			final UiFrame ui = UiFrame.begin(frame, device);
 			try {
-				ViewPass.open(device, frame, new PixelRect(0, 0, 10, 10), null).close();
-				assertFalse(ViewPass.warnedWindowUnderVeil, "ewol draws into the window: nothing to tell");
+				ViewPassTest.openOnTheWindow(device, frame);
+				assertEquals(0, warnings(appender), "ewol draws into the window: nothing to tell");
 				ui.into(new UiFrame.Offscreen("ewol.backdrop", TextureView.of(capture.color(0)), TextureView.of(capture.depth()), 160, 100, Color.BLUE),
-						() -> ViewPass.open(device, frame, new PixelRect(0, 0, 10, 10), null).close());
-				assertTrue(ViewPass.warnedWindowUnderVeil, "a view on the window under a veil is told");
+						() -> {
+							ViewPassTest.openOnTheWindow(device, frame);
+							assertEquals(1, warnings(appender), "a view on the window under a veil is told");
+							assertTrue(appender.list.get(0).getFormattedMessage().contains("ViewPassTest.openOnTheWindow:"), "with the call site");
+							// the same site, frame after frame: silent
+							ViewPassTest.openOnTheWindow(device, frame);
+							ViewPassTest.openOnTheWindow(device, frame);
+							assertEquals(1, warnings(appender), "a second call from the same site stays silent");
+							// another site is another widget: told too
+							ViewPassTest.openOnTheWindowFromAnotherSite(device, frame);
+							assertEquals(2, warnings(appender), "another call site is told");
+							ViewPassTest.openOnTheWindowFromAnotherSite(device, frame);
+							assertEquals(2, warnings(appender), "once");
+						});
 			} finally {
 				ui.end();
 			}
+		} finally {
+			logger.detachAppender(appender);
+			ViewPass.WARNED_UNDER_VEIL.clear();
 		}
-		ViewPass.warnedWindowUnderVeil = false;
+	}
+
+	private static long warnings(final ListAppender<ILoggingEvent> appender) {
+		return appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count();
 	}
 
 	@Test

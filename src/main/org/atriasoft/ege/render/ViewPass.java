@@ -3,6 +3,8 @@ package org.atriasoft.ege.render;
 import java.util.ArrayDeque;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.atriasoft.etk.Color;
 import org.atriasoft.ewol.render.UiFrame;
@@ -56,8 +58,8 @@ public final class ViewPass implements AutoCloseable {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ViewPass.class);
 	/** Warned about a view drawn outside a frame of the device: once per run of such views, again after a frame is seen. */
 	static volatile boolean warnedNoFrame;
-	/** Whether a view opened on the window while ewol draws into an off-screen target (a veil) was told. */
-	static volatile boolean warnedWindowUnderVeil;
+	/** The call sites (class, method and line of the caller) told about a view opened on the window while ewol draws into an off-screen target (a veil). */
+	static final Set<String> WARNED_UNDER_VEIL = ConcurrentHashMap.newKeySet();
 	/**
 	 * The passes open on the rendering thread, the last one opened on top: passes nest (the scene target of the fog, then the
 	 * view), the innermost is the current one and closing it gives the outer one back.
@@ -291,16 +293,21 @@ public final class ViewPass implements AutoCloseable {
 
 	/**
 	 * A view opened on the window while the widgets of ewol draw into the off-screen target of a veil (a blurred pop-up) interrupts the
-	 * segment of that target: the view lands in the window and is missing from the blurred image. Told once: a view of a widget opens
-	 * with {@link #openInUi(PixelRect, PixelRect, Color)}.
+	 * segment of that target: the view lands in the window and is missing from the blurred image. Told once per call site (the caller of
+	 * {@code open}: a second widget that does the same is told too, a frame does not repeat itself): a view of a widget opens with
+	 * {@link #openInUi(PixelRect, PixelRect, Color)}.
 	 */
 	private static void warnIfUnderAVeil(final WindowTarget window) {
 		final UiFrame ui = UiFrame.current();
 		final UiFrame.Target target = ui == null ? null : ui.target();
-		if (target != null && !target.color().equals(window.color()) && !ViewPass.warnedWindowUnderVeil) {
-			ViewPass.warnedWindowUnderVeil = true;
-			LOGGER.warn("A view is opened on the window while ewol draws into an off-screen target (a veil): it will be missing from the"
-					+ " blurred image; open it with ViewPass.openInUi");
+		if (target == null || target.color().equals(window.color())) {
+			return;
+		}
+		final String site = StackWalker.getInstance().walk(frames -> frames.filter(frame -> !frame.getClassName().equals(ViewPass.class.getName()))
+				.findFirst().map(frame -> frame.getClassName() + "." + frame.getMethodName() + ":" + frame.getLineNumber()).orElse("?"));
+		if (ViewPass.WARNED_UNDER_VEIL.add(site)) {
+			LOGGER.warn("A view is opened on the window by {} while ewol draws into an off-screen target (a veil): it will be missing from the"
+					+ " blurred image; open it with ViewPass.openInUi", site);
 		}
 	}
 

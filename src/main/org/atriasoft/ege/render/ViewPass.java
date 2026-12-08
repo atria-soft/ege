@@ -7,7 +7,6 @@ import java.util.List;
 import org.atriasoft.etk.Color;
 import org.atriasoft.ewol.render.UiFrame;
 import org.atriasoft.gale.Gale;
-import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.render.ColorAttachment;
 import org.atriasoft.gale.render.DepthAttachment;

@@ -81,9 +81,10 @@ class FacadeRatchetTest {
 	 * {@code gale.backend3d}, 3 uses of {@code ResourceColored3DObject}, 109 by-name calls: {@code uniform*}, {@code setTexture*},
 	 * {@code getUniform}, {@code checkIdValidity}, in the files that name a {@code ResourceProgram}), debt that lots R4.3b to R4.3g
 	 * remove file by file. It was 115 with the first pattern of lot R4.3a, which missed {@code setTexture1}, {@code setTexture2D*}
-	 * and {@code getUniform} and a space before the parenthesis.
+	 * and {@code getUniform} and a space before the parenthesis. 70 since the import of {@code OpenGL} {@code ViewPass} kept is gone with
+	 * {@code clearFacadeView}.
 	 */
-	private static final int HIDDEN_CEILING = 71;
+	private static final int HIDDEN_CEILING = 70;
 
 	/** An import statement: the names it brings in are not uses, only the code that follows is. */
 	private static final Pattern IMPORT = Pattern.compile("\\bimport\\s[^;]*;");

@@ -57,9 +57,10 @@ class FacadeRatchetTest {
 	 * the facade (projection and camera) only where the facade runs. 34 since lot R4.2g: the view pass no longer reads where the facade
 	 * draws (the rectangle and the target of the view come from ewol's frame) and no longer gives the facade its blend function and flags
 	 * back (gale's tracker does), and the lab view draws no longer through the facade at all; what is left of the 3D widget is the state
-	 * the map editors' {@code onDrawScene} expects (the projection, the viewport, the depth test).
+	 * the map editors' {@code onDrawScene} expects (the projection, the viewport, the depth test). 28 since lot R4.2h: dementia's views are
+	 * drawn through the render API alone, nothing calls {@code ViewPass.clearFacadeView} (the clear of a view through the facade) any more.
 	 */
-	private static final int OPENGL_CEILING = 34;
+	private static final int OPENGL_CEILING = 28;
 	/**
 	 * Uses of {@code GlInterop.} allowed: the OpenGL name of each shadow map, read once per texture by
 	 * {@code ShadowMapResources} for every receiver of the facade (pilot 1 of R4, gale/doc/RENDER_API.md section 8); where

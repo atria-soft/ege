@@ -332,19 +332,6 @@ public final class ViewPass implements AutoCloseable {
 		return new ViewPass(device, frame, color, depth, colorResolve, depthResolve, whole, whole, clear, false);
 	}
 
-	/**
-	 * The clear of a view through the facade (colour and depth), under the scissor the view asked for: the facade's flags are
-	 * applied first, so that the clear is clipped as the draws and the pass of the view are, not by the scissor flag applied
-	 * at the last draw (the view clear and its pass must agree on the pixels they touch). Nothing under another backend.
-	 * @param color the colour the view is cleared to
-	 */
-	public static void clearFacadeView(final Color color) {
-		OpenGL.updateAllFlags();
-		OpenGL.clearColor(color);
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_colorBuffer);
-		OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-	}
-
 	/** An empty view, warned about once per run of views drawn outside a frame of the device. */
 	private static ViewPass outsideAFrame(final RenderDevice device, final Frame frame) {
 		if (!ViewPass.warnedNoFrame) {

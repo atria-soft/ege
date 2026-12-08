@@ -34,32 +34,7 @@ public class ComponentDynamicMeshs extends Component {
 	public ResourceStaticMesh getMesh(String name) {
 		return meshs.get(name);
 	}
-	
-	public void bindForRendering(String name) {
-		ResourceStaticMesh mesh = meshs.get(name);
-		if (mesh == null) {
-			return;
-		}
-		mesh.bindForRendering();
-	}
-
-	public void unBindForRendering(String name) {
-		ResourceStaticMesh mesh = meshs.get(name);
-		if (mesh == null) {
-			return;
-		}
-		mesh.unBindForRendering();
-	}
-
-	public void render(String name) {
-		ResourceStaticMesh mesh = meshs.get(name);
-		if (mesh == null) {
-			return;
-		}
-		mesh.render();
-	}
 
 	public void update(float timeStep) {}
-	
-	
+
 }

@@ -18,7 +18,6 @@ import org.atriasoft.etk.Color;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
-import org.atriasoft.gale.backend3d.OpenGL.RenderMode;
 import org.atriasoft.gale.render.BindingKind;
 import org.atriasoft.gale.render.BindingLayout;
 import org.atriasoft.gale.render.BlendState;
@@ -91,7 +90,7 @@ class WireframeRendererTest {
 	}
 
 	private static void draw(final WireframeRenderer renderer, final ViewPass view, final GpuBuffer[] streams, final int count,
-			final RenderMode mode) {
+			final Topology mode) {
 		final Light sun = new Light(Color.WHITE, new Vector3f(0, 100, 0), new Vector3f(1, 0, 0));
 		renderer.draw(view, streams, count, mode, Matrix4f.createMatrixPerspective(1f, 1.5f, 0.5f, 800f), Matrix4f.IDENTITY,
 				Matrix4f.IDENTITY, new Light[] { sun, null });
@@ -104,8 +103,8 @@ class WireframeRendererTest {
 		try (Frame frame = device.beginFrame()) {
 			try (ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
 				final GpuBuffer[] streams = WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true);
-				WireframeRendererTest.draw(overlay, view, streams, WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
-				WireframeRendererTest.draw(overlay, view, streams, WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
+				WireframeRendererTest.draw(overlay, view, streams, WireframeRendererTest.VERTICES, Topology.TRIANGLES);
+				WireframeRendererTest.draw(overlay, view, streams, WireframeRendererTest.VERTICES, Topology.TRIANGLES);
 				assertEquals(1, view.passCount(), "every mesh in the pass of the view");
 			}
 		}
@@ -129,7 +128,7 @@ class WireframeRendererTest {
 		final WireframeRenderer lines = new WireframeRenderer(WireframeRendererTest.VERTEX, WireframeRendererTest.FRAGMENT, false);
 		try (Frame frame = device.beginFrame(); ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
 			WireframeRendererTest.draw(lines, view, WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true),
-					WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
+					WireframeRendererTest.VERTICES, Topology.TRIANGLES);
 		}
 		assertEquals(1, device.drawCalls());
 		assertEquals(PolygonMode.LINE, lines.lastPipeline().state().raster().polygonMode());
@@ -145,12 +144,12 @@ class WireframeRendererTest {
 			try (ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
 				final GpuBuffer[] streams = WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true);
 				for (int i = 0; i < 3; i++) {
-					WireframeRendererTest.draw(overlay, view, streams, WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
+					WireframeRendererTest.draw(overlay, view, streams, WireframeRendererTest.VERTICES, Topology.TRIANGLES);
 				}
 				assertFalse(view.hasBegun(), "the overlay draws nothing: filled, it would hide the fill");
 				assertNull(overlay.lastPipeline());
 				for (int i = 0; i < 3; i++) {
-					WireframeRendererTest.draw(lines, view, streams, WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
+					WireframeRendererTest.draw(lines, view, streams, WireframeRendererTest.VERTICES, Topology.TRIANGLES);
 				}
 			}
 		}
@@ -164,14 +163,14 @@ class WireframeRendererTest {
 		final NullDevice device = WireframeRendererTest.device(true);
 		final WireframeRenderer lines = new WireframeRenderer(WireframeRendererTest.VERTEX, WireframeRendererTest.FRAGMENT, false);
 		try (Frame frame = device.beginFrame(); ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
-			// no colour stream, quads, nothing sent yet, no vertex
+			// no colour stream, no topology, nothing sent yet, no vertex
 			WireframeRendererTest.draw(lines, view, WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, false),
-					WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
+					WireframeRendererTest.VERTICES, Topology.TRIANGLES);
 			WireframeRendererTest.draw(lines, view, WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true),
-					WireframeRendererTest.VERTICES, RenderMode.QUAD);
-			WireframeRendererTest.draw(lines, view, new GpuBuffer[4], WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
+					WireframeRendererTest.VERTICES, null);
+			WireframeRendererTest.draw(lines, view, new GpuBuffer[4], WireframeRendererTest.VERTICES, Topology.TRIANGLES);
 			WireframeRendererTest.draw(lines, view, WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true), 0,
-					RenderMode.TRIANGLE);
+					Topology.TRIANGLES);
 			assertFalse(view.hasBegun());
 		}
 		assertEquals(0, device.drawCalls());
@@ -184,7 +183,7 @@ class WireframeRendererTest {
 		try (Frame frame = device.beginFrame(); ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
 			// the count of the next data, the buffers of the last upload
 			WireframeRendererTest.draw(lines, view, WireframeRendererTest.streams(device, 3, true), WireframeRendererTest.VERTICES,
-					RenderMode.TRIANGLE);
+					Topology.TRIANGLES);
 		}
 		assertEquals(3, device.drawnVertexCount());
 	}
@@ -199,9 +198,9 @@ class WireframeRendererTest {
 		final WireframeRenderer lines = new WireframeRenderer(vertex, fragment, false);
 		try (Frame frame = device.beginFrame(); ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
 			WireframeRendererTest.draw(lines, view, WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true),
-					WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
+					WireframeRendererTest.VERTICES, Topology.TRIANGLES);
 			WireframeRendererTest.draw(lines, view, WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true),
-					WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
+					WireframeRendererTest.VERTICES, Topology.TRIANGLES);
 			assertFalse(view.hasBegun());
 		}
 		assertEquals(0, device.drawCalls());
@@ -236,15 +235,15 @@ class WireframeRendererTest {
 		final Light sun = new Light(Color.WHITE, new Vector3f(0, 100, 0), new Vector3f(1, 0, 0));
 		try (Frame frame = device.beginFrame(); ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
 			final GpuBuffer[] streams = WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true);
-			lines.draw(view, streams, WireframeRendererTest.VERTICES, RenderMode.TRIANGLE, projection, camera, first, new Light[] { sun });
+			lines.draw(view, streams, WireframeRendererTest.VERTICES, Topology.TRIANGLES, projection, camera, first, new Light[] { sun });
 			assertArrayEquals(ClipSpace.zeroToOne(projection).asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixProjection"),
 					"the projection in [0, 1]");
 			assertFalse(Arrays.equals(projection.asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixProjection")),
-					"not the facade's projection in [-1, 1]");
+					"not the projection in [-1, 1]");
 			assertArrayEquals(camera.asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixView"));
 			assertArrayEquals(first.asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixTransformation"));
 			// the next chunk: its own transform, the same camera and projection
-			lines.draw(view, streams, WireframeRendererTest.VERTICES, RenderMode.TRIANGLE, projection, camera, second, new Light[] { sun });
+			lines.draw(view, streams, WireframeRendererTest.VERTICES, Topology.TRIANGLES, projection, camera, second, new Light[] { sun });
 			assertArrayEquals(second.asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixTransformation"));
 			assertArrayEquals(camera.asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixView"));
 			assertArrayEquals(ClipSpace.zeroToOne(projection).asArrayTransposed(), WireframeRendererTest.written(lines, "in_matrixProjection"));
@@ -273,7 +272,7 @@ class WireframeRendererTest {
 		try (Frame frame = device.beginFrame(); ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
 			for (int i = 0; i < 2; i++) {
 				WireframeRendererTest.draw(lines, view, WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true),
-						WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
+						WireframeRendererTest.VERTICES, Topology.TRIANGLES);
 			}
 			assertFalse(view.hasBegun(), "reported once, never drawn: no draw reaches the rules of the pass");
 		}
@@ -287,7 +286,7 @@ class WireframeRendererTest {
 		final WireframeRenderer lines = new WireframeRenderer(WireframeRendererTest.VERTEX, WireframeRendererTest.FRAGMENT, false);
 		try (Frame frame = device.beginFrame(); ViewPass view = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
 			WireframeRendererTest.draw(lines, view, WireframeRendererTest.streams(device, WireframeRendererTest.VERTICES, true),
-					WireframeRendererTest.VERTICES, RenderMode.TRIANGLE);
+					WireframeRendererTest.VERTICES, Topology.TRIANGLES);
 		}
 		final PipelineState state = lines.lastPipeline().state();
 		lines.release();

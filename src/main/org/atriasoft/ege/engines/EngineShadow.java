@@ -68,13 +68,10 @@ import org.slf4j.LoggerFactory;
  * into the frame being drawn: outside a frame no shadow is drawn. The
  * textures are the fixed targets {@code shadowMap.<body>.<cascade>} of the
  * target pool of the environment's {@link ScenePasses}. The meshes of the
- * entities and the {@link ShadowCaster}s of the render API draw through it
- * (lot R4.3b of gale/doc/RENDER_R4.md); the casters of the OpenGL facade
- * (dementia, eMapRender, the lab) draw after them, in the same pass, with the
- * facade's depth test, polygon offset and program, set only when one comes.
- * The state the passes change (framebuffers, viewport, scissor box, depth
- * test, polygon offset, program) is given back to the caller after them, even
- * when a pass fails with an exception.
+ * entities and the {@link ShadowCaster}s draw through it (lot R4.3b of
+ * gale/doc/RENDER_R4.md). The state the passes change (framebuffers,
+ * viewport, scissor box, program) is given back by the passes themselves
+ * when they close, even when a pass fails with an exception.
  * <p>
  * The shadow data (per-cascade depth textures, light-space matrices, split distances)
  * is accessed by {@link org.atriasoft.ege.components.part.ShadowRender}
@@ -108,11 +105,10 @@ public class EngineShadow extends Engine {
 	// Cascades: [casterIndex][cascadeIndex]
 	private final ShadowCascade[][] cascades = new ShadowCascade[MAX_SHADOW_CASTERS][MAX_CASCADES];
 	
-	// Active shadow data (read by ShadowRender during main pass)
+	// Active shadow data (read by the scene draw during the main pass)
 	private int activeShadowCasterCount = 0;
 	// Flattened arrays: index = casterIndex * cascadeCount + cascadeIndex
 	private final Matrix4f[] activeLightSpaceMatrices = new Matrix4f[MAX_SHADOW_CASTERS * MAX_CASCADES];
-	private final int[] activeShadowTextureIds = new int[MAX_SHADOW_CASTERS * MAX_CASCADES];
 	private float[] activeCascadeSplitDistances = new float[0];
 	
 	/** Geometry registered by the application, drawn by every depth pass after the entity meshes. */
@@ -321,21 +317,7 @@ public class EngineShadow extends Engine {
 		final TargetPool targets = current.pool();
 		this.pool = targets;
 		final int resolution = this.config.getShadowMapResolution();
-		// the casters of the render API first, then those of the facade
-		final List<ShadowCaster> apiCasters = new ArrayList<>();
-		final List<ShadowCaster> facadeCasters = new ArrayList<>();
-		for (final ShadowCaster shadowCaster : this.shadowCasters) {
-			(shadowCaster.drawsThroughRenderApi() ? apiCasters : facadeCasters).add(shadowCaster);
-		}
 		boolean allReady = true;
-		// The caller may draw into an off-screen target or a sub-rectangle of the window: each pass gives back its
-		// framebuffers, viewport, scissor box and program when it closes; the depth test, the polygon offset and the
-		// program the casters of the facade draw with are captured once and given back after the last pass. Only when something
-		// draws through the facade (a caster of its own, or a mesh without the native depth program): the capture and the restore are
-		// two entries of the facade (the restore hands gale's state back to it, once per frame), which a frame whose maps are all
-		// drawn through the render API has no reason to make. The hand-backs of each pass are gale's, not these.
-		final boolean touchesFacade = !facadeCasters.isEmpty() || !this.drawer.ready(device);
-		final ShadowMapResources.CallerState target = touchesFacade ? ShadowMapResources.CallerState.capture() : null;
 		// The pass begun and not ended yet: ended in the finally when a draw throws.
 		ShadowMapResources openPass = null;
 		boolean completed = false;
@@ -369,18 +351,12 @@ public class EngineShadow extends Engine {
 					// Render depth pass (ended in the finally when anything throws once it may be open, its set-up included)
 					final ShadowMapResources resources = cascade.getResources();
 					openPass = resources;
-					if (resources.beginDepthPass(frame, device, depth, targets.generation(name, null), lightSpaceMatrix, this.drawer)) {
+					if (resources.beginDepthPass(frame, device, depth, lightSpaceMatrix, this.drawer)) {
 						for (final MeshPositionPair pair : meshPairs) {
 							resources.renderMeshDepth(pair);
 						}
-						for (final ShadowCaster shadowCaster : apiCasters) {
+						for (final ShadowCaster shadowCaster : this.shadowCasters) {
 							resources.renderCasterDepth(shadowCaster);
-						}
-						if (!facadeCasters.isEmpty()) {
-							resources.beginFacadeDraws();
-							for (final ShadowCaster shadowCaster : facadeCasters) {
-								resources.renderFacadeCasterDepth(shadowCaster);
-							}
 						}
 						resources.endDepthPass();
 					} else {
@@ -391,7 +367,6 @@ public class EngineShadow extends Engine {
 					// Store results for the main render pass
 					final int flatIndex = casterIdx * cascadeCount + cascadeIdx;
 					this.activeLightSpaceMatrices[flatIndex] = lightSpaceMatrix;
-					this.activeShadowTextureIds[flatIndex] = resources.getDepthTextureId();
 				}
 			}
 			completed = true;
@@ -402,11 +377,8 @@ public class EngineShadow extends Engine {
 				this.activeShadowCasterCount = 0;
 			}
 			if (openPass != null) {
-				// A draw (or the set-up of a pass) threw: the pass closes, its program and its polygon offset go too.
+				// A draw (or the set-up of a pass) threw: the pass closes.
 				openPass.endDepthPass();
-			}
-			if (target != null) {
-				target.restore();
 			}
 		}
 		// A shadow map that could not be drawn: no shadow at all rather than sampling nothing.
@@ -492,7 +464,6 @@ public class EngineShadow extends Engine {
 		for (int c = 0; c < MAX_SHADOW_CASTERS; c++) {
 			for (int k = 0; k < MAX_CASCADES; k++) {
 				this.cascades[c][k] = new ShadowCascade();
-				this.cascades[c][k].init();
 			}
 		}
 	}
@@ -500,7 +471,6 @@ public class EngineShadow extends Engine {
 	private ShadowCascade ensureCascade(final int casterIndex, final int cascadeIndex) {
 		if (this.cascades[casterIndex][cascadeIndex] == null) {
 			this.cascades[casterIndex][cascadeIndex] = new ShadowCascade();
-			this.cascades[casterIndex][cascadeIndex].init();
 		}
 		return this.cascades[casterIndex][cascadeIndex];
 	}
@@ -619,17 +589,6 @@ public class EngineShadow extends Engine {
 	 */
 	public Matrix4f getLightSpaceMatrix(final int flatIndex) {
 		return this.activeLightSpaceMatrices[flatIndex];
-	}
-	
-	/**
-	 * @return OpenGL name of the depth texture for the given caster and cascade,
-	 *         for the receivers of the facade: it carries the parameters of the
-	 *         comparison sampler ({@code SamplerDesc.SHADOW}); -1 when there is
-	 *         none (a device that is not OpenGL).
-	 *         Flat index = casterIndex * cascadeCount + cascadeIndex.
-	 */
-	public int getShadowTextureId(final int flatIndex) {
-		return this.activeShadowTextureIds[flatIndex];
 	}
 	
 	/**

@@ -90,9 +90,10 @@
 			</plugin>
 			<!-- The native shaders (#version 450): the shader-build execution makes SPIR-V, reflection and GL source next to
 				the source in target/classes, at the compile phase after the compiler plugin, as dementia's and gale's poms do
-				(gale/doc/RENDER_API.md section 5.2). It needs glslc and spirv-cross; -Dexec.skip=true skips it, and the native
-				shaders then have no outputs (their programs do not load). The shader-check execution, at validate, checks the
-				tools first and fails before the compilation, naming the missing tool. -->
+				(gale/doc/RENDER_API.md section 5.2). It needs glslc and spirv-cross. It does not follow -Dexec.skip (the explicit
+				<skip>false</skip> wins over the property): without its native programs ege has no 3D at all (decision Q-R4-25 of
+				gale/doc/RENDER_R4_EDITORS.md, as ewol's Q-R4-18). The shader-check execution, at validate, checks the tools first
+				and fails before the compilation, naming the missing tool. -->
 			<plugin>
 				<groupId>org.codehaus.mojo</groupId>
 				<artifactId>exec-maven-plugin</artifactId>
@@ -105,6 +106,7 @@
 							<goal>java</goal>
 						</goals>
 						<configuration>
+							<skip>false</skip>
 							<mainClass>org.atriasoft.gale.render.shader.ShaderCheck</mainClass>
 							<classpathScope>compile</classpathScope>
 							<arguments>
@@ -130,6 +132,7 @@
 							<goal>exec</goal>
 						</goals>
 						<configuration>
+							<skip>false</skip>
 							<executable>${java.home}/bin/java</executable>
 							<classpathScope>compile</classpathScope>
 							<arguments>
@@ -155,6 +158,7 @@
 							<goal>exec</goal>
 						</goals>
 						<configuration>
+							<skip>false</skip>
 							<executable>${java.home}/bin/java</executable>
 							<classpathScope>compile</classpathScope>
 							<arguments>

@@ -24,9 +24,6 @@ import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.backend3d.CompareFunc;
-import org.atriasoft.gale.backend3d.FacadeMode;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.backend3d.PolygonMode;
 import org.atriasoft.gale.render.BindingKind;
 import org.atriasoft.gale.render.BindingLayout;
@@ -199,37 +196,9 @@ class MeshDrawerTest {
 	}
 
 	@Test
-	void theStateIsTheOneTheFacadeAppliesToTheseDraws() {
-		// the state the facade draws a render component with once its flags are applied (flushFacadeFlags): the depth test the 3D
-		// widget turns on and the blend it leaves off, tracked by the facade under the null backend (which calls no OpenGL)
-		final RenderApi before = FacadeMode.set(RenderApi.NONE);
-		final boolean blend;
-		final boolean depthTest;
-		final boolean cullFace;
-		final CompareFunc depthFunc;
-		final boolean depthMask;
-		final PolygonMode polygon;
-		final float offsetFactor;
-		final float offsetUnits;
-		try {
-			OpenGL.disable(Flag.flag_blend);
-			OpenGL.enable(Flag.flag_depthTest);
-			OpenGL.disable(Flag.flag_cullFace);
-			OpenGL.depthFunc(CompareFunc.LESS);
-			OpenGL.depthMask(true);
-			OpenGL.polygonMode(PolygonMode.FILL);
-			OpenGL.updateAllFlags();
-			blend = OpenGL.isEnabled(Flag.flag_blend);
-			depthTest = OpenGL.isEnabled(Flag.flag_depthTest);
-			cullFace = OpenGL.isEnabled(Flag.flag_cullFace);
-			depthFunc = OpenGL.getDepthFunc();
-			depthMask = OpenGL.isDepthMask();
-			polygon = OpenGL.getPolygonMode();
-			offsetFactor = OpenGL.getPolygonOffsetFactor();
-			offsetUnits = OpenGL.getPolygonOffsetUnits();
-		} finally {
-			FacadeMode.set(before);
-		}
+	void theStateOfTheseDrawsIsOpaqueDepthTestedAndFilled() {
+		// what the old facade drew a render component with (measured on its applied state in the scene-check scenes): the depth test the
+		// 3D widget turns on, nothing blended, no polygon offset
 		final NullDevice device = MeshDrawerTest.device(MeshDrawerTest.litProgram("in_textureBase"));
 		final MeshDrawer drawer = new MeshDrawer(MeshDrawerTest.VERTEX, MeshDrawerTest.FRAGMENT);
 		final MaterialSets sets = new MaterialSets();
@@ -244,15 +213,9 @@ class MeshDrawerTest {
 		final PipelineState state = drawer.lastPipeline().state();
 		assertEquals(CullMode.BACK, state.raster().cull());
 		assertEquals(Topology.TRIANGLES, state.topology());
-		// each field of the pipeline is what the facade tracked: the same function of the same state
-		assertEquals(blend ? BlendState.ALPHA : BlendState.OPAQUE, state.blend(), "no blending where the facade blends nothing");
-		assertTrue(depthTest && depthFunc == CompareFunc.LESS && depthMask, "the facade tests LESS and writes");
-		assertEquals(DepthState.LESS_WRITE, state.depth(), "the depth test of the facade: LESS, written");
-		assertFalse(cullFace, "the facade culls nothing itself: the culling is the texture's choice (MipTexture.cull)");
-		assertEquals("FILL", polygon.name());
-		assertEquals(polygon.name(), state.raster().polygonMode().name(), "filled, as the facade");
-		assertEquals(0f, offsetFactor);
-		assertEquals(0f, offsetUnits);
+		assertEquals(BlendState.OPAQUE, state.blend(), "no blending");
+		assertEquals(DepthState.LESS_WRITE, state.depth(), "the depth test LESS, written");
+		assertEquals(org.atriasoft.gale.render.PolygonMode.FILL, state.raster().polygonMode(), "filled");
 		assertEquals(DepthBias.NONE, state.raster().depthBias(), "no polygon offset");
 		assertEquals(3, state.vertexLayout().attributes().size(), "the position, the texture coordinates and the normal the program reads");
 		assertEquals(2, device.drawCalls());
@@ -303,7 +266,7 @@ class MeshDrawerTest {
 	}
 
 	@Test
-	void aProgramThatDoesNotLoadIsDrawnByTheFacadeWithOneWarning(@TempDir final Path folder) throws IOException {
+	void aProgramThatDoesNotLoadIsNotDrawnWithOneWarning(@TempDir final Path folder) throws IOException {
 		// a native source whose build did not run: the device refuses it
 		Files.writeString(folder.resolve("unbuilt.vert"), "#version 450\nvoid main() {}\n");
 		Files.writeString(folder.resolve("unbuilt.frag"), "#version 450\nvoid main() {}\n");
@@ -319,7 +282,7 @@ class MeshDrawerTest {
 		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
 			final SceneDraw scene = MeshDrawerTest.scene(device, frame, pass);
 			for (int i = 0; i < 5; i++) {
-				assertFalse(drawer.draw(scene, new MeshDrawer.Request().mesh(mesh, false).material(sets)), "the component draws through the facade");
+				assertFalse(drawer.draw(scene, new MeshDrawer.Request().mesh(mesh, false).material(sets)), "the component is not drawn");
 			}
 			assertFalse(pass.hasBegun(), "nothing was recorded");
 		} finally {
@@ -332,8 +295,8 @@ class MeshDrawerTest {
 	}
 
 	@Test
-	void aProgramWhoseUniformsEgeDoesNotWriteIsLeftToTheFacade() {
-		// the lamps of dementia: a block of its own in the Draw block, sent to the facade's program by the game
+	void aProgramWhoseUniformsEgeDoesNotWriteIsNotDrawn() {
+		// the lamps of dementia: a block of its own in the Draw block, sent by the game itself
 		final BlockLayout draw = BlockLayout.builder("Draw").add("in_lampColor", UniformType.VEC3).build();
 		final ProgramReflection foreign = new ProgramReflection(ShaderDialect.LEGACY, List.of(new VertexInput("in_position", 0, UniformType.VEC3)),
 				List.of(new SetLayout(2, List.of(BindingLayout.block(0, BindingKind.RING_BLOCK, draw, 2)))), null);

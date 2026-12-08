@@ -107,39 +107,26 @@ final class SceneCheckScene {
 	}
 
 	/**
-	 * A program of the scenes: the legacy stages, and the native twins the run draws with when it is a native run (the legacy
-	 * stages are then the facade's fallback, made only if the twins cannot be drawn).
+	 * A program of the scenes: the legacy stages (drawn through the render API by its legacy reflection, under OpenGL), or the native
+	 * twins when it is a native run.
 	 * @param name the name of the program in the data folder ({@code shadowMaterial}, {@code basicPalette})
 	 */
 	private record Program(String name) {
-		Uri legacyVertex() {
-			return new Uri("DATA", this.name + ".vert");
+		Uri vertex() {
+			return new Uri("DATA", this.name + (SceneCheckScene.NATIVE ? "Native" : "") + ".vert");
 		}
 
-		Uri legacyFragment() {
-			return new Uri("DATA", this.name + ".frag");
-		}
-
-		Uri nativeVertex() {
-			return new Uri("DATA", this.name + "Native.vert");
-		}
-
-		Uri nativeFragment() {
-			return new Uri("DATA", this.name + "Native.frag");
+		Uri fragment() {
+			return new Uri("DATA", this.name + (SceneCheckScene.NATIVE ? "Native" : "") + ".frag");
 		}
 	}
 
 	private static ComponentRenderTexturedMaterialsStaticMesh materials(final Program program) {
-		return SceneCheckScene.NATIVE
-				? new ComponentRenderTexturedMaterialsStaticMesh(program.legacyVertex(), program.legacyFragment(), program.nativeVertex(),
-						program.nativeFragment())
-				: new ComponentRenderTexturedMaterialsStaticMesh(program.legacyVertex(), program.legacyFragment());
+		return new ComponentRenderTexturedMaterialsStaticMesh(program.vertex(), program.fragment());
 	}
 
 	private static ComponentRenderMeshPalette palette(final Program program) {
-		return SceneCheckScene.NATIVE
-				? new ComponentRenderMeshPalette(program.legacyVertex(), program.legacyFragment(), program.nativeVertex(), program.nativeFragment())
-				: new ComponentRenderMeshPalette(program.legacyVertex(), program.legacyFragment());
+		return new ComponentRenderMeshPalette(program.vertex(), program.fragment());
 	}
 
 	Environement environment() {
@@ -215,14 +202,9 @@ final class SceneCheckScene {
 			final Entity grid = new Entity(this.env);
 			grid.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0.02f, 0))));
 			grid.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));
-			if (SceneCheckScene.NATIVE) {
-				grid.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColor.vert", "ege"),
-						new Uri("DATA", "wireColor.frag", "ege"), new Uri("DATA", "wireColorNative.vert", "ege"),
-						new Uri("DATA", "wireColorNative.frag", "ege")));
-			} else {
-				grid.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColor.vert", "ege"),
-						new Uri("DATA", "wireColor.frag", "ege")));
-			}
+			final String wireColor = SceneCheckScene.NATIVE ? "wireColorNative" : "wireColor";
+			grid.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", wireColor + ".vert", "ege"),
+					new Uri("DATA", wireColor + ".frag", "ege")));
 			this.env.addEntity(grid);
 			// a mesh as lines through the render API, into the pass of the view (the path of the editors' wireframe)
 			final Entity wire = new Entity(this.env);

@@ -23,15 +23,7 @@ public class ComponentStaticMeshs extends Component {
 		final ResourceStaticMeshObj mesh = ResourceStaticMeshObj.create(meshUrl);
 		setMesh("default", mesh);
 	}
-	
-	public void bindForRendering(final String name) {
-		final ResourceStaticMesh mesh = this.meshs.get(name);
-		if (mesh == null) {
-			return;
-		}
-		mesh.bindForRendering();
-	}
-	
+
 	public Set<String> getKeys() {
 		return this.meshs.keySet();
 	}
@@ -45,24 +37,9 @@ public class ComponentStaticMeshs extends Component {
 		// TODO Auto-generated method stub
 		return "static-meshs";
 	}
-	
-	public void render(final String name) {
-		final ResourceStaticMesh mesh = this.meshs.get(name);
-		if (mesh == null) {
-			return;
-		}
-		mesh.render();
-	}
-	
+
 	public void setMesh(final String name, final ResourceStaticMesh mesh) {
 		this.meshs.put(name, mesh);
 	}
 	
-	public void unBindForRendering(final String name) {
-		final ResourceStaticMesh mesh = this.meshs.get(name);
-		if (mesh == null) {
-			return;
-		}
-		mesh.unBindForRendering();
-	}
 }

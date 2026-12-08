@@ -78,7 +78,7 @@ public class LowPolyApplication extends GaleApplication {
 		localLight.addComponent(new ComponentTexture(new Uri("DATA", "grass.png")));
 		localLight.addComponent(new ComponentLight(
 				new Light(new Color(0.0f, 0.0f, 2.0f), new Vector3f(0, 0, 0), new Vector3f(0.8f, 0.01f, 0.002f))));
-		localLight.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"),
+		localLight.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basicNative.vert", "loxelEngine"),
 				new Uri("DATA", "basicNative.frag", "loxelEngine")));
 		this.env.addEntity(localLight);
 		
@@ -86,7 +86,7 @@ public class LowPolyApplication extends GaleApplication {
 		final Entity gird = new Entity(this.env);
 		gird.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0, 0))));
 		gird.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));
-		gird.addComponent(new ComponentRenderColoredStaticMesh(null, null, new Uri("DATA", "wireColorNative.vert", "ege"),
+		gird.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColorNative.vert", "ege"),
 				new Uri("DATA", "wireColorNative.frag", "ege")));
 		this.env.addEntity(gird);
 		
@@ -99,7 +99,7 @@ public class LowPolyApplication extends GaleApplication {
 		basicTree.addComponent(new ComponentMesh(new Uri("DATA", "tree1.emf")));
 		basicTree.addComponent(new ComponentTexturePalette(new Uri("DATA", "palette_1.json")));
 		//basicTree.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basic.vert", "loxelEngine"), new Uri("DATA", "basic.frag", "loxelEngine")));
-		basicTree.addComponent(new ComponentRenderMeshPalette(null, null, new Uri("DATA", "basicPaletteNative.vert"),
+		basicTree.addComponent(new ComponentRenderMeshPalette(new Uri("DATA", "basicPaletteNative.vert"),
 				new Uri("DATA", "basicPaletteNative.frag")));
 		this.env.addEntity(basicTree);
 
@@ -111,7 +111,7 @@ public class LowPolyApplication extends GaleApplication {
 		basicTree.addComponent(new ComponentMesh(new Uri("DATA", "tree2.emf")));
 		basicTree.addComponent(new ComponentTexturePalette(new Uri("DATA", "palette_1.json")));
 		//basicTree.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basic.vert", "loxelEngine"), new Uri("DATA", "basic.frag", "loxelEngine")));
-		basicTree.addComponent(new ComponentRenderMeshPalette(null, null, new Uri("DATA", "basicPaletteNative.vert"),
+		basicTree.addComponent(new ComponentRenderMeshPalette(new Uri("DATA", "basicPaletteNative.vert"),
 				new Uri("DATA", "basicPaletteNative.frag")));
 		this.env.addEntity(basicTree);
 
@@ -120,7 +120,7 @@ public class LowPolyApplication extends GaleApplication {
 		basicTree.addComponent(this.objectPosition);
 		basicTree.addComponent(new ComponentMesh(new Uri("DATA", "tree1.emf")));
 		basicTree.addComponent(new ComponentTexturePalette(new Uri("DATA", "tree1.emf")));
-		basicTree.addComponent(new ComponentRenderMeshPalette(null, null, new Uri("DATA", "basicPaletteNative.vert"),
+		basicTree.addComponent(new ComponentRenderMeshPalette(new Uri("DATA", "basicPaletteNative.vert"),
 				new Uri("DATA", "basicPaletteNative.frag")));
 		this.env.addEntity(basicTree);
 		

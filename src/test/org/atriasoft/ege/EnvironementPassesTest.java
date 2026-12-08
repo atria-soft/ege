@@ -41,12 +41,9 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.GaleApplication;
-import org.atriasoft.gale.backend3d.FacadeMode;
-import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.context.WindowContext;
 import org.atriasoft.gale.render.PixelRect;
-import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.nil.NullBackendProvider;
 import org.atriasoft.gale.window.headless.HeadlessWindow;
 import org.junit.jupiter.api.Test;
@@ -457,7 +454,7 @@ class EnvironementPassesTest {
 	}
 
 	@Test
-	void theViewGivenReachesTheEnginesAndTheComponentsAndTheFacadeOnlyWhereItRuns() {
+	void theViewGivenReachesTheEnginesAndTheComponents() {
 		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
 			final Environement env = new Environement();
 			final Camera camera = new Camera();
@@ -472,39 +469,29 @@ class EnvironementPassesTest {
 			final Matrix4f projection = Matrix4f.createMatrixPerspective(1.2f, 1.0f, 0.5f, 400f);
 			final SceneView view = new SceneView("main", camera, projection, rect);
 			try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
-				// where the facade runs: the view goes to the engines, its projection and its camera to the facade too
 				env.render(1, view, pass);
 				assertSame(view, spy.drawn.get(0), "the view being drawn");
 				assertSame(view, spy.ofCamera.get(0), "the view of the camera drawn is the one given");
-				assertEquals(projection, spy.ofOther.get(0).projection(), "another camera: the facade's projection, the view's");
+				assertNull(spy.ofOther.get(0).projection(), "another camera: no projection");
 				assertSame(view, component.views.get(0), "the components get it through their context");
-				assertEquals(projection, OpenGL.getMatrix(), "the legacy draws of the view see its projection");
-				assertEquals(camera.getConvertionMatrix(), OpenGL.getCameraMatrix(), "and its camera");
 				assertNull(env.getSceneView(), "none outside the call");
-				// where the facade cannot run (Vulkan): the same view, the facade never called (it would throw)
+				// the three entry points of a view
 				final Matrix4f other = Matrix4f.createMatrixPerspective(0.8f, 1.0f, 1.0f, 100f);
-				final SceneView vulkan = new SceneView("main", camera, other, rect);
-				final RenderApi before = FacadeMode.set(RenderApi.VULKAN);
-				try {
-					env.renderAhead(vulkan);
-					env.render(1, vulkan, pass);
-					env.renderAfter(1, vulkan, pass);
-				} finally {
-					FacadeMode.set(before);
-				}
-				assertSame(vulkan, spy.drawn.get(1));
-				assertSame(vulkan, spy.ofCamera.get(1));
-				assertNull(spy.ofOther.get(1).projection(), "another camera: no projection, the facade cannot give one");
-				assertSame(vulkan, component.views.get(1));
-				assertEquals(projection, OpenGL.getMatrix(), "the facade was not given the view's projection");
-				// a legacy overload: the view has no projection, the engines and the components read the facade's, as before
+				final SceneView second = new SceneView("main", camera, other, rect);
+				env.renderAhead(second);
+				env.render(1, second, pass);
+				env.renderAfter(1, second, pass);
+				assertSame(second, spy.drawn.get(1));
+				assertSame(second, spy.ofCamera.get(1));
+				assertSame(second, component.views.get(1));
+				// a legacy overload: the view has no projection, so what needs one is not drawn
 				env.render(1, "default", pass);
 				final SceneView legacy = spy.drawn.get(2);
 				assertNotNull(legacy);
 				assertSame(camera, legacy.camera());
 				assertNull(legacy.projection());
-				assertEquals(projection, spy.ofCamera.get(2).projection(), "the facade's projection");
-				assertEquals(projection, component.views.get(2).projection(), "the facade's projection");
+				assertNull(spy.ofCamera.get(2).projection());
+				assertNull(component.views.get(2).projection());
 			}
 		});
 		assertNull(failure, () -> String.valueOf(failure));

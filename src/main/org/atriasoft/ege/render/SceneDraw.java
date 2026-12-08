@@ -20,13 +20,13 @@ import org.slf4j.LoggerFactory;
 /**
  * What the render components of a scene share to draw through gale's render API (lot R4.3c of gale/doc/RENDER_R4.md):
  * the drawers (one per program, shared by every component that draws with it), the set 0 of the view ({@link ViewSet0}: camera,
- * projection in [0, 1], shadows), the shadow data of the view and the textures of the render API of the facade's textures
+ * projection in [0, 1], shadows), the shadow data of the view and the textures of the render API
  * ({@link MipTexture}). One per environment, owned by {@link org.atriasoft.ege.engines.EngineRender}.
  * <p>
  * Life of a frame: {@link #prepare} before the view opens (the dummy shadow map, the levels of the textures: both need the
  * encoder outside any pass; called by the {@code render.prepare} pass of {@link ScenePasses.Phase#AHEAD}), then {@link #begin} when
  * the components of a view draw, {@link #end} after. A view drawn without a {@code renderAhead} has no dummy map: nothing draws
- * through the API for it (the facade does, as before) until a frame prepared it. Rendering thread only.
+ * for it until a frame prepared it. Rendering thread only.
  */
 public final class SceneDraw {
 	private static final Logger LOGGER = LoggerFactory.getLogger(SceneDraw.class);
@@ -98,7 +98,7 @@ public final class SceneDraw {
 
 	/**
 	 * Whether a drawer may draw into the view now: it has a pass with pixels on a device, a projection, and the set 0 is ready.
-	 * @return false when the components draw through the facade this frame
+	 * @return false when the components are not drawn this frame
 	 */
 	public boolean canDraw() {
 		return this.view != null && this.device != null && this.sceneView != null && this.sceneView.projection() != null

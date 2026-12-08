@@ -101,7 +101,7 @@ public class CollisionTestApplication extends GaleApplication {
 			orientation = orientation.normalize();
 			localBox.addComponent(new ComponentStaticMesh(new Uri("RES", "cube-one.obj")));
 			localBox.addComponent(new ComponentTexture(new Uri("DATA", "blocks/dirt.png", "loxelEngine")));
-			localBox.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"),
+			localBox.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basicNative.vert", "loxelEngine"),
 					new Uri("DATA", "basicNative.frag", "loxelEngine")));
 			localBox.addComponent(new ComponentPosition(new Transform3D(Vector3f.ZERO, orientation)));
 			final ComponentPhysics physics2 = new ComponentPhysics();
@@ -117,7 +117,7 @@ public class CollisionTestApplication extends GaleApplication {
 			localBox.addComponent(new ComponentStaticMesh(new Uri("RES", "cube-one.obj")));
 			localBox.addComponent(new ComponentTexture(new Uri("DATA", "blocks/clay.png", "loxelEngine")));
 			localBox.addComponent(new ComponentLight(new Light(new Vector3f(0, 1, 0), Vector3f.ZERO, new Vector3f(0.8f, 0.03f, 0.002f))));
-			localBox.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"), new Uri("DATA", "basicNative.frag", "loxelEngine")));
+			localBox.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basicNative.vert", "loxelEngine"), new Uri("DATA", "basicNative.frag", "loxelEngine")));
 			if (false) {
 				final ComponentPhysics physics2 = new ComponentPhysics();
 				//physics2.setTransform(new Transform3D(new Vector3f(0, 0, 0.90f)));
@@ -137,7 +137,7 @@ public class CollisionTestApplication extends GaleApplication {
 		final Entity gird = new Entity(this.env);
 		gird.addComponent(new ComponentPosition(new Transform3D(Vector3f.ZERO)));
 		gird.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));
-		gird.addComponent(new ComponentRenderColoredStaticMesh(null, null, new Uri("DATA", "wireColorNative.vert", "ege"),
+		gird.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColorNative.vert", "ege"),
 				new Uri("DATA", "wireColorNative.frag", "ege")));
 		this.env.addEntity(gird);
 

@@ -53,7 +53,7 @@ import org.slf4j.LoggerFactory;
  * <p>
  * The projection is converted to a depth in [0, 1] ({@link ClipSpace#zeroToOne}); {@code xyww} in the shader keeps the sky on the
  * far plane in both conventions. A program that does not load (a build without the native shaders), or a pipeline the device
- * refuses, makes {@link #usable} false on that device (reported once): the engine then draws through the facade, when it can.
+ * refuses, makes {@link #usable} false on that device (reported once): the engine then draws no sky.
  * Rendering thread only.
  */
 public final class SkyboxDrawer {
@@ -120,18 +120,18 @@ public final class SkyboxDrawer {
 	private final SetCache cache = new SetCache();
 
 	/**
-	 * The vertices of the unit cube of the sky, for the facade's draw of the same cube.
+	 * The vertices of the unit cube of the sky (for the tests of its geometry).
 	 * @return 8 positions, a copy
 	 */
-	public static float[] cubeVertices() {
+	static float[] cubeVertices() {
 		return SkyboxDrawer.CUBE_VERTICES.clone();
 	}
 
 	/**
-	 * The indices of the unit cube of the sky, for the facade's draw of the same cube.
+	 * The indices of the unit cube of the sky (for the tests of its geometry).
 	 * @return 36 indices, a copy
 	 */
-	public static int[] cubeIndices() {
+	static int[] cubeIndices() {
 		return SkyboxDrawer.CUBE_INDICES.clone();
 	}
 
@@ -139,7 +139,7 @@ public final class SkyboxDrawer {
 	 * Whether the sky can be drawn through the render API on the device of {@code pass}: the objects are made at the first call,
 	 * and again on another device. Nothing is recorded.
 	 * @param pass the pass of the view being drawn, null for none
-	 * @return false when the engine has to draw through the facade (no pass with pixels, a program that does not load, a pipeline
+	 * @return false when the sky cannot be drawn (no pass with pixels, a program that does not load, a pipeline
 	 *         the device refuses)
 	 */
 	public boolean usable(final ViewPass pass) {
@@ -227,8 +227,8 @@ public final class SkyboxDrawer {
 			LOGGER.info("{}: the sky is drawn through the render API", this.program.label());
 			return true;
 		} catch (final RuntimeException e) {
-			// a native program that does not load is a build without the native shaders: the sky is the facade's then
-			LOGGER.warn("The sky cannot be drawn through the render API (a build without the native shaders?), it is drawn through the facade when it can be: {}",
+			// a native program that does not load is a build without the native shaders: no sky then
+			LOGGER.warn("The sky cannot be drawn through the render API (a build without the native shaders?), no sky: {}",
 					e.getMessage());
 			release(current);
 			this.device = current;

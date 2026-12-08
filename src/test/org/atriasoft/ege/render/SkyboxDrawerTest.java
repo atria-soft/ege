@@ -14,9 +14,6 @@ import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
-import org.atriasoft.gale.backend3d.FacadeMode;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.render.BlendState;
 import org.atriasoft.gale.render.CompareFunc;
 import org.atriasoft.gale.render.CullMode;
@@ -100,35 +97,9 @@ class SkyboxDrawerTest {
 	}
 
 	@Test
-	void theStateIsTheOneTheFacadeAppliesToTheSky() {
+	void theStateIsTheOneTheFacadeAppliedToTheSky() {
 		// the state the facade drew the sky with in the scene-check scene (read from the applied GL state with a probe, 3 frames:
-		// blend off, no culling, depth test on, LEQUAL, written, filled): what the facade tracks once the 3D widget turned the depth
-		// test on and the sky asked for LEQUAL
-		final RenderApi before = FacadeMode.set(RenderApi.NONE);
-		final boolean blend;
-		final boolean depthTest;
-		final boolean cullFace;
-		final org.atriasoft.gale.backend3d.CompareFunc depthFunc;
-		final boolean depthMask;
-		final PolygonMode polygon;
-		try {
-			OpenGL.disable(Flag.flag_blend);
-			OpenGL.enable(Flag.flag_depthTest);
-			OpenGL.disable(Flag.flag_cullFace);
-			OpenGL.depthMask(true);
-			OpenGL.polygonMode(PolygonMode.FILL);
-			OpenGL.depthFunc(org.atriasoft.gale.backend3d.CompareFunc.LEQUAL);
-			OpenGL.updateAllFlags();
-			blend = OpenGL.isEnabled(Flag.flag_blend);
-			depthTest = OpenGL.isEnabled(Flag.flag_depthTest);
-			cullFace = OpenGL.isEnabled(Flag.flag_cullFace);
-			depthFunc = OpenGL.getDepthFunc();
-			depthMask = OpenGL.isDepthMask();
-			polygon = OpenGL.getPolygonMode();
-			OpenGL.depthFunc(org.atriasoft.gale.backend3d.CompareFunc.LESS);
-		} finally {
-			FacadeMode.set(before);
-		}
+		// blend off, no culling, depth test on, LEQUAL, written, filled)
 		final NullDevice device = new NullDevice();
 		final SkyboxDrawer drawer = new SkyboxDrawer();
 		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
@@ -136,12 +107,10 @@ class SkyboxDrawerTest {
 		}
 		final PipelineState state = drawer.pipeline().state();
 		assertEquals(Topology.TRIANGLES, state.topology());
-		assertEquals(new DepthState(depthTest, depthMask, CompareFunc.LEQUAL), state.depth(), "the test on, LEQUAL, written");
-		assertEquals(org.atriasoft.gale.backend3d.CompareFunc.LEQUAL, depthFunc);
-		assertEquals(blend ? BlendState.ALPHA : BlendState.OPAQUE, state.blend(), "no blending");
-		assertFalse(cullFace);
+		assertEquals(new DepthState(true, true, CompareFunc.LEQUAL), state.depth(), "the test on, LEQUAL, written");
+		assertEquals(BlendState.OPAQUE, state.blend(), "no blending");
 		assertEquals(CullMode.NONE, state.raster().cull());
-		assertEquals(polygon.name(), state.raster().polygonMode().name(), "filled");
+		assertEquals(org.atriasoft.gale.render.PolygonMode.FILL, state.raster().polygonMode(), "filled");
 		assertEquals(DepthBias.NONE, state.raster().depthBias());
 		assertEquals(1, state.vertexLayout().attributes().size(), "the position stream of the cube");
 		drawer.release();
@@ -212,7 +181,7 @@ class SkyboxDrawerTest {
 	}
 
 	@Test
-	void aProgramThatDoesNotLoadIsTheFacadesWithOneWarning() {
+	void aProgramThatDoesNotLoadDrawsNoSkyWithOneWarning() {
 		// a build without the native shaders: the device refuses the program; the closest thing a test can make is the drawer's own
 		// program registered with a reflection that lacks the Draw block and the cube map
 		final NullDevice device = new NullDevice();
@@ -225,7 +194,7 @@ class SkyboxDrawerTest {
 		logger.addAppender(appender);
 		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 64, 64))) {
 			for (int i = 0; i < 5; i++) {
-				assertFalse(drawer.usable(pass), "the sky is drawn through the facade");
+				assertFalse(drawer.usable(pass), "no sky");
 				assertFalse(drawer.draw(pass, SkyboxDrawerTest.cube(device, "sky" + i), SkyboxDrawerTest.PROJECTION, Matrix4f.IDENTITY));
 			}
 			assertFalse(pass.hasBegun(), "nothing was recorded");
@@ -238,7 +207,7 @@ class SkyboxDrawerTest {
 	}
 
 	@Test
-	void theCubeIsTheOneTheFacadeDrawsAndSeenFromInside() {
+	void theCubeIsSeenFromInside() {
 		final float[] vertices = SkyboxDrawer.cubeVertices();
 		final int[] indices = SkyboxDrawer.cubeIndices();
 		assertEquals(24, vertices.length, "8 vertices of the unit cube");

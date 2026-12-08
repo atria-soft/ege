@@ -16,14 +16,7 @@ public class ComponentStaticMesh extends Component {
 		// TODO check if it is OBJ ...
 		this.mesh = ResourceStaticMeshObj.create(objectFileName);
 	}
-	
-	public void bindForRendering() {
-		if (this.mesh == null) {
-			return;
-		}
-		this.mesh.bindForRendering();
-	}
-	
+
 	public ResourceStaticMesh getMesh() {
 		return this.mesh;
 	}
@@ -33,18 +26,5 @@ public class ComponentStaticMesh extends Component {
 		// TODO Auto-generated method stub
 		return "static-mesh";
 	}
-	
-	public void render() {
-		if (this.mesh == null) {
-			return;
-		}
-		this.mesh.render();
-	}
-	
-	public void unBindForRendering() {
-		if (this.mesh == null) {
-			return;
-		}
-		this.mesh.unBindForRendering();
-	}
+
 }

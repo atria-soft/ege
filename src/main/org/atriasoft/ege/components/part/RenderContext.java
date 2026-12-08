@@ -73,7 +73,7 @@ public class RenderContext {
 	/**
 	 * What the components draw through gale's render API with ({@link org.atriasoft.ege.render.MeshDrawer}): the view being drawn.
 	 * @return the scene, null when the view cannot be drawn through the render API this frame (no pass, no device, nothing
-	 *         prepared: the component then draws through the facade)
+	 *         prepared: the component is then not drawn this frame)
 	 */
 	public SceneDraw getScene() {
 		return this.scene != null && this.scene.canDraw() ? this.scene : null;
@@ -91,7 +91,7 @@ public class RenderContext {
 	 * The view being drawn: its camera and its projection (in [-1, 1]), for a component that draws through the render API
 	 * without the drawers of {@link #getScene()} ({@code ComponentRenderMeshWireframe}).
 	 * @return the view, null outside the draws of a view; its projection is null when there is none to draw with (a legacy
-	 *         overload where the facade cannot run)
+	 *         overload)
 	 */
 	public SceneView getSceneView() {
 		return this.sceneView;

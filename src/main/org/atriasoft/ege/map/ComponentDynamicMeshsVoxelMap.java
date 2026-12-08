@@ -138,12 +138,6 @@ public class ComponentDynamicMeshsVoxelMap extends ComponentDynamicMeshs {
 	}
 
 	@Override
-	public void render(final String name) {
-		//LOGGER.warn("Render : {}", name);
-		super.render(name);
-	}
-
-	@Override
 	public void update(final float timeStep) {
 		LOGGER.warn("update : {}", timeStep);
 		if (!this.chunk.haveChange()) {

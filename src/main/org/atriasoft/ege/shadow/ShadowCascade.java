@@ -37,15 +37,7 @@ public class ShadowCascade {
 	private float debugMaxZ;
 	
 	public ShadowCascade() {}
-	
-	/**
-	 * Initialize GPU resources for this cascade.
-	 * Must be called once before rendering (requires OpenGL context).
-	 */
-	public void init() {
-		this.resources.init();
-	}
-	
+
 	/**
 	 * Configure the depth range for this cascade.
 	 * @param splitNear Near distance from the camera

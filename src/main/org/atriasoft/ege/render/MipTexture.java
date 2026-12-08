@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory;
  * is decoded as that class decodes it (an image without alpha is widened, alpha 255) and the levels are made by
  * {@code generateMipmaps} of the device (the same call as the facade's {@code glGenerateMipmap} on OpenGL). Making the
  * levels needs the encoder of the frame outside any pass: {@link #prepare} is called by the scene passes before the view
- * opens ({@link SceneDraw#prepare}); until then {@link #texture()} is null and the component draws through the facade.
+ * opens ({@link SceneDraw#prepare}); until then {@link #texture()} is null and the component is not drawn.
  * Rendering thread only.
  */
 public final class MipTexture {
@@ -152,7 +152,7 @@ public final class MipTexture {
 				LOGGER.debug("The device cannot make the texture {} with its levels yet: {}", this.uri, e.getMessage());
 			} else {
 				this.reported = true;
-				LOGGER.warn("The device cannot make the texture {} with its levels, it is tried again on the next frame (drawn through the facade until then)",
+				LOGGER.warn("The device cannot make the texture {} with its levels, it is tried again on the next frame (not drawn until then)",
 						this.uri, e);
 			}
 			if (made != null && !made.isDestroyed()) {

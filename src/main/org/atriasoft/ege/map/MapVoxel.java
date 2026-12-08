@@ -72,7 +72,7 @@ public class MapVoxel extends EngineMap {
 		materials.setMaterial("watter", new Material());
 		materials.setMaterial("unbreakable", new Material());
 		tmpEntity.addComponent(materials);
-		tmpEntity.addComponent(new ComponentRenderTexturedMaterialsDynamicMeshs(null, null, MapVoxel.MATERIAL_VERTEX, MapVoxel.MATERIAL_FRAGMENT));
+		tmpEntity.addComponent(new ComponentRenderTexturedMaterialsDynamicMeshs(MapVoxel.MATERIAL_VERTEX, MapVoxel.MATERIAL_FRAGMENT));
 		ComponentPhysics physics = new ComponentPhysics();
 		// the terrain never moves: a dynamic (default) shapeless body would sink under gravity
 		physics.setBodyType(PhysicBodyType.BODY_STATIC);

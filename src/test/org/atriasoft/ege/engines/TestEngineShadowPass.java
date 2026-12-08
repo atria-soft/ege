@@ -40,8 +40,6 @@ import org.atriasoft.etk.math.Transform3D;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.gale.Gale;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.GaleApplication;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.context.WindowContext;
@@ -125,7 +123,6 @@ class TestEngineShadowPass {
 			final List<GpuTexture> first = TestEngineShadowPass.checkDepthPasses(frame.passes(), cascades, resolution);
 			for (int i = 0; i < cascades; i++) {
 				assertSame(first.get(i), shadow.getCascade(0, i).getResources().getDepthTexture(), "the pass draws into the map of its cascade");
-				assertEquals(-1, shadow.getShadowTextureId(i), "no OpenGL name for the receivers of the facade under the null device");
 			}
 
 			// a new resolution: new textures, the old ones destroyed once the frames in flight are over
@@ -249,7 +246,7 @@ class TestEngineShadowPass {
 			final Camera camera = new Camera();
 			shadow.renderMaps(camera, device, frame);
 			assertEquals(1, shadow.getActiveShadowCasterCount(), "the maps are drawn");
-			final ShadowCaster failing = () -> {
+			final ShadowCaster failing = draw -> {
 				throw new IllegalStateException("a caster that fails");
 			};
 			shadow.addShadowCaster(failing);
@@ -269,12 +266,11 @@ class TestEngineShadowPass {
 	 * The casters of the render API (lot R4.3b): the mesh of an entity and a {@link ShadowCaster} that draws through
 	 * {@link ShadowDepthDraw} are recorded into the pass of each cascade, with the pipelines of the depth program (one per
 	 * vertex layout and topology, a depth bias of 1 and 1, no culling, depth test LESS with write, no colour), the light
-	 * matrix of the receivers, depth in [-1, 1] (the depth program converts it after the product, as the facade's viewport
-	 * transform does: a matrix converted on the CPU rounds otherwise), and the transformation as push constants. A caster
-	 * of the facade in the same pass comes after them.
+	 * matrix of the receivers, depth in [-1, 1] (the depth program converts it after the product, as the old facade's viewport
+	 * transform did: a matrix converted on the CPU rounds otherwise), and the transformation as push constants.
 	 */
 	@Test
-	void theCastersOfTheRenderApiAreRecordedWithTheDepthBiasAndThePushConstantsBeforeThoseOfTheFacade() {
+	void theCastersAreRecordedWithTheDepthBiasAndThePushConstants() {
 		final boolean[] checked = { false };
 		final Object[] scene = new Object[2];
 		final List<String> log = new ArrayList<>();
@@ -297,7 +293,6 @@ class TestEngineShadowPass {
 						new BufferDesc("caster", 128, EnumSet.of(BufferUsage.VERTEX), BufferUpdate.DYNAMIC), null);
 				final ApiCaster api = new ApiCaster(positions, log);
 				env.getEngineShadow().addShadowCaster(api);
-				env.getEngineShadow().addShadowCaster(() -> log.add("facade"));
 				scene[0] = env;
 				scene[1] = api;
 				return;
@@ -316,19 +311,19 @@ class TestEngineShadowPass {
 			shadow.renderMaps(new Camera(), device, frame);
 			assertEquals(1, shadow.getActiveShadowCasterCount());
 
-			// per cascade: the entity mesh (indexed, 3 indices), the caster of the render API (4 vertices as lines), then the facade
+			// per cascade: the entity mesh (indexed, 3 indices), the caster of the render API (4 vertices as lines)
 			final List<String> expected = new ArrayList<>();
 			for (int i = 0; i < cascades; i++) {
-				expected.addAll(List.of("pipeline TRIANGLES [0]", "push", "drawIndexed 3", "pipeline LINES [0]", "push", "draw 4", "facade"));
+				expected.addAll(List.of("pipeline TRIANGLES [0]", "push", "drawIndexed 3", "pipeline LINES [0]", "push", "draw 4"));
 			}
-			assertEquals(expected, log, "the casters of the render API first, in the order of the pass, then the facade's");
+			assertEquals(expected, log, "the mesh of the entity, then the casters, in the order of the pass");
 			assertEquals(2, device.pipelineCount() - pipelinesBefore, "a pipeline per layout and topology, shared by the cascades");
 
 			final List<Pipeline> pipelines = frame.pipelines();
 			assertEquals(2 * cascades, pipelines.size());
 			for (final Pipeline pipeline : pipelines) {
 				final PipelineState state = pipeline.state();
-				assertEquals(new DepthBias(1f, 1f, 0f), state.raster().depthBias(), "the facade's polygonOffset(1, 1)");
+				assertEquals(new DepthBias(1f, 1f, 0f), state.raster().depthBias(), "the polygon offset (1, 1) of the old facade");
 				assertEquals(CullMode.NONE, state.raster().cull());
 				assertEquals(PolygonMode.FILL, state.raster().polygonMode());
 				assertEquals(DepthState.LESS_WRITE, state.depth());
@@ -367,7 +362,7 @@ class TestEngineShadowPass {
 		assertTrue(checked[0], "the checks ran");
 	}
 
-	/** What a scene of the tests holds: an entity with an indexed triangle, a caster of the render API, a caster of the facade. */
+	/** What a scene of the tests holds: an entity with an indexed triangle and a caster of the render API. */
 	private record Scene(Environement env, ApiCaster api) {
 	}
 
@@ -398,7 +393,6 @@ class TestEngineShadowPass {
 		final GpuBuffer positions = device.createBuffer(new BufferDesc("caster", 128, EnumSet.of(BufferUsage.VERTEX), BufferUpdate.DYNAMIC), null);
 		final ApiCaster api = new ApiCaster(positions, log);
 		env.getEngineShadow().addShadowCaster(api);
-		env.getEngineShadow().addShadowCaster(() -> log.add("facade"));
 		env.passes();
 		return new Scene(env, api);
 	}
@@ -437,9 +431,9 @@ class TestEngineShadowPass {
 			shadow.renderMaps(new Camera(), refusing, frame);
 			final List<String> expected = new ArrayList<>();
 			for (int i = 0; i < cascades; i++) {
-				expected.addAll(List.of("pipeline TRIANGLES [0]", "push", "drawIndexed 3", "facade"));
+				expected.addAll(List.of("pipeline TRIANGLES [0]", "push", "drawIndexed 3"));
 			}
-			assertEquals(expected, log, "the entity and the facade draw, the caster whose pipeline failed does not");
+			assertEquals(expected, log, "the entity draws, the caster whose pipeline failed does not");
 			assertEquals(1, shadow.getActiveShadowCasterCount(), "the maps are drawn: a caster is missing, not a map");
 			assertEquals(1, attempts[0], "the refusal is remembered for the layout and topology, not tried again by the other cascades");
 			log.clear();
@@ -452,9 +446,9 @@ class TestEngineShadowPass {
 		assertTrue(checked[0], "the checks ran");
 	}
 
-	/** The depth program cannot be loaded (a build without the native shaders): the casters of the facade still draw, nothing of the API. */
+	/** The depth program cannot be loaded (a build without the native shaders): nothing casts, the maps are empty and the receivers still read them. */
 	@Test
-	void whenTheDepthProgramCannotBeLoadedTheCastersOfTheFacadeStillDraw() {
+	void whenTheDepthProgramCannotBeLoadedNothingCastsAShadow() {
 		final boolean[] checked = { false };
 		final Scene[] scene = { null };
 		final List<String> log = new ArrayList<>();
@@ -485,109 +479,10 @@ class TestEngineShadowPass {
 			final long pipelinesBefore = device.pipelineCount();
 			log.clear();
 			shadow.renderMaps(new Camera(), refusing, frame);
-			final List<String> expected = new ArrayList<>();
-			for (int i = 0; i < cascades; i++) {
-				expected.add("facade");
-			}
-			assertEquals(expected, log, "no draw of the render API, the caster of the facade is drawn in every cascade");
+			assertEquals(List.of(), log, "no draw of the render API, and nothing else draws: no caster, no mesh");
 			assertEquals(pipelinesBefore, device.pipelineCount(), "no pipeline without a program");
 			assertEquals(1, shadow.getActiveShadowCasterCount(), "the maps are drawn");
 			assertEquals(1, loads[0], "the failure is remembered for the device, the program is not loaded again by each cascade");
-			shadow.release();
-		});
-		assertNull(failure, () -> "the checks failed: " + failure);
-		assertTrue(checked[0], "the checks ran");
-	}
-
-	/**
-	 * A caster of the facade is registered: the state of the facade is captured before the cascades and given back after them
-	 * (the casters turn the depth test on for their draws, the callers of the facade find it as they left it).
-	 */
-	@Test
-	void theStateOfTheFacadeIsCapturedAndRestoredWhenACasterDrawsThroughIt() {
-		final boolean[] checked = { false };
-		final Scene[] scene = { null };
-		final List<String> log = new ArrayList<>();
-		final List<Boolean> depthInside = new ArrayList<>();
-		final Throwable failure = runHeadless(context -> {
-			if (checked[0]) {
-				return;
-			}
-			final NullDevice device = (NullDevice) context.getRenderDevice();
-			if (scene[0] == null) {
-				scene[0] = makeScene(device, log);
-				scene[0].env().getEngineShadow().addShadowCaster(() -> depthInside.add(OpenGL.isEnabled(Flag.flag_depthTest)));
-				return;
-			}
-			if (context.getFrame().index() < 2) {
-				return;
-			}
-			checked[0] = true;
-			final EngineShadow shadow = scene[0].env().getEngineShadow();
-			final RecordingFrame frame = new RecordingFrame(context.getFrame(), log);
-			OpenGL.disable(Flag.flag_depthTest);
-			shadow.renderMaps(new Camera(), device, frame);
-			assertEquals(shadow.getCascadeCount(), depthInside.size(), "the caster of the facade drew in every cascade");
-			assertFalse(depthInside.contains(false), "the maps draw the casters of the facade with the depth test on");
-			assertFalse(OpenGL.isEnabled(Flag.flag_depthTest), "the depth test is back as the caller left it");
-			OpenGL.enable(Flag.flag_depthTest);
-			shadow.renderMaps(new Camera(), device, frame);
-			assertTrue(OpenGL.isEnabled(Flag.flag_depthTest), "and as the caller left it when it was on");
-			OpenGL.disable(Flag.flag_depthTest);
-			shadow.release();
-		});
-		assertNull(failure, () -> "the checks failed: " + failure);
-		assertTrue(checked[0], "the checks ran");
-	}
-
-	/**
-	 * Nothing draws through the facade (the casters and the meshes are drawn by the render API): its state is not captured, so
-	 * not given back either, which would hand the state of every pass back to it for nothing.
-	 */
-	@Test
-	void theStateOfTheFacadeIsNotCapturedWhenOnlyTheRenderApiDraws() {
-		final boolean[] checked = { false };
-		final Environement[] scene = { null };
-		final Throwable failure = runHeadless(context -> {
-			if (checked[0]) {
-				return;
-			}
-			final NullDevice device = (NullDevice) context.getRenderDevice();
-			if (scene[0] == null) {
-				final Environement env = new Environement();
-				env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
-				env.getCelestialSystem().update(0L);
-				// a caster of the render API that, as a caller of the facade would, leaves the depth test on: a capture would undo it
-				env.getEngineShadow().addShadowCaster(new ShadowCaster() {
-					@Override
-					public boolean drawsThroughRenderApi() {
-						return true;
-					}
-
-					@Override
-					public void renderShadowDepth() {
-					}
-
-					@Override
-					public void renderShadowDepth(final ShadowDepthDraw draw) {
-						OpenGL.enable(Flag.flag_depthTest);
-					}
-				});
-				env.passes();
-				scene[0] = env;
-				return;
-			}
-			if (context.getFrame().index() < 2) {
-				return;
-			}
-			checked[0] = true;
-			final EngineShadow shadow = scene[0].getEngineShadow();
-			final RecordingFrame frame = new RecordingFrame(context.getFrame());
-			OpenGL.disable(Flag.flag_depthTest);
-			shadow.renderMaps(new Camera(), device, frame);
-			assertEquals(1, shadow.getActiveShadowCasterCount(), "the maps are drawn");
-			assertTrue(OpenGL.isEnabled(Flag.flag_depthTest), "what the casters left in the facade is left: nothing was captured to give back");
-			OpenGL.disable(Flag.flag_depthTest);
 			shadow.release();
 		});
 		assertNull(failure, () -> "the checks failed: " + failure);
@@ -683,16 +578,6 @@ class TestEngineShadowPass {
 		ApiCaster(final GpuBuffer buffer, final List<String> log) {
 			this.buffer = buffer;
 			this.log = log;
-		}
-
-		@Override
-		public boolean drawsThroughRenderApi() {
-			return true;
-		}
-
-		@Override
-		public void renderShadowDepth() {
-			this.log.add("the facade contract of a caster of the render API is never called");
 		}
 
 		@Override

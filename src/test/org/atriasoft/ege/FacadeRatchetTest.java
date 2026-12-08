@@ -35,60 +35,12 @@ import org.junit.jupiter.api.Test;
  */
 class FacadeRatchetTest {
 	private static final String SOURCE_FOLDER = "src/main";
-	/**
-	 * Uses of {@code OpenGL.} allowed: debt to remove by lot R4 of gale/doc/RENDER_BACKENDS.md. 166 since dementia's view pass
-	 * and ege's are one, in ege: the 8 uses of the facade the pass of a view makes ({@code clearFacadeView}, the blend function
-	 * and flags given back to the facade after the API drew) came from dementia's, which lost them. 165 since lot R4.3b: the
-	 * meshes of the entities and the casters of the render API draw the shadow maps through gale's render API, the facade is
-	 * only set for the casters that still draw through it (one {@code updateAllFlags} less, in {@code ShadowMapResources}). 160 since
-	 * lot R4.3c: the seven render components draw through the render API and keep the facade as a fallback, whose seven
-	 * {@code updateAllFlags} are one ({@code ComponentRender.flushFacadeFlags}, deprecated with the facade), less the one use of
-	 * {@code SceneView.fromFacade} (the projection the callers give the facade). 158 since lot R4.3d: the sky draws through the
-	 * render API, and the facade's draw it keeps as the fallback reads the projection of {@code SceneView.fromFacade} and the view of
-	 * the camera instead of the facade's two matrices. 145 since lot R4.3f: the thumbnails of the shadow maps and the debug shapes draw
-	 * through the render API with no fallback, so the viewport, the flags and the compare mode of the facade they set are gone. 93 since lot
-	 * R4.3e: the silhouettes and the effects of the post-process draw through the render API (no framebuffer, no state of the facade
-	 * to set and restore around the draws); the two left of the post-process read the viewport of the facade for a legacy view. 62 since
-	 * lot R4.3g: the lab renderer draws through the render API (its flags, depth mask, blend function, program and vertex array calls
-	 * are gone, the vertex buffers are gale's) and the lab view clears and clips each view through the pass; what is left of the lab are
-	 * the calls that give ewol the state it expects (the matrix stack, the viewport and scissor the pass reads under OpenGL, the depth
-	 * test and the blend function of the widgets drawn after). 61 since lot R4.3h: the wireframe component draws with the view of
-	 * the environment (its projection and its camera), not the facade's matrix stack; the environment gives the view it is handed to
-	 * the facade (projection and camera) only where the facade runs. 34 since lot R4.2g: the view pass no longer reads where the facade
-	 * draws (the rectangle and the target of the view come from ewol's frame) and no longer gives the facade its blend function and flags
-	 * back (gale's tracker does), and the lab view draws no longer through the facade at all; what is left of the 3D widget is the state
-	 * the map editors' {@code onDrawScene} expects (the projection, the viewport, the depth test). 28 since lot R4.2h: dementia's views are
-	 * drawn through the render API alone, nothing calls {@code ViewPass.clearFacadeView} (the clear of a view through the facade) any more. 32 since the review
-	 * of lot R4.2h: {@code FacadeDepth} (4 uses) turns the depth test of the facade on around the fallbacks of the components and of the sky, which no
-	 * caller does for them any more. 26 since lot R4.6f: the 3D widget draws nothing through the facade, its block ({@code push},
-	 * the projection, the viewport, the depth test, {@code pop}: 6 uses) is gone.
-	 */
-	private static final int OPENGL_CEILING = 26;
-	/**
-	 * Uses of {@code GlInterop.} allowed: the OpenGL name of each shadow map, read once per texture by
-	 * {@code ShadowMapResources} for every receiver of the facade (pilot 1 of R4, gale/doc/RENDER_API.md section 8); where
-	 * the facade draws the view, read by {@code ViewPass} when its pass begins under OpenGL (pilot 4: the wireframe of the
-	 * map editors drawn through the render API in the facade's view; dementia's views use the same class since the two passes
-	 * were merged, so dementia has none of its own). 1 since lot R4.2g: the view is placed by ewol's frame, not read from the facade; only the shadow maps are left.
-	 */
-	private static final int GL_INTEROP_CEILING = 1;
-	/**
-	 * Hidden legacy uses allowed (see the class comment): 71 since lot R4.2g (the 3D widget and the lab view lose their imports of {@code gale.backend3d}), 73 measured since lot R4.3h (the import of {@code OpenGL} of the wireframe
-	 * component goes), 74 since lot R4.3g (the lab renderer: its two legacy programs, their by-name
-	 * uniforms and its imports of {@code gale.backend3d} go), 106 measured since lot R4.3e (the three programs of the post-process, their
-	 * by-name uniforms and the imports of {@code gale.backend3d} of its resources go), 143 since lot R4.3f (the programs, the quad and the by-name uniforms of
-	 * the thumbnails go, and the 3 uses of {@code ResourceColored3DObject} with them: none is left in ege), 151 since lot R4.3d (the facade's sky no longer sets the sampler
-	 * uniform of its cube, 0 by default: one {@code uniformInt} and one {@code getUniform} less), 153 since lot R4.3c (the imports of {@code OpenGL} of the seven
-	 * render components went with their {@code updateAllFlags}; 160 before), 160 measured (161 before lot R4.3b, which drew the meshes of the
-	 * entities without the by-name uniforms of the depth program of the facade) with the pattern of loader3d's ratchet (49 imports of
-	 * {@code gale.backend3d}, 3 uses of {@code ResourceColored3DObject}, 109 by-name calls: {@code uniform*}, {@code setTexture*},
-	 * {@code getUniform}, {@code checkIdValidity}, in the files that name a {@code ResourceProgram}), debt that lots R4.3b to R4.3g
-	 * remove file by file. It was 115 with the first pattern of lot R4.3a, which missed {@code setTexture1}, {@code setTexture2D*}
-	 * and {@code getUniform} and a space before the parenthesis. 70 since the import of {@code OpenGL} {@code ViewPass} kept is gone with
-	 * {@code clearFacadeView}. 72 since the review of lot R4.2h ({@code FacadeDepth} imports {@code OpenGL} and {@code OpenGL.Flag}). 70 since lot R4.6f: the 3D widget no longer imports
-	 * {@code OpenGL} and {@code OpenGL.Flag}.
-	 */
-	private static final int HIDDEN_CEILING = 70;
+	/** Uses of {@code OpenGL.} allowed: none since lot R4.6g (the fallbacks of the components, the sky and the shadow casters on the facade are gone; the 3D widget's block went with R4.6f). */
+	private static final int OPENGL_CEILING = 0;
+	/** Uses of {@code GlInterop.} allowed: none since lot R4.6g (the OpenGL name of the shadow maps was read for the receivers of the facade). */
+	private static final int GL_INTEROP_CEILING = 0;
+	/** Hidden legacy uses allowed (see the class comment): none since lot R4.6g (ege has no legacy program, no by-name uniform, no import of {@code gale.backend3d}). */
+	private static final int HIDDEN_CEILING = 0;
 
 	/** An import statement: the names it brings in are not uses, only the code that follows is. */
 	private static final Pattern IMPORT = Pattern.compile("\\bimport\\s[^;]*;");

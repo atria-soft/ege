@@ -77,14 +77,14 @@ public class LightTestApplication extends GaleApplication {
 		localLight.addComponent(new ComponentTexture(new Uri("RES", "grass.png")));
 		localLight.addComponent(new ComponentLight(
 				new Light(new Color(0.0f, 2.0f, 0.0f), new Vector3f(0, 0, 0), new Vector3f(0.8f, 0.01f, 0.002f))));
-		localLight.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"),
+		localLight.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basicNative.vert", "loxelEngine"),
 				new Uri("DATA", "basicNative.frag", "loxelEngine")));
 		this.env.addEntity(localLight);
 
 		final Entity gird = new Entity(this.env);
 		gird.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0, 0))));
 		gird.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));
-		gird.addComponent(new ComponentRenderColoredStaticMesh(null, null, new Uri("DATA", "wireColorNative.vert", "ege"),
+		gird.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColorNative.vert", "ege"),
 				new Uri("DATA", "wireColorNative.frag", "ege")));
 		this.env.addEntity(gird);
 
@@ -95,9 +95,9 @@ public class LightTestApplication extends GaleApplication {
 		basicTree.addComponent(new ComponentMaterial(this.materialCube));
 		basicTree.addComponent(new ComponentStaticMesh(new Uri("RES", "cube.obj")));
 		basicTree.addComponent(new ComponentTexture(new Uri("RES", "mud.png")));
-		//basicTree.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"), new Uri("DATA", "basicNative.frag", "loxelEngine")));
+		//basicTree.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basicNative.vert", "loxelEngine"), new Uri("DATA", "basicNative.frag", "loxelEngine")));
 		basicTree.addComponent(
-				new ComponentRenderTexturedMaterialsStaticMesh(null, null, new Uri("DATA", "basicMaterialNative.vert", "loxelEngine"),
+				new ComponentRenderTexturedMaterialsStaticMesh(new Uri("DATA", "basicMaterialNative.vert", "loxelEngine"),
 						new Uri("DATA", "basicMaterialNative.frag", "loxelEngine")));
 		this.env.addEntity(basicTree);
 
@@ -108,8 +108,7 @@ public class LightTestApplication extends GaleApplication {
 				superGrass.addComponent(new ComponentMaterial(new Material()));
 				superGrass.addComponent(new ComponentStaticMesh(new Uri("RES", "cube-one.obj")));
 				superGrass.addComponent(new ComponentTexture(new Uri("RES", "dirt.png")));
-				superGrass.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(null, null,
-						new Uri("DATA", "basicMaterialNative.vert", "loxelEngine"),
+				superGrass.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(new Uri("DATA", "basicMaterialNative.vert", "loxelEngine"),
 						new Uri("DATA", "basicMaterialNative.frag", "loxelEngine")));
 				this.env.addEntity(superGrass);
 			}

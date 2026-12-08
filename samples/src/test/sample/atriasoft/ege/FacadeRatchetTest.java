@@ -25,9 +25,8 @@ import org.junit.jupiter.api.Test;
  * one of ege (the module's {@code FacadeRatchetTest}): the uses of {@code OpenGL.} and of {@code GlInterop.} in the code of the
  * samples (comments, strings and import lines left out; a method reference {@code OpenGL::x} counts like a call), and the hidden
  * legacy uses (the imports of {@code org.atriasoft.gale.backend3d}, the by-name uniform API of {@code ResourceProgram} and
- * {@code ResourceColored3DObject}). Three more counters close what a sample could still do to keep a legacy path (lot R4.3i review):
- * the legacy render constructors (a {@code ComponentRender...} built with two Uris, or with four whose legacy pair is not
- * {@code null}: both give the component a fallback on the facade), the legacy program calls ({@code ResourceProgram.create},
+ * {@code ResourceColored3DObject}). Two more counters close what a sample could still do to keep a legacy path (lot R4.3i review):
+ * the legacy program calls ({@code ResourceProgram.create},
  * {@code use()}, {@code sendAttribute}), and the shaders of the samples' sources and resources whose first line is not
  * {@code #version 450} (a sample shader is native). The samples draw through the frame graph of ege and gale's render API, so every
  * ceiling is 0: a sample that draws through the facade again fails here. A static import of a member of either class (or of all
@@ -41,8 +40,6 @@ class FacadeRatchetTest {
 	private static final int GL_INTEROP_CEILING = 0;
 	/** Hidden legacy uses allowed: none since lot R4.3i (the debug squares of the collision and loxel samples are deleted, the shadow test draws its lines with {@code ShapeRenderer}). */
 	private static final int HIDDEN_CEILING = 0;
-	/** Legacy render constructors allowed: none (a component built with a legacy program can fall back to the facade). */
-	private static final int LEGACY_CONSTRUCTOR_CEILING = 0;
 	/** Legacy program calls allowed: none. */
 	private static final int LEGACY_PROGRAM_CEILING = 0;
 	/** Shaders that are not {@code #version 450} allowed: none. */
@@ -68,8 +65,6 @@ class FacadeRatchetTest {
 	/** The facade's debug drawer. */
 	private static final Pattern COLORED_3D_OBJECT = Pattern.compile("(?<![\\w$])ResourceColored3DObject(?![\\w$])");
 
-	/** A component of the render engine being built: {@code new ComponentRenderTexturedStaticMesh(}, whatever it is named after Render. */
-	private static final Pattern RENDER_CONSTRUCTOR = Pattern.compile("(?<![\\w$])new\\s+Component\\w*Render\\w*\\s*\\(");
 	/** {@code ResourceProgram.create(} or {@code ResourceProgram::create}. */
 	private static final Pattern PROGRAM_CREATE = Pattern.compile("(?<![\\w$])ResourceProgram\\s*(?:\\.|::)\\s*create(?![\\w$])");
 	/** {@code .use()} and {@code .sendAttribute...(} of a program (in a file that names a {@code ResourceProgram}). */
@@ -165,53 +160,6 @@ class FacadeRatchetTest {
 		return hidden;
 	}
 
-	/**
-	 * The arguments of a call, split at the commas that are neither inside a nested parenthesis, bracket nor brace.
-	 * @param code the code, strings and comments already blanked
-	 * @param open the index just after the opening parenthesis
-	 * @return the arguments, trimmed (none for {@code ()})
-	 */
-	static List<String> arguments(final String code, final int open) {
-		final List<String> arguments = new ArrayList<>();
-		int depth = 0;
-		int start = open;
-		for (int i = open; i < code.length(); i++) {
-			final char c = code.charAt(i);
-			if (c == '(' || c == '[' || c == '{') {
-				depth++;
-			} else if (c == ')' || c == ']' || c == '}') {
-				if (depth == 0) {
-					final String last = code.substring(start, i).trim();
-					if (!last.isEmpty() || !arguments.isEmpty()) {
-						arguments.add(last);
-					}
-					return arguments;
-				}
-				depth--;
-			} else if (c == ',' && depth == 0) {
-				arguments.add(code.substring(start, i).trim());
-				start = i + 1;
-			}
-		}
-		return arguments;
-	}
-
-	/**
-	 * The legacy render constructors of a source: a component of the render engine built with two arguments (the legacy pair of
-	 * Uris), or with four whose legacy pair (the first two) is not {@code null}.
-	 */
-	static int legacyConstructors(final String body) {
-		int count = 0;
-		final Matcher matcher = FacadeRatchetTest.RENDER_CONSTRUCTOR.matcher(body);
-		while (matcher.find()) {
-			final List<String> arguments = FacadeRatchetTest.arguments(body, matcher.end());
-			if (arguments.size() == 2 || arguments.size() == 4 && !("null".equals(arguments.get(0)) && "null".equals(arguments.get(1)))) {
-				count++;
-			}
-		}
-		return count;
-	}
-
 	/** The legacy program calls of a source (imports left out): {@code ResourceProgram.create}, then {@code use()} and {@code sendAttribute}. */
 	static int legacyProgram(final String body) {
 		int count = FacadeRatchetTest.count(FacadeRatchetTest.PROGRAM_CREATE, body);
@@ -256,7 +204,6 @@ class FacadeRatchetTest {
 		final Map<String, Integer> openGlUses = new TreeMap<>();
 		final Map<String, Integer> glInteropUses = new TreeMap<>();
 		final Map<String, Integer> hiddenUses = new TreeMap<>();
-		final Map<String, Integer> constructorUses = new TreeMap<>();
 		final Map<String, Integer> programUses = new TreeMap<>();
 		int files = 0;
 		try (Stream<Path> walk = Files.walk(root)) {
@@ -271,7 +218,6 @@ class FacadeRatchetTest {
 				openGlUses.merge(relative, FacadeRatchetTest.count(openGl, body), Integer::sum);
 				glInteropUses.merge(relative, FacadeRatchetTest.count(glInterop, body), Integer::sum);
 				hiddenUses.merge(relative, FacadeRatchetTest.hidden(code, body), Integer::sum);
-				constructorUses.merge(relative, FacadeRatchetTest.legacyConstructors(body), Integer::sum);
 				programUses.merge(relative, FacadeRatchetTest.legacyProgram(body), Integer::sum);
 			}
 		}
@@ -280,7 +226,6 @@ class FacadeRatchetTest {
 		openGlUses.values().removeIf(count -> count == 0);
 		glInteropUses.values().removeIf(count -> count == 0);
 		hiddenUses.values().removeIf(count -> count == 0);
-		constructorUses.values().removeIf(count -> count == 0);
 		programUses.values().removeIf(count -> count == 0);
 		final List<String> errors = new ArrayList<>();
 		if (!staticImports.isEmpty()) {
@@ -290,8 +235,6 @@ class FacadeRatchetTest {
 		FacadeRatchetTest.check("GlInterop.", FacadeRatchetTest.GL_INTEROP_CEILING, glInteropUses, errors);
 		FacadeRatchetTest.check("hidden legacy (backend3d imports, by-name uniforms, ResourceColored3DObject)", FacadeRatchetTest.HIDDEN_CEILING,
 				hiddenUses, errors);
-		FacadeRatchetTest.check("legacy render constructors (two Uris, or four with a legacy pair that is not null)",
-				FacadeRatchetTest.LEGACY_CONSTRUCTOR_CEILING, constructorUses, errors);
 		FacadeRatchetTest.check("legacy program calls (ResourceProgram.create, use(), sendAttribute)", FacadeRatchetTest.LEGACY_PROGRAM_CEILING,
 				programUses, errors);
 		FacadeRatchetTest.check("shaders whose first line is not '#version 450'", FacadeRatchetTest.LEGACY_SHADER_CEILING, shaderUses, errors);
@@ -351,19 +294,6 @@ class FacadeRatchetTest {
 		final String code = FacadeRatchetTest.code(source);
 		final String body = FacadeRatchetTest.IMPORT.matcher(code).replaceAll(" ");
 		assertEquals(2, FacadeRatchetTest.hidden(code, body), "the two calls on a getter of a program; the material's setTexture is not a program's");
-	}
-
-	@Test
-	void theLegacyRenderConstructorsAreFound() {
-		final String source = "class A { void f() {"
-				+ " e.add(new ComponentRenderTexturedStaticMesh(new Uri(\"DATA\", \"a.vert\"), new Uri(\"DATA\", \"a.frag\")));"
-				+ " e.add(new ComponentRenderMeshPalette(\n v, f));"
-				+ " e.add(new ComponentRenderColoredStaticMesh(null, null, new Uri(\"DATA\", \"n.vert\"), new Uri(\"DATA\", \"n.frag\")));"
-				+ " e.add(new ComponentRenderTexturedMaterialsStaticMesh(legacyV, legacyF, nativeV, nativeF));"
-				+ " e.add(new ComponentRenderTexturedMaterialsStaticMesh(null, legacyF, nativeV, nativeF));"
-				+ " e.add(new ComponentRenderMeshWireframe(renderer)); e.add(new ComponentPosition(t, u)); } }";
-		assertEquals(4, FacadeRatchetTest.legacyConstructors(FacadeRatchetTest.code(source)),
-				"two Uris (twice) and two four-Uri calls with a legacy stage; not (null, null, ...), not one argument, not another component");
 	}
 
 	@Test

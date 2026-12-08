@@ -2,7 +2,6 @@ package org.atriasoft.ege.components;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 
 import org.atriasoft.ege.Component;
 import org.atriasoft.ege.Light;
@@ -11,25 +10,20 @@ import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.engines.EngineLight;
 import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.ege.render.DrawExtras;
-import org.atriasoft.ege.render.FacadeDepth;
 import org.atriasoft.ege.render.MaterialSets;
 import org.atriasoft.ege.render.MeshDrawer;
 import org.atriasoft.ege.render.SceneDraw;
-import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.etk.Uri;
-import org.atriasoft.gale.backend3d.OpenGL;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public abstract class ComponentRender extends Component {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ComponentRender.class);
-	/** The API the unusable facade was last reported for (one warning for all the components), null while it is usable. */
-	private static final AtomicReference<String> WARNED_FACADE = new AtomicReference<>();
 	private boolean propertyDebugNormal = false;
 	/** The program of the render API (native, or the legacy one drawn by the OpenGL device), null for a component that has none. */
 	private Uri apiVertex;
 	private Uri apiFragment;
-	private boolean warnedNoFallback;
+	private boolean warnedNotDrawn;
 	/** What the engine of the scene draws with, set while the component belongs to it (null before). */
 	private SceneDraw attached;
 	/** The sets 1 of the component ({@link #materialSets}), given back with it. */
@@ -51,8 +45,8 @@ public abstract class ComponentRender extends Component {
 	public void update(final float timeStep) {}
 
 	/**
-	 * Say which program the render API draws this component with (lot R4.3c: a native program, or the legacy one on the OpenGL
-	 * device). A component that never says it draws through the facade, as before.
+	 * Say which program the render API draws this component with: a native program, or the legacy one on the OpenGL device.
+	 * A component that never says it is not drawn (one warning).
 	 * @param vertex the vertex stage
 	 * @param fragment the fragment stage
 	 */
@@ -129,16 +123,24 @@ public abstract class ComponentRender extends Component {
 	/**
 	 * The drawer of the render API for this frame.
 	 * @param context the context of the view being drawn
-	 * @return the drawer, null when the component draws through the facade this frame (no pass of the render API, nothing prepared,
-	 *         a program that cannot be drawn that way)
+	 * @return the drawer, null when the component is not drawn this frame (no pass of the render API, nothing prepared, a program
+	 *         that cannot be drawn that way: one warning for the component in the last case)
 	 */
 	protected final MeshDrawer apiDrawer(final RenderContext context) {
 		final SceneDraw scene = context.getScene();
-		if (scene == null || this.apiVertex == null) {
+		if (scene == null) {
+			return null;
+		}
+		if (this.apiVertex == null) {
+			warnNotDrawn("it has no program");
 			return null;
 		}
 		final MeshDrawer drawer = scene.drawer(this.apiVertex, this.apiFragment);
-		return drawer.usable(scene, this.drawExtras) ? drawer : null;
+		if (drawer.usable(scene, this.drawExtras)) {
+			return drawer;
+		}
+		warnNotDrawn("its program cannot be drawn through the render API");
+		return null;
 	}
 
 	/**
@@ -153,57 +155,13 @@ public abstract class ComponentRender extends Component {
 	}
 
 	/**
-	 * What every draw of the facade does before its mesh: the state flags are updated asynchronously, so they have to be flushed
-	 * before drawing. The one place of the components that touches the facade for it (goes with lot R4.6).
-	 * @deprecated the facade goes with lot R4.6
+	 * Report that the component is not drawn: a program the render API cannot draw is not drawn by anything else (once per component).
+	 * @param why what keeps it from being drawn
 	 */
-	@Deprecated
-	protected static void flushFacadeFlags() {
-		OpenGL.updateAllFlags();
-	}
-
-	/**
-	 * Run the draw of a facade fallback with the depth test on, and the facade's state back after it ({@link FacadeDepth}): the
-	 * views drawn through the render API do not leave it on, and a component drawn through the facade without it shows through
-	 * the walls.
-	 * @param draw the draw through the facade
-	 * @deprecated the facade goes with lot R4.6
-	 */
-	@Deprecated
-	protected static void drawThroughFacade(final Runnable draw) {
-		try (FacadeDepth depth = FacadeDepth.on()) {
-			draw.run();
-		}
-	}
-
-	/**
-	 * Whether this component may draw through the facade now: it is the fallback when the render API cannot draw it this frame, and
-	 * under an API the facade cannot run on (Vulkan: every entry throws) there is none. The component is then not drawn this
-	 * frame, with one warning for all the components (lot R4.3h moves the callers' views to the API).
-	 * @param what the component, for the warning
-	 * @return false when the component must not touch the facade
-	 */
-	@SuppressWarnings("deprecation")
-	protected static boolean facadeUsable(final String what) {
-		if (SceneView.facadeUsable()) {
-			WARNED_FACADE.set(null);
-			return true;
-		}
-		if (WARNED_FACADE.getAndSet(what) == null) {
-			LOGGER.warn("{}: the render API cannot draw it this frame and the facade cannot run under this render API: not drawn (reported once for"
-					+ " all the components)", what);
-		}
-		return false;
-	}
-
-	/**
-	 * Report that a component has no legacy program to fall back on (once per component).
-	 * @param what the component
-	 */
-	protected final void warnNoFallback(final String what) {
-		if (!this.warnedNoFallback) {
-			this.warnedNoFallback = true;
-			ComponentRender.LOGGER.warn("{}: its native program cannot be drawn through the render API and it has no legacy program: not drawn", what);
+	private void warnNotDrawn(final String why) {
+		if (!this.warnedNotDrawn) {
+			this.warnedNotDrawn = true;
+			ComponentRender.LOGGER.warn("{}: not drawn, {}", getClass().getSimpleName(), why);
 		}
 	}
 }

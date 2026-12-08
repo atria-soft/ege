@@ -89,7 +89,7 @@ public class LoxelApplicationPerso extends GaleApplication {
 			localBox.addComponent(new ComponentTexture(new Uri("DATA", "blocks/clay.png", "loxelEngine")));
 			localBox.addComponent(new ComponentLight(
 					new Light(new Color(0.0f, 1.0f, 0.0f), new Vector3f(0, 0, 0), new Vector3f(0.8f, 0.03f, 0.002f))));
-			localBox.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"),
+			localBox.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basicNative.vert", "loxelEngine"),
 					new Uri("DATA", "basicNative.frag", "loxelEngine")));
 			localBox.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 3, 0))));
 			final ComponentPhysics physics2 = new ComponentPhysics();
@@ -104,7 +104,7 @@ public class LoxelApplicationPerso extends GaleApplication {
 			localBox.addComponent(new ComponentTexture(new Uri("DATA", "blocks/clay.png", "loxelEngine")));
 			localBox.addComponent(new ComponentLight(
 					new Light(new Color(0.0f, 1.0f, 0.0f), new Vector3f(0, 0, 0), new Vector3f(0.8f, 0.03f, 0.002f))));
-			localBox.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"),
+			localBox.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basicNative.vert", "loxelEngine"),
 					new Uri("DATA", "basicNative.frag", "loxelEngine")));
 			localBox.addComponent(new ComponentPosition(new Transform3D(new Vector3f(1.1f, 1.0f, 5.1f),
 					Quaternion.fromEulerAngles(new Vector3f(0.15f, 0.95f, 0.3f)))));
@@ -120,7 +120,7 @@ public class LoxelApplicationPerso extends GaleApplication {
 			localBox.addComponent(new ComponentTexture(new Uri("DATA", "blocks/clay.png", "loxelEngine")));
 			localBox.addComponent(new ComponentLight(
 					new Light(new Color(0.0f, 1.0f, 0.0f), new Vector3f(0, 0, 0), new Vector3f(0.8f, 0.03f, 0.002f))));
-			localBox.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "loxelEngine"),
+			localBox.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basicNative.vert", "loxelEngine"),
 					new Uri("DATA", "basicNative.frag", "loxelEngine")));
 			localBox.addComponent(new ComponentPosition(new Transform3D(new Vector3f(1.8f, 4, 5.8f),
 					Quaternion.fromEulerAngles(new Vector3f(0.15f, 0.95f, 0.3f)))));
@@ -145,7 +145,7 @@ public class LoxelApplicationPerso extends GaleApplication {
 		final Entity gird = new Entity(this.env);
 		gird.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0, 0))));
 		gird.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));
-		gird.addComponent(new ComponentRenderColoredStaticMesh(null, null, new Uri("DATA", "wireColorNative.vert", "ege"),
+		gird.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColorNative.vert", "ege"),
 				new Uri("DATA", "wireColorNative.frag", "ege")));
 		this.env.addEntity(gird);
 
@@ -160,7 +160,7 @@ public class LoxelApplicationPerso extends GaleApplication {
 			player.addComponent(new ComponentStaticMesh(new Uri("RES", "person.obj")));
 			player.addComponent(new ComponentTexture(new Uri("RES", "playerTexture.png")));
 			player.addComponent(
-					new ComponentRenderTexturedMaterialsStaticMesh(null, null, new Uri("DATA", "basicMaterialNative.vert", "loxelEngine"),
+					new ComponentRenderTexturedMaterialsStaticMesh(new Uri("DATA", "basicMaterialNative.vert", "loxelEngine"),
 							new Uri("DATA", "basicMaterialNative.frag", "loxelEngine")));
 			final ComponentPhysics physics = new ComponentPhysics();
 			// moved by the camera controller: kinematic, so the simulation never overwrites its position

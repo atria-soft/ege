@@ -139,8 +139,7 @@ public class ShadowScene extends Ege3DSceneWidget {
 		ground.addComponent(new ComponentStaticMesh(new Uri("DATA", "ground.obj")));
 		ground.addComponent(new ComponentTexture(new Uri("DATA", "dirt.png")));
 		ground.addComponent(new ComponentMaterial(new Material()));
-		ground.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(null, null,
-				shadowVert, shadowFrag));
+		ground.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(shadowVert, shadowFrag));
 		this.env.addEntity(ground);
 
 		// --- Cubes ---
@@ -211,8 +210,7 @@ public class ShadowScene extends Ege3DSceneWidget {
 		cube.addComponent(new ComponentStaticMesh(new Uri("DATA", "cube-one.obj")));
 		cube.addComponent(new ComponentTexture(new Uri("DATA", "grass.png")));
 		cube.addComponent(new ComponentMaterial(new Material()));
-		cube.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(null, null,
-				vertShader, fragShader));
+		cube.addComponent(new ComponentRenderTexturedMaterialsStaticMesh(vertShader, fragShader));
 		this.env.addEntity(cube);
 	}
 
@@ -225,7 +223,7 @@ public class ShadowScene extends Ege3DSceneWidget {
 		tree.addComponent(new ComponentPosition(new Transform3D(position)));
 		tree.addComponent(new ComponentMesh(new Uri("DATA", emfFile)));
 		tree.addComponent(new ComponentTexturePalette(new Uri("DATA", emfFile)));
-		tree.addComponent(new ComponentRenderMeshPalette(null, null, vertShader, fragShader));
+		tree.addComponent(new ComponentRenderMeshPalette(vertShader, fragShader));
 		this.env.addEntity(tree);
 	}
 
@@ -239,7 +237,7 @@ public class ShadowScene extends Ege3DSceneWidget {
 		lamp.addComponent(new ComponentPosition(new Transform3D(position)));
 		lamp.addComponent(new ComponentMesh(meshUri));
 		lamp.addComponent(new ComponentTexturePalette(meshUri));
-		lamp.addComponent(new ComponentRenderMeshPalette(null, null, vertShader, fragShader));
+		lamp.addComponent(new ComponentRenderMeshPalette(vertShader, fragShader));
 		// Auto-load lights from the .emf file
 		final List<ComponentLight> lights = new ArrayList<>();
 		final ResourceMesh resourceMesh = ResourceMesh.create(meshUri);

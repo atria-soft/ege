@@ -85,7 +85,7 @@ public class ComponentRenderMeshWireframe extends ComponentRender {
 		final Transform3D transform = this.position.getTransform();
 		final EngineLight engineLight = context.getEngineLight();
 		final Light[] lights = engineLight != null ? engineLight.getNearest(transform.getPosition()) : null;
-		this.renderer.draw(view, staticMesh.getVertexArray(), staticMesh.getMode(), scene.projection(), scene.camera().getConvertionMatrix(),
+		this.renderer.draw(view, staticMesh.getVertexArray(), staticMesh.getTopology(), scene.projection(), scene.camera().getConvertionMatrix(),
 				transform.getOpenGLMatrix(), lights);
 	}
 }

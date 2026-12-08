@@ -22,6 +22,7 @@ import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.GaleApplication;
+import org.atriasoft.gale.backend3d.FacadeMode;
 import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.context.GaleContext;
@@ -150,9 +151,9 @@ final class ViewShapesCheckApplication extends GaleApplication {
 		}
 	}
 
-	@SuppressWarnings("deprecation")
+	/** Whether the facade runs (OpenGL): the comparison with its shapes is made there only. It goes with the facade (R4.6h). */
 	private static boolean isFacadeUsable() {
-		return SceneView.facadeUsable();
+		return FacadeMode.isUsable();
 	}
 
 	/** One frame, as {@code Ege3DSceneWidget.onDraw} draws one: the facade given the projection, the terrain by the API, then the overlay. */

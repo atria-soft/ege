@@ -10,7 +10,7 @@ import org.atriasoft.gale.render.UniformRef;
  * The lights of one draw, written into the {@code Draw} block (set 2) of a program: {@code in_lights[8]}, the struct
  * {@code Light} of {@code ege:lights.glsl} (80 bytes in std140). Each name is resolved once through the reflection of the
  * program ({@link DrawBinder#ref}); a member the program does not declare (a legacy shader without {@code radius}) is
- * ignored (the {@code range} of a program that has only {@code radius}, as well). The values are those {@code LightRender} gives the facade's uniforms: a light the entity does not have has no
+ * ignored (the {@code range} of a program that has only {@code radius}, as well). The values are those the old facade's {@code LightRender} gave its uniforms: a light the entity does not have has no
  * colour, no direction and an attenuation of 1. Rendering thread only.
  */
 public final class LightBlock {

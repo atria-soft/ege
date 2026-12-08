@@ -54,7 +54,7 @@ public class S1Application extends GaleApplication {
 		final Entity gird = new Entity(this.env);
 		gird.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0, 0))));
 		gird.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(5)));
-		gird.addComponent(new ComponentRenderColoredStaticMesh(null, null, new Uri("DATA", "wireColorNative.vert", "ege"),
+		gird.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColorNative.vert", "ege"),
 				new Uri("DATA", "wireColorNative.frag", "ege")));
 		this.env.addEntity(gird);
 
@@ -63,7 +63,7 @@ public class S1Application extends GaleApplication {
 		basicTree.addComponent(this.objectPosition);
 		basicTree.addComponent(new ComponentStaticMesh(new Uri("RES", "cube.obj")));
 		basicTree.addComponent(new ComponentTexture(new Uri("DATA", "blocks/dirt.png", "loxelEngine")));
-		basicTree.addComponent(new ComponentRenderTexturedStaticMesh(null, null, new Uri("DATA", "basicNative.vert", "sample"),
+		basicTree.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basicNative.vert", "sample"),
 				new Uri("DATA", "basicNative.frag", "sample")));
 		this.env.addEntity(basicTree);
 

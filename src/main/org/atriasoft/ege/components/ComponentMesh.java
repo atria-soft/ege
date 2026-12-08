@@ -17,13 +17,6 @@ public class ComponentMesh extends Component {
 		this.mesh = externalMesh;
 	}
 
-	public void bindForRendering() {
-		if (this.mesh == null) {
-			return;
-		}
-		this.mesh.bindForRendering();
-	}
-	
 	public ResourceStaticMesh getMesh() {
 		return this.mesh;
 	}
@@ -33,24 +26,5 @@ public class ComponentMesh extends Component {
 		// TODO Auto-generated method stub
 		return "mesh";
 	}
-	
-	public void render() {
-		if (this.mesh == null) {
-			return;
-		}
-		this.mesh.render();
-	}
-	public void renderArrays() {
-		if (this.mesh == null) {
-			return;
-		}
-		this.mesh.renderArrays();
-	}
-	
-	public void unBindForRendering() {
-		if (this.mesh == null) {
-			return;
-		}
-		this.mesh.unBindForRendering();
-	}
+
 }

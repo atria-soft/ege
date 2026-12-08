@@ -2,7 +2,6 @@ package org.atriasoft.ege.components;
 
 import java.awt.image.BufferedImage;
 
-
 import org.atriasoft.ege.Component;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.gale.render.GpuTexture;
@@ -54,19 +53,10 @@ public class ComponentTexturePalette extends Component {
 		return this.texture.samplerDesc();
 	}
 
-	public void bindForRendering() {
-		this.texture.bindForRendering(0);
-		
-	}
-	
 	@Override
 	public String getType() {
 		// TODO Auto-generated method stub
 		return "texture";
 	}
-	
-	public void unBindForRendering() {
-		this.texture.unBindForRendering();
-	}
-	
+
 }

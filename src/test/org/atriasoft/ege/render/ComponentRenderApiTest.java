@@ -18,11 +18,9 @@ import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
-import org.atriasoft.gale.backend3d.FacadeMode;
 import org.atriasoft.gale.render.CullMode;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.PixelRect;
-import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.SamplerDesc;
 import org.atriasoft.gale.render.nil.NullDevice;
 import org.atriasoft.loader3d.resources.MeshDraw;
@@ -46,7 +44,7 @@ class ComponentRenderApiTest {
 		private final Uri file;
 		private final MaterialSets sets = materialSets();
 		private final MeshDraw mesh;
-		int facadeDraws;
+		int skipped;
 		int apiDraws;
 
 		Probe(final Uri file, final MeshDraw mesh) {
@@ -64,8 +62,8 @@ class ComponentRenderApiTest {
 		public void render(final RenderContext context) {
 			if (throughApi(context)) {
 				this.apiDraws++;
-			} else if (facadeUsable("Probe")) {
-				this.facadeDraws++;
+			} else {
+				this.skipped++;
 			}
 		}
 
@@ -134,26 +132,26 @@ class ComponentRenderApiTest {
 		engine.componentAdd(added);
 		ComponentRenderApiTest.frame(device, engine, true, added);
 		assertEquals(1, added.apiDraws, "frame 1 draws through the render API");
-		assertEquals(0, added.facadeDraws);
+		assertEquals(0, added.skipped);
 		assertEquals(1, device.drawCalls());
 	}
 
 	@Test
-	void aTextureNobodyAskedForFallsBackToTheFacadeForOneFrame(@TempDir final Path folder) throws IOException {
+	void aTextureNobodyAskedForIsNotDrawnForOneFrame(@TempDir final Path folder) throws IOException {
 		final NullDevice device = MeshDrawerTest.device(MeshDrawerTest.litProgram("in_textureBase"));
 		final EngineRender engine = new EngineRender(null);
 		// not added to the engine: nothing asked for its texture before the first frame
 		final Probe late = new Probe(ComponentRenderApiTest.png(folder, "late.png"), MeshDrawerTest.mesh(device, false));
 		ComponentRenderApiTest.frame(device, engine, true, late);
 		assertEquals(0, late.apiDraws);
-		assertEquals(1, late.facadeDraws, "the facade draws this frame, the render asked for the texture");
+		assertEquals(1, late.skipped, "not drawn this frame, the render asked for the texture");
 		ComponentRenderApiTest.frame(device, engine, true, late);
 		assertEquals(1, late.apiDraws, "the next frame draws through the API");
-		assertEquals(1, late.facadeDraws);
+		assertEquals(1, late.skipped);
 	}
 
 	@Test
-	void aFacadeThatCannotRunIsNeverTheFallback(@TempDir final Path folder) throws IOException {
+	void aTextureNotMadeYetIsNotDrawnAndWarnsNothing(@TempDir final Path folder) throws IOException {
 		final NullDevice device = MeshDrawerTest.device(MeshDrawerTest.litProgram("in_textureBase"));
 		final EngineRender engine = new EngineRender(null);
 		final Probe probe = new Probe(ComponentRenderApiTest.png(folder, "v.png"), MeshDrawerTest.mesh(device, false));
@@ -161,26 +159,19 @@ class ComponentRenderApiTest {
 		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
 		appender.start();
 		logger.addAppender(appender);
-		final RenderApi before = FacadeMode.set(RenderApi.VULKAN);
 		try {
-			// no renderAhead: the texture is not made, the API cannot draw: under OpenGL the facade would
+			// no renderAhead: the texture is not made, the API cannot draw
 			for (int i = 0; i < 4; i++) {
 				ComponentRenderApiTest.frame(device, engine, false, probe);
 			}
-			assertEquals(0, probe.facadeDraws, "no call of the facade under an API it cannot run on");
 			assertEquals(0, probe.apiDraws);
-			final long warnings = appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count();
-			assertEquals(1, warnings, "one warning, not one per frame and component");
+			assertEquals(4, probe.skipped);
+			assertEquals(0, appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count(), "a texture on its way is no warning");
 		} finally {
-			FacadeMode.set(before);
 			logger.detachAppender(appender);
 		}
-		// the facade is back (OpenGL): the same component falls back to it as before
-		ComponentRenderApiTest.frame(device, engine, false, probe);
-		assertEquals(1, probe.facadeDraws);
 		assertNotNull(engine.getSceneDraw());
 		assertNull(engine.getSceneDraw().view());
-		assertTrue(FacadeMode.isUsable());
 	}
 
 	@Test

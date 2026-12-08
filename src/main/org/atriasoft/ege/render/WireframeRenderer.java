@@ -8,7 +8,6 @@ import org.atriasoft.etk.Color;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
-import org.atriasoft.gale.backend3d.OpenGL.RenderMode;
 import org.atriasoft.gale.render.BlendState;
 import org.atriasoft.gale.render.CullMode;
 import org.atriasoft.gale.render.DepthBias;
@@ -44,7 +43,7 @@ import org.slf4j.LoggerFactory;
  * The program is a legacy one of the caller, drawn by the OpenGL device as it is (RENDER_API.md section 5.4): its loose
  * uniforms are the Draw block (set 2), of which this writes {@code in_matrixProjection} (made [0, 1],
  * {@link ClipSpace#zeroToOne}), {@code in_matrixView}, {@code in_matrixTransformation} and, when the program has them,
- * the members of {@code in_lights[8]} as ege's {@code LightRender} does; its vertex inputs read the streams of a
+ * the members of {@code in_lights[8]} as ege's {@link LightBlock} does; its vertex inputs read the streams of a
  * {@link ResourceVirtualArrayObject} (0 position, 1 texture coordinate, 2 normal, 3 colour), at their locations.
  * <p>
  * Two kinds:
@@ -65,11 +64,11 @@ public final class WireframeRenderer {
 	private static final Logger LOGGER = LoggerFactory.getLogger(WireframeRenderer.class);
 	/** The streams of a {@link ResourceVirtualArrayObject}: locations 0 to 3. */
 	private static final int STREAMS = 4;
-	/** The lights of ege's programs ({@code LightRender}). */
+	/** The lights of ege's programs ({@link LightBlock}). */
 	private static final int LIGHTS = 8;
 	/** The facade's {@code polygonOffset(-1, -1)}: the lines of the overlay one unit and one slope closer to the eye. */
 	static final DepthBias OVERLAY_BIAS = new DepthBias(-1f, -1f, 0f);
-	/** What {@code LightRender} gives a light the entity does not have: no colour, an attenuation of 1. */
+	/** What {@link LightBlock} gives a light the entity does not have: no colour, an attenuation of 1. */
 	private static final Vector3f NO_ATTENUATION = new Vector3f(1, 0, 0);
 
 	private final Uri vertexShader;
@@ -129,13 +128,13 @@ public final class WireframeRenderer {
 	 * yet, its primitives are not points, lines or triangles, or the program cannot be drawn.
 	 * @param view the pass of the view being drawn
 	 * @param mesh the streams of the mesh (drawn from its first vertex, {@link ResourceVirtualArrayObject#getVertexCount()} of them)
-	 * @param mode how the vertices make primitives
+	 * @param topology how the vertices make primitives (null: not drawn, one warning)
 	 * @param projection the projection of the view, in [-1, 1] as the facade's
 	 * @param camera the view matrix
 	 * @param transform the place of the mesh in the world
 	 * @param lights the lights near the mesh (8 at most, null entries for none), null for none
 	 */
-	public void draw(final ViewPass view, final ResourceVirtualArrayObject mesh, final RenderMode mode, final Matrix4f projection,
+	public void draw(final ViewPass view, final ResourceVirtualArrayObject mesh, final Topology topology, final Matrix4f projection,
 			final Matrix4f camera, final Matrix4f transform, final Light[] lights) {
 		if (mesh == null) {
 			return;
@@ -144,23 +143,22 @@ public final class WireframeRenderer {
 		for (int location = 0; location < WireframeRenderer.STREAMS; location++) {
 			streams[location] = mesh.getStreamBuffer(location);
 		}
-		draw(view, streams, mesh.getVertexCount(), mode, projection, camera, transform, lights);
+		draw(view, streams, mesh.getVertexCount(), topology, projection, camera, transform, lights);
 	}
 
 	/**
-	 * {@link #draw(ViewPass, ResourceVirtualArrayObject, RenderMode, Matrix4f, Matrix4f, Matrix4f, Light[])} from the
+	 * {@link #draw(ViewPass, ResourceVirtualArrayObject, Topology, Matrix4f, Matrix4f, Matrix4f, Light[])} from the
 	 * buffers of the streams, by location (null for a stream without data).
 	 */
-	void draw(final ViewPass view, final GpuBuffer[] streams, final int vertexCount, final RenderMode mode, final Matrix4f projection,
+	void draw(final ViewPass view, final GpuBuffer[] streams, final int vertexCount, final Topology topology, final Matrix4f projection,
 			final Matrix4f camera, final Matrix4f transform, final Light[] lights) {
 		if (view == null || vertexCount <= 0 || view.isEmpty()) {
 			return;
 		}
-		final Topology topology = WireframeRenderer.topology(mode);
 		if (topology == null) {
 			if (!this.warnedTopology) {
 				this.warnedTopology = true;
-				LOGGER.warn("{}: a mesh of {} is not drawn (points, lines and triangles only)", this.label, mode);
+				LOGGER.warn("{}: a mesh without a topology is not drawn", this.label);
 			}
 			return;
 		}
@@ -269,22 +267,6 @@ public final class WireframeRenderer {
 				this.values.set(this.lightRadius[i], 0f);
 			}
 		}
-	}
-
-	/** The topology of a mode of the facade, null for the ones the render API has not (loop, quads, polygon). */
-	static Topology topology(final RenderMode mode) {
-		if (mode == null) {
-			return null;
-		}
-		return switch (mode) {
-			case POINT -> Topology.POINTS;
-			case LINE -> Topology.LINES;
-			case LINE_STRIP -> Topology.LINE_STRIP;
-			case TRIANGLE -> Topology.TRIANGLES;
-			case TRIANGLE_STRIP -> Topology.TRIANGLE_STRIP;
-			case TRIANGLE_FAN -> Topology.TRIANGLE_FAN;
-			default -> null;
-		};
 	}
 
 	/** The objects on {@code current}, made again when the device changed; false when the program cannot be drawn there. */

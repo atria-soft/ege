@@ -31,7 +31,6 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.ewol.event.EventEntry;
 import org.atriasoft.ewol.event.EventInput;
 import org.atriasoft.ewol.event.EventTime;
-import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.key.KeyKeyboard;
 import org.atriasoft.gale.key.KeySpecial;
 import org.atriasoft.gale.key.KeyStatus;
@@ -448,20 +447,18 @@ public class Environement {
 
 	/**
 	 * The view an engine draws for {@code camera}: the one {@link #render(long, SceneView, ViewPass)} is drawing, when it is of
-	 * that camera and has a projection; otherwise the view of the facade's matrix stack (the legacy overloads, and an engine a
-	 * caller calls directly inside its own pass, as dementia's insets do: {@link SceneView#fromFacade}, OpenGL only, without
-	 * projection where the facade cannot run).
-	 * @param name the name of the view when it is the facade's
+	 * that camera and has a projection; otherwise a view without projection ({@link SceneView#legacy}: the legacy overloads, and an
+	 * engine a caller calls directly outside a view), which draws nothing that needs one.
+	 * @param name the name of the view when it has none
 	 * @param camera the camera the engine draws for
 	 * @return the view, whose projection is null when there is none to draw with
 	 */
-	@SuppressWarnings("deprecation")
 	public SceneView viewOf(final String name, final Camera camera) {
 		final SceneView view = this.sceneView;
 		if (view != null && view.camera() == camera && view.projection() != null) {
 			return view;
 		}
-		return SceneView.fromFacade(name, camera);
+		return SceneView.legacy(name, camera);
 	}
 
 	/**
@@ -579,11 +576,8 @@ public class Environement {
 
 	/**
 	 * Draw the environment for {@code view}, inside the pass of gale's render API of the view, as
-	 * {@link #render(long, String, ViewPass)} does, with the projection of the view instead of the facade's matrix stack: the
-	 * engines take the view given (its camera, its projection in [-1, 1], its rectangle), which runs where the facade cannot
-	 * (Vulkan). Under a facade that runs (OpenGL, null) the camera and the projection of the view are also put into its matrix
-	 * stack (the top of it: the caller pushes and pops around the view), for the legacy components and the facade's fallbacks
-	 * (the GL bridge, until lots R4.4 to R4.6).
+	 * {@link #render(long, String, ViewPass)} does, with the projection of the view: the engines take the view given (its
+	 * camera, its projection in [-1, 1], its rectangle), whatever the backend.
 	 *
 	 * @param deltaMilli time since the last render
 	 * @param view the view: its name, camera, projection and rectangle
@@ -622,7 +616,6 @@ public class Environement {
 	}
 
 	private void renderView(final long deltaMilli, final SceneView view, final ViewPass given, final RenderOptions options) {
-		Environement.bridgeToFacade(view);
 		final ViewPass pass = given != null ? given : ViewPass.current();
 		// a view drawn while another one is (an inset drawn from a component): the outer one is the view again afterwards
 		final ViewPass outerPass = this.viewPass;
@@ -638,22 +631,6 @@ public class Environement {
 			this.sceneView = outerView;
 			this.renderOptions = outerOptions;
 		}
-	}
-
-	/**
-	 * The GL bridge: under a facade that runs (OpenGL, null), the camera of the view and its projection, when it has one, go to
-	 * the facade's matrix stack, where the legacy components ({@code TransformRender}) and the facade's fallbacks read them.
-	 * Nothing where the facade cannot run (Vulkan). Goes with the facade (lots R4.4 to R4.6).
-	 */
-	@SuppressWarnings("deprecation")
-	private static void bridgeToFacade(final SceneView view) {
-		if (!SceneView.facadeUsable()) {
-			return;
-		}
-		if (view.projection() != null) {
-			OpenGL.setMatrix(view.projection());
-		}
-		OpenGL.setCameraMatrix(view.camera().getConvertionMatrix());
 	}
 
 	/**

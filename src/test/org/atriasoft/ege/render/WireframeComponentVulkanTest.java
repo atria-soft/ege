@@ -28,7 +28,6 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.GaleApplication;
-import org.atriasoft.gale.backend3d.FacadeMode;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.context.WindowContext;
 import org.atriasoft.gale.render.BindingKind;
@@ -36,7 +35,6 @@ import org.atriasoft.gale.render.BindingLayout;
 import org.atriasoft.gale.render.BlockLayout;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.ProgramReflection;
-import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.SetLayout;
 import org.atriasoft.gale.render.ShaderDialect;
 import org.atriasoft.gale.render.Topology;
@@ -59,10 +57,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
 /**
- * {@link ComponentRenderMeshWireframe} where the facade cannot run (Vulkan, lot R4.3h): it takes the projection and the camera
- * of the view its context gives it ({@link RenderContext#getSceneView()}), never the facade's stack (which throws there), and
- * a view it cannot draw (no pass, no projection) is said once per cause, not once per frame. A headless gale on the null device,
- * {@link FacadeMode} set to Vulkan around the draws.
+ * {@link ComponentRenderMeshWireframe}: it takes the projection and the camera of the view its context gives it
+ * ({@link RenderContext#getSceneView()}), and a view it cannot draw (no pass, no projection) is said once per cause, not once
+ * per frame. A headless gale on the null device.
  */
 class WireframeComponentVulkanTest {
 	private static final Uri VERTEX = new Uri("DATA", "wireframeComponentTest.vert");
@@ -119,7 +116,7 @@ class WireframeComponentVulkanTest {
 	}
 
 	@Test
-	void whereTheFacadeCannotRunTheMatricesAreThoseOfTheViewOfTheContext() throws ReflectiveOperationException {
+	void theMatricesAreThoseOfTheViewOfTheContext() throws ReflectiveOperationException {
 		WireframeComponentVulkanTest.resetWarnings();
 		final int[] checked = { 0 };
 		final ComponentPosition position = new ComponentPosition(new Transform3D(new Vector3f(1.0f, 2.0f, 3.0f)));
@@ -143,7 +140,6 @@ class WireframeComponentVulkanTest {
 			final Matrix4f projection = Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f);
 			final Matrix4f other = Matrix4f.createMatrixPerspective(0.7f, 1.0f, 1.0f, 90f);
 			final RenderContext render = new RenderContext(null, null);
-			final RenderApi before = FacadeMode.set(RenderApi.VULKAN);
 			try (ViewPass pass = ViewPass.open(device, context.getFrame(), rect)) {
 				render.setViewPass(pass);
 				final long drawsBefore = device.drawCalls();
@@ -165,8 +161,6 @@ class WireframeComponentVulkanTest {
 				assertFalse(Arrays.equals(first.getConvertionMatrix().asArrayTransposed(), WireframeComponentVulkanTest.written(renderer, "in_matrixView")));
 				assertEquals(2L, device.drawCalls() - drawsBefore, "one draw for each view");
 				checked[0]++;
-			} finally {
-				FacadeMode.set(before);
 			}
 		});
 		assertNull(failure, () -> String.valueOf(failure));
@@ -195,22 +189,19 @@ class WireframeComponentVulkanTest {
 				final PixelRect rect = new PixelRect(0, 0, 64, 64);
 				final RenderContext render = new RenderContext(null, null);
 				final long drawsBefore = device.drawCalls();
-				final RenderApi before = FacadeMode.set(RenderApi.VULKAN);
 				try (ViewPass pass = ViewPass.open(device, context.getFrame(), rect)) {
 					// a view that opened no pass (Environement.render without a ViewPass)
 					render.setViewPass(null);
 					render.setSceneView(new SceneView("main", new Camera(), Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f), rect));
 					component.render(render);
-					// a pass, and a view without a projection: the legacy overload where the facade cannot give one
+					// a pass, and a view without a projection: the legacy overload
 					render.setViewPass(pass);
-					render.setSceneView(SceneView.fromFacade("legacy", new Camera()));
+					render.setSceneView(SceneView.legacy("legacy", new Camera()));
 					assertNull(render.getSceneView().projection(), "nothing to draw with");
 					component.render(render);
 					// and no view at all
 					render.setSceneView(null);
 					component.render(render);
-				} finally {
-					FacadeMode.set(before);
 				}
 				assertEquals(0L, device.drawCalls() - drawsBefore, "nothing is drawn without a pass or a projection");
 				frames[0]++;

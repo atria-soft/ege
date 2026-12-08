@@ -90,8 +90,7 @@ public class SkyboxSampleApplication extends GaleApplication {
 		final Entity grid = new Entity(this.env);
 		grid.addComponent(new ComponentPosition(new Transform3D(new Vector3f(0, 0, 0))));
 		grid.addComponent(new ComponentStaticMesh(MeshGenerator.createGrid(10)));
-		grid.addComponent(new ComponentRenderColoredStaticMesh(null, null,
-				new Uri("DATA", "wireColorNative.vert", "ege"),
+		grid.addComponent(new ComponentRenderColoredStaticMesh(new Uri("DATA", "wireColorNative.vert", "ege"),
 				new Uri("DATA", "wireColorNative.frag", "ege")));
 		this.env.addEntity(grid);
 
@@ -121,8 +120,7 @@ public class SkyboxSampleApplication extends GaleApplication {
 		cube.addComponent(new ComponentPosition(new Transform3D(position)));
 		cube.addComponent(new ComponentStaticMesh(new Uri("RES", "cube.obj")));
 		cube.addComponent(new ComponentTexture(new Uri("DATA", "blocks/dirt.png", "loxelEngine")));
-		cube.addComponent(new ComponentRenderTexturedStaticMesh(null, null,
-				new Uri("DATA", "basicNative.vert", "sample"),
+		cube.addComponent(new ComponentRenderTexturedStaticMesh(new Uri("DATA", "basicNative.vert", "sample"),
 				new Uri("DATA", "basicNative.frag", "sample")));
 		this.env.addEntity(cube);
 	}

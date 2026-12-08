@@ -217,16 +217,6 @@ final class LabRenderer {
 	/** What casts into the depth passes of the shadow engine: through the render API. */
 	private final class Caster implements ShadowCaster {
 		@Override
-		public boolean drawsThroughRenderApi() {
-			return true;
-		}
-
-		@Override
-		public void renderShadowDepth() {
-			// the contract of the facade: not used
-		}
-
-		@Override
 		public void renderShadowDepth(final ShadowDepthDraw draw) {
 			castShadows(draw);
 		}

@@ -30,7 +30,6 @@ import org.atriasoft.ege.render.TargetSize;
 import org.atriasoft.ege.render.TargetSpec;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.etk.math.Matrix4f;
-import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.RenderTarget;
@@ -207,18 +206,11 @@ public class EnginePostProcess extends Engine {
 	}
 
 	/**
-	 * The size of the view the silhouettes are drawn for: the rectangle of the view when it is known, else the facade's viewport
-	 * (the callers of the legacy {@code renderAhead} set it before, as {@code Ege3DSceneWidget} does; lot R4.3h gives the view its
-	 * own). Null when there is none: a view of no pixel, or no facade to ask.
+	 * The size of the view the silhouettes are drawn for: the rectangle of the view. Null when there is none (a view of no
+	 * pixel, or one that does not know it).
 	 */
 	private static PixelRect sizeOf(final SceneView view) {
-		if (view.viewport() != null) {
-			return view.viewport();
-		}
-		if (!SceneView.facadeUsable()) {
-			return null;
-		}
-		return new PixelRect(0, 0, (int) OpenGL.getViewportSize().x(), (int) OpenGL.getViewportSize().y());
+		return view.viewport();
 	}
 
 	/** The silhouettes of the entities that have effects, drawn ahead of the view into the targets of the pool. */
@@ -245,8 +237,7 @@ public class EnginePostProcess extends Engine {
 		if (size == null || size.width() <= 0 || size.height() <= 0) {
 			return;
 		}
-		final Matrix4f projection = context.view().projection() != null ? context.view().projection()
-				: SceneView.fromFacade(viewName, context.camera()).projection();
+		final Matrix4f projection = context.view().projection();
 		if (projection == null) {
 			if (firstWarning(Problem.NO_PROJECTION, viewName)) {
 				LOGGER.warn("The silhouettes of the post-process need the projection of the view {} and there is none: no effect", viewName);

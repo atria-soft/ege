@@ -19,7 +19,6 @@ import javax.imageio.ImageIO;
 import org.atriasoft.ege.Ege;
 import org.atriasoft.ege.Engine;
 import org.atriasoft.ege.Component;
-import org.atriasoft.ege.render.FacadeDepth;
 import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ScenePasses;
 import org.atriasoft.ege.Environement;
@@ -31,14 +30,10 @@ import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.GaleApplication;
-import org.atriasoft.gale.backend3d.FacadeMode;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.context.WindowContext;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.PixelRect;
-import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.nil.NullBackendProvider;
 import org.atriasoft.gale.render.nil.NullDevice;
 import org.atriasoft.gale.window.headless.HeadlessWindow;
@@ -87,10 +82,12 @@ class TestEngineSkyboxPass {
 			}
 			final long drawsBefore = device.drawCalls();
 			final long passesBefore = device.passCount();
-			OpenGL.setMatrix(Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f));
-			env[0].renderAhead("default");
-			try (ViewPass view = ViewPass.open(context.getRenderDevice(), context.getFrame(), new PixelRect(0, 0, 64, 64))) {
-				env[0].render(20, "default", view);
+			final PixelRect rect = new PixelRect(0, 0, 64, 64);
+			final SceneView sceneView = new SceneView("default", env[0].getCamera("default"),
+					Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f), rect);
+			env[0].renderAhead(sceneView);
+			try (ViewPass view = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
+				env[0].render(20, sceneView, view);
 			}
 			draws.add(device.drawCalls() - drawsBefore);
 			passes.add(device.passCount() - passesBefore);
@@ -106,47 +103,8 @@ class TestEngineSkyboxPass {
 		assertEquals(1L, passes.get(last), "one pass, the view's");
 	}
 
-	/** The sky the render API cannot draw (no pass of the view is open) goes through the facade, with the depth test on, and gives it back. */
 	@Test
-	void theFacadeFallbackOfTheSkyIsDepthTested(@TempDir final Path folder) throws IOException {
-		final SkyboxConfig config = TestEngineSkyboxPass.sky(folder);
-		final Environement[] env = { null };
-		final boolean[] checked = { false };
-		final Throwable failure = TestEngineSkyboxPass.runHeadless(context -> {
-			if (env[0] == null) {
-				env[0] = new Environement();
-				env[0].addCamera("default", new Camera());
-				env[0].setSkybox(config);
-			}
-			env[0].renderAhead("default");
-			final RenderApi before = FacadeMode.set(RenderApi.NONE);
-			final boolean was = OpenGL.isEnabled(Flag.flag_depthTest);
-			try {
-				OpenGL.disable(Flag.flag_depthTest);
-				final long draws = FacadeDepth.draws();
-				final long turned = FacadeDepth.turnedOn();
-				env[0].getEngineSkybox().render(20, env[0].getCamera("default"));
-				if (FacadeDepth.draws() == draws) {
-					return;
-				}
-				checked[0] = true;
-				assertEquals(draws + 1, FacadeDepth.draws(), "the sky is one depth-tested draw of the facade");
-				assertEquals(turned + 1, FacadeDepth.turnedOn(), "the depth test was off: the fallback turned it on");
-				assertFalse(OpenGL.isEnabled(Flag.flag_depthTest), "and gave it back");
-			} finally {
-				OpenGL.disable(Flag.flag_depthTest);
-				if (was) {
-					OpenGL.enable(Flag.flag_depthTest);
-				}
-				FacadeMode.set(before);
-			}
-		});
-		assertNull(failure);
-		assertTrue(checked[0], "a frame drew the sky through the facade");
-	}
-
-	@Test
-	void whereTheFacadeCannotRunASkyTheRenderApiCannotDrawIsNotDrawnWithOneWarning(@TempDir final Path folder) throws IOException {
+	void aSkyTheRenderApiCannotDrawIsNotDrawnWithOneWarning(@TempDir final Path folder) throws IOException {
 		final SkyboxConfig config = TestEngineSkyboxPass.sky(folder);
 		final Logger logger = (Logger) LoggerFactory.getLogger(EngineSkybox.class);
 		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -164,13 +122,8 @@ class TestEngineSkyboxPass {
 				final NullDevice device = (NullDevice) context.getRenderDevice();
 				env[0].renderAhead("default");
 				final long drawsBefore = device.drawCalls();
-				final RenderApi before = FacadeMode.set(RenderApi.VULKAN);
-				try {
-					// no pass of the view is open: the render API cannot draw it, the facade would throw (it is not called)
-					env[0].getEngineSkybox().render(20, env[0].getCamera("default"));
-				} finally {
-					FacadeMode.set(before);
-				}
+				// no pass of the view is open: the render API cannot draw it
+				env[0].getEngineSkybox().render(20, env[0].getCamera("default"));
 				assertEquals(0L, device.drawCalls() - drawsBefore, "nothing is drawn");
 			});
 		} finally {
@@ -235,16 +188,9 @@ class TestEngineSkyboxPass {
 				final SceneView view = new SceneView("default", env[0].getCamera("default"),
 						Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f), rect);
 				final long drawsBefore = device.drawCalls();
-				// only around the frame of the scene: gale's own loop still uses the facade between the frames (the cube asked
-				// for here is sent by the update of its resources, through the device)
-				final RenderApi before = FacadeMode.set(RenderApi.VULKAN);
-				try {
-					env[0].renderAhead(view);
-					try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
-						env[0].render(20, view, pass);
-					}
-				} finally {
-					FacadeMode.set(before);
+				env[0].renderAhead(view);
+				try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), rect)) {
+					env[0].render(20, view, pass);
 				}
 				draws.add(device.drawCalls() - drawsBefore);
 			});

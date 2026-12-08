@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +20,6 @@ import org.atriasoft.ege.components.ComponentMesh;
 import org.atriasoft.ege.components.ComponentPosition;
 import org.atriasoft.ege.components.ComponentRenderMeshWireframe;
 import org.atriasoft.ege.components.ComponentStaticMesh;
-import org.atriasoft.ege.shadow.ShadowMapResources;
 import org.atriasoft.etk.Color;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
@@ -30,7 +28,6 @@ import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.GaleApplication;
-import org.atriasoft.gale.backend3d.FacadeMode;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.context.WindowContext;
 import org.atriasoft.gale.render.BindingKind;
@@ -38,7 +35,6 @@ import org.atriasoft.gale.render.BindingLayout;
 import org.atriasoft.gale.render.BlockLayout;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.ProgramReflection;
-import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.SetLayout;
 import org.atriasoft.gale.render.ShaderDialect;
 import org.atriasoft.gale.render.Topology;
@@ -59,10 +55,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
 /**
- * The shadows and a wireframe where the facade cannot run (Vulkan, lot R4.3h), over several frames of a whole environment on the
- * null device: a caster of the facade is skipped, not drawn and not thrown at (the facade throws there), and said once, not once
- * per cascade and frame; the meshes of the entities still cast through the render API; a wireframe entity draws into the pass of
- * the view with the view the caller gave. {@link FacadeMode} is set to Vulkan around the draws of the scene.
+ * The shadows and a wireframe over several frames of a whole environment on the null device, with a program of the legacy dialect
+ * (the editors'): the meshes of the entities cast through the render API, the same number of draws in each frame, with no
+ * warning; a wireframe entity draws into the pass of the view with the view the caller gave.
  */
 class EngineShadowVulkanTest {
 	private static final Uri VERTEX = new Uri("DATA", "shadowVulkanTest.vert");
@@ -84,16 +79,12 @@ class EngineShadowVulkanTest {
 	}
 
 	@Test
-	void aCasterOfTheFacadeIsSkippedWithOneWarningWhileTheMeshesCastAndTheWireframeDraws() throws ReflectiveOperationException {
-		final Field flag = ShadowMapResources.class.getDeclaredField("warnedNoFacade");
-		flag.setAccessible(true);
-		flag.setBoolean(null, false);
+	void theMeshesCastAndTheWireframeDrawsWithNoWarning() {
 		final Logger logger = (Logger) LoggerFactory.getLogger("org.atriasoft.ege");
 		final ListAppender<ILoggingEvent> appender = new ListAppender<>();
 		appender.start();
 		logger.addAppender(appender);
 		final Environement[] scene = { null };
-		final int[] facadeCalls = { 0 };
 		final List<Long> draws = new ArrayList<>();
 		final Throwable failure;
 		try {
@@ -120,8 +111,6 @@ class EngineShadowVulkanTest {
 					});
 					wire.addComponent(new ComponentRenderMeshWireframe(new WireframeRenderer(VERTEX, FRAGMENT, false)));
 					env.addEntity(wire);
-					// a caster of the facade (the default contract of a lambda): the facade cannot draw it
-					env.getEngineShadow().addShadowCaster(() -> facadeCalls[0]++);
 					env.passes();
 					scene[0] = env;
 					// the buffers of the meshes are sent by the update of the resources between the frames: drawn from the next one
@@ -131,26 +120,19 @@ class EngineShadowVulkanTest {
 				final PixelRect rect = new PixelRect(0, 0, 64, 64);
 				final SceneView view = new SceneView("default", env.getCamera("default"), Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f), rect);
 				final long drawsBefore = device.drawCalls();
-				final RenderApi before = FacadeMode.set(RenderApi.VULKAN);
-				try {
-					env.renderAhead(view);
-					try (ViewPass pass = ViewPass.open(device, context.getFrame(), rect)) {
-						env.render(20, view, pass);
-					}
-					env.renderAfter(20, view, null);
-				} finally {
-					FacadeMode.set(before);
+				env.renderAhead(view);
+				try (ViewPass pass = ViewPass.open(device, context.getFrame(), rect)) {
+					env.render(20, view, pass);
 				}
+				env.renderAfter(20, view, null);
 				draws.add(device.drawCalls() - drawsBefore);
 			});
 		} finally {
 			logger.detachAppender(appender);
 		}
 		assertNull(failure, () -> String.valueOf(failure));
-		assertEquals(0, facadeCalls[0], "the caster of the facade is never drawn where the facade cannot run");
 		final List<ILoggingEvent> warnings = appender.list.stream().filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)).toList();
-		assertEquals(1, warnings.size(), () -> "one warning, for the caster of the facade, not one per cascade and frame: " + warnings);
-		assertTrue(warnings.get(0).getFormattedMessage().contains("facade cannot run"), warnings.get(0).getFormattedMessage());
+		assertEquals(0, warnings.size(), () -> "no warning: " + warnings);
 		// the shadow passes draw the two meshes in each cascade through the render API, the view's pass the wireframe: once the
 		// buffers of the meshes are sent, the same number of draws every frame
 		final int cascades = scene[0].getEngineShadow().getCascadeCount();

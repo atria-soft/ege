@@ -61,10 +61,10 @@ import org.slf4j.LoggerFactory;
  * scene-check scenes and in the editors); a pipeline per vertex layout, topology and
  * culling, made at the first draw.
  * <p>
- * <b>When it does not draw</b> ({@link #draw} returns false, the component draws through the facade as before): a program that
+ * <b>When it does not draw</b> ({@link #draw} returns false, the component is not drawn this frame): a program that
  * does not load (a build without the native shaders: one warning), a program whose uniforms or samplers ege does not write (the
  * legacy {@code lampPalette} of dementia, as long as its owner gives no {@link DrawExtras} naming them: its block of lights and
- * ambiance is sent to the facade's program by the game; one info), a mesh without a stream the program reads, a pipeline the device refuses (reported once per layout and topology), a
+ * ambiance the game sends itself; one info), a mesh without a stream the program reads, a pipeline the device refuses (reported once per layout and topology), a
  * texture not made yet. Nothing is recorded in that case. Rendering thread only.
  */
 public final class MeshDrawer {
@@ -232,7 +232,7 @@ public final class MeshDrawer {
 	/**
 	 * Whether this drawer can draw into the view now (a cheap test, before a component prepares what a draw needs).
 	 * @param scene the view being drawn
-	 * @return false when the components that use this program draw through the facade
+	 * @return false when the components that use this program are not drawn
 	 */
 	public boolean usable(final SceneDraw scene) {
 		return usable(scene, MeshDrawer.NO_EXTRAS);
@@ -242,14 +242,14 @@ public final class MeshDrawer {
 	 * Whether this drawer can draw into the view now, for a caller that writes uniforms of its own into the program.
 	 * @param scene the view being drawn
 	 * @param extras what the caller writes (null entries are ignored), see {@link Request#extras}
-	 * @return false when the components that use this program draw through the facade
+	 * @return false when the components that use this program are not drawn
 	 */
 	public boolean usable(final SceneDraw scene, final DrawExtras... extras) {
 		return scene.canDraw() && ready(scene.device(), scene) && accepts(extras);
 	}
 
 	/**
-	 * Whether the extras may be drawn with: none of them names a uniform ege writes (one warning, then the facade draws), and every
+	 * Whether the extras may be drawn with: none of them names a uniform ege writes (one warning, then nothing is drawn), and every
 	 * uniform ege does not write is written by one of them (once refused, reported once). The answer holds as long as the same
 	 * objects are given: a draw, and each mesh of a component with several, ask again for the same extras without a copy.
 	 */
@@ -283,7 +283,7 @@ public final class MeshDrawer {
 				if (refusal != null) {
 					if (!this.warnedForbidden) {
 						this.warnedForbidden = true;
-						LOGGER.warn("{}: the DrawExtras of the caller name {}, which it cannot write ({}): they are refused, the facade draws",
+						LOGGER.warn("{}: the DrawExtras of the caller name {}, which it cannot write ({}): they are refused, the component is not drawn",
 								this.program.label(), name, refusal);
 					}
 					return false;
@@ -304,7 +304,7 @@ public final class MeshDrawer {
 		}
 		if (!this.warnedForeign) {
 			this.warnedForeign = true;
-			LOGGER.info("{}: drawn through the facade (its uniforms {} are not ege's, and no DrawExtras of the caller names them)",
+			LOGGER.info("{}: not drawn (its uniforms {} are not ege's, and no DrawExtras of the caller names them)",
 					this.program.label(), missing);
 		}
 		return false;
@@ -334,7 +334,7 @@ public final class MeshDrawer {
 			if (stream == null) {
 				if (!this.warnedStream) {
 					this.warnedStream = true;
-					LOGGER.warn("{}: a mesh without the stream {} the program reads is drawn through the facade", this.program.label(),
+					LOGGER.warn("{}: a mesh without the stream {} the program reads is not drawn", this.program.label(),
 							binding.binding());
 				}
 				return null;
@@ -380,7 +380,7 @@ public final class MeshDrawer {
 	 * Draw a mesh into the pass of the view: nothing is recorded when this returns false.
 	 * @param scene the view being drawn
 	 * @param request the mesh and what goes with it
-	 * @return true when the draw is made, false when the component has to draw through the facade
+	 * @return true when the draw is made, false when nothing was drawn
 	 */
 	public boolean draw(final SceneDraw scene, final Request request) {
 		final Plan plan = plan(scene, request);
@@ -494,7 +494,7 @@ public final class MeshDrawer {
 						new RasterState(cull, FrontFace.CCW, PolygonMode.FILL, DepthBias.NONE, 1f), DepthState.LESS_WRITE, BlendState.OPAQUE),
 						this.program.label());
 			} catch (final RuntimeException e) {
-				LOGGER.error("{}: no pipeline on this device for {} / {} / {}: its meshes are drawn through the facade", this.program.label(),
+				LOGGER.error("{}: no pipeline on this device for {} / {} / {}: its meshes are not drawn", this.program.label(),
 						this.layout, topology, cull, e);
 				this.failedKeys.add(key);
 				return null;
@@ -571,7 +571,7 @@ public final class MeshDrawer {
 			made = current.loadProgram(this.vertexShader, this.fragmentShader);
 			final String refusal = MeshDrawer.refusal(made);
 			if (refusal != null) {
-				LOGGER.info("{}: drawn through the facade ({})", made.label(), refusal);
+				LOGGER.info("{}: not drawn ({})", made.label(), refusal);
 				current.destroyLater(made);
 				this.device = current;
 				this.unusable = true;
@@ -602,19 +602,18 @@ public final class MeshDrawer {
 			if (this.foreign.isEmpty()) {
 				LOGGER.info("{}: drawn through the render API ({} dialect)", made.label(), this.legacy ? "legacy" : "native");
 			} else {
-				LOGGER.info("{}: drawn through the render API ({} dialect) by the components whose DrawExtras name {}, through the facade by the others",
+				LOGGER.info("{}: drawn through the render API ({} dialect) by the components whose DrawExtras name {}, not drawn for the others",
 						made.label(), this.legacy ? "legacy" : "native", new TreeSet<>(this.foreign));
 			}
 			return true;
 		} catch (final RuntimeException e) {
 			// a native program that does not load is a build without the native shaders (a warning); a legacy one that gale cannot
-			// assemble (an include of ege's data without its library, which only the facade's assembler resolves) is the facade's
-			// until its owner moves it (R4.4, R4.5), by design
+			// assemble is not drawn either, until its owner gives it a program the device can compile
 			if (isNativeSource()) {
-				LOGGER.warn("{} + {} cannot be drawn through the render API (a build without the native shaders?), its components draw through the facade: {}",
+				LOGGER.warn("{} + {} cannot be drawn through the render API (a build without the native shaders?), its components are not drawn: {}",
 						this.vertexShader, this.fragmentShader, e.getMessage());
 			} else {
-				LOGGER.info("{} + {} cannot be drawn through the render API, its components draw through the facade: {}", this.vertexShader,
+				LOGGER.info("{} + {} cannot be drawn through the render API, its components are not drawn: {}", this.vertexShader,
 						this.fragmentShader, e.getMessage());
 			}
 			final ShaderProgram failed = made;

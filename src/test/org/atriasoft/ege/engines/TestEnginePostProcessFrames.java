@@ -19,10 +19,7 @@ import org.atriasoft.ege.render.ScenePasses;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.etk.Color;
 import org.atriasoft.etk.Uri;
-import org.atriasoft.etk.math.Matrix4f;
-import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.gale.context.GaleContext;
-import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.ProgramReflection;
@@ -314,43 +311,19 @@ class TestEnginePostProcessFrames {
 	}
 
 	@Test
-	void aLegacyViewTakesTheProjectionAndTheViewportOfTheFacade() {
-		final Matrix4f previousMatrix = OpenGL.getMatrix();
-		final Vector2f[] previousViewport = { null };
+	void aLegacyViewHasNeitherProjectionNorViewportAndDrawsNoEffect() {
 		TestEnginePostProcessFrames.play(1, 3, (scene, device, frame, n) -> {
 			final SceneView legacy = SceneView.legacy("main", new Camera());
 			if (n == 1) {
 				assertNull(legacy.viewport());
 				assertNull(legacy.projection());
 				scene.first().addEffect(new OutlineEffect(4.0f, Color.BLACK));
-				previousViewport[0] = OpenGL.getViewportSize();
-				// what the callers of renderAhead do: the projection on the stack of the facade, the viewport set
-				OpenGL.setMatrix(Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f));
 			}
-			try {
-				final int[] sizes = { 80, 60, 40, 30, 0, 0 };
-				OpenGL.setViewPort(new Vector2f(0, 0), new Vector2f(sizes[2 * n - 2], sizes[2 * n - 1]));
-				final long passes0 = device.passCount();
-				scene.passes.renderAhead(device, frame, legacy, 0);
-				if (n < 3) {
-					assertEquals(n == 1 ? 2 : 1, device.passCount() - passes0, "the silhouette is drawn (and the dummy shadow map once), frame " + n);
-					final RenderTarget target = scene.passes.target(EnginePostProcess.silhouetteName(0), legacy);
-					assertNotNull(target);
-					assertEquals(sizes[2 * n - 2], target.width(), "the viewport of the facade");
-					assertEquals(sizes[2 * n - 1], target.height());
-					assertEquals(1, TestEnginePostProcessFrames.effectDraws(device, frame, scene.passes, legacy,
-							new PixelRect(0, 0, sizes[2 * n - 2], sizes[2 * n - 1])));
-				} else {
-					// no viewport at all: no silhouette, no effect, and nothing thrown
-					assertEquals(0, device.passCount() - passes0);
-					assertEquals(0, TestEnginePostProcessFrames.effectDraws(device, frame, scene.passes, legacy, new PixelRect(0, 0, 40, 30)));
-				}
-			} finally {
-				if (n == 3) {
-					OpenGL.setViewPort(new Vector2f(0, 0), previousViewport[0]);
-				}
-			}
+			final long passes0 = device.passCount();
+			scene.passes.renderAhead(device, frame, legacy, 0);
+			// no viewport, so no silhouette (the only pass is the dummy shadow map of the first frame), no effect, nothing thrown
+			assertEquals(n == 1 ? 1 : 0, device.passCount() - passes0, "frame " + n);
+			assertEquals(0, TestEnginePostProcessFrames.effectDraws(device, frame, scene.passes, legacy, new PixelRect(0, 0, 40, 30)));
 		});
-		OpenGL.setMatrix(previousMatrix);
 	}
 }

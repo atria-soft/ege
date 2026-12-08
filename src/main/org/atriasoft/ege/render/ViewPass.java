@@ -455,9 +455,9 @@ public final class ViewPass implements AutoCloseable {
 	}
 
 	/**
-	 * Begin the pass now, if it has not begun and the view has pixels: a view whose facade draws (the map editors' {@code onDrawScene})
-	 * wants its pass open when the facade draws into it, with the depth of the view cleared, whether a drawer of the API draws first or
-	 * not. Nothing for an empty or closed view, nor when the pass is open.
+	 * Begin the pass now, if it has not begun and the view has pixels: a view whose overlay draws shapes ({@code onDrawScene} of the map
+	 * editors, through {@code ViewShapes}) wants its pass open with the depth of the view cleared, whether a drawer of the API draws first
+	 * or not. Nothing for an empty or closed view, nor when the pass is open.
 	 */
 	public void begin() {
 		if (this.pass == null && !this.empty && !this.closed) {

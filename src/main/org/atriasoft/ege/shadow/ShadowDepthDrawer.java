@@ -81,7 +81,7 @@ public final class ShadowDepthDrawer {
 	 * @param current the device of the frame
 	 * @return false when the program cannot be drawn there (nothing is drawn then, the shadow casters of the facade apart)
 	 */
-	boolean ready(final RenderDevice current) {
+	public boolean ready(final RenderDevice current) {
 		if (current == null) {
 			return false;
 		}

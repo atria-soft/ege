@@ -156,11 +156,12 @@ region_mask() {
 # hold. Prints PASS or FAIL with the counts, the diff image beside CURRENT on failure.
 #   REGIONS  "NAME|KIND|ARGS|PIXELS|LEVELS;..." (region_mask): at most PIXELS pixels of the region differ at all, by at most
 #            LEVELS levels. A pixel belongs to the first region that holds it; what no region holds is the rest.
-#   REST     "N1 N2 N3 N6 N11": outside the regions, at most N1 pixels differ by 1 level or more, N2 by 2 or more, N3 by 3 or
-#            more, N6 by 6 or more, N11 by 11 or more (a histogram cap: a few pixels of one level above the common ones)
+#   REST     "N1 N2 N3 N6 N11 [N35]": outside the regions, at most N1 pixels differ by 1 level or more, N2 by 2 or more, N3 by 3 or
+#            more, N6 by 6 or more, N11 by 11 or more (a histogram cap: a few pixels of one level above the common ones); N35 (by 35
+#            or more) is optional, without it the bucket of 11 levels is open: a pixel at 255 would pass
 within_regions() {
 	local name=$1 reference=$2 current=$3 regions=$4 rest=$5 work map remaining raw mask diff size result
-	local list=() caps=() thresholds=(1 2 3 6 11) region rname kind args pixels levels count largest i status=0 summary=""
+	local list=() caps=() thresholds=(1 2 3 6 11 35) region rname kind args pixels levels count largest i status=0 summary=""
 	diff="${current%.png}-diff.png"
 	rm -f "$diff"
 	work=$(mktemp -d) || return 2
@@ -197,6 +198,7 @@ within_regions() {
 	read -r -a caps <<< "$rest"
 	summary+="outside: "
 	for i in "${!thresholds[@]}"; do
+		[ -n "${caps[$i]:-}" ] || continue
 		count=$(pixels_at_least "$map" "$remaining" "${thresholds[$i]}")
 		summary+=">=${thresholds[$i]} level $count/${caps[$i]}, "
 		if [ "$count" -gt "${caps[$i]}" ]; then
@@ -404,7 +406,7 @@ esac
 #
 # 1 sample against the OpenGL reference (llvmpipe), fuzz 0, region by region: VULKAN_REGIONS_scene is
 # "NAME|KIND|ARGS|PIXELS|LEVELS;..." (within_regions: at most PIXELS pixels of the region differ, by at most LEVELS levels),
-# VULKAN_REST_scene is "N1 N2 N3 N6 N11" (outside the regions, at most N1 pixels at 1 level or more, N2 at 2 or more, N3 at
+# VULKAN_REST_scene is "N1 N2 N3 N6 N11 [N35]" (outside the regions, at most N1 pixels at 1 level or more, N2 at 2 or more, N3 at
 # 3 or more, N6 at 6 or more, N11 at 11 or more). Measured, with what each is:
 # - everywhere: about 300 pixels at 1 level, scattered (texels the two drivers filter one level apart), and a handful of
 #   isolated pixels at 2 to 10 levels on the cracks of the ground texture: at (606, 348), the 10-level pixel of materials and
@@ -438,10 +440,11 @@ VULKAN_REST_debug="345 12 10 8 0"
 VULKAN_REGIONS_widget=""
 VULKAN_REST_widget="310 1 1 0 0"
 VULKAN_REGIONS_widgetoff=""
-VULKAN_REST_widgetoff="340 2 2 1 1"
+VULKAN_REST_widgetoff="340 2 2 1 1 0"
 # - widget (lot R4.2g, a window of ewol, an Ege3DSceneWidget in it): 281 pixels (280 at 1 level, 1 at 2 and 3), no region, as materials
 #   (the same ground and cubes): 310, 1, 1, 0, 0;
-# - widgetoff: 307 (the same, plus 1 pixel at 11 levels, a crack of the ground), no region: 340, 2, 2, 1, 1.
+# - widgetoff: 307 (the same, plus 1 pixel at 34 levels, a crack of the ground: the pixel of the crop check below), no region: 340, 2, 2,
+#   1, 1, and none at 35 levels or more (the bucket of 11 levels is capped by the sixth number: a lost pixel at 255 fails).
 # 4 samples against 1: the edges of the geometry, resolved over 4 samples. SCENE:MOST PIXELS:MOST LEVELS:LEAST PIXELS (the
 # least is half the measured count: a window that did not get its 4 samples draws the 1-sample picture, 0 pixel apart).
 # Measured 1335 / 142 levels (materials), 1071 / 70 (skybox), 971 / 73 (postprocess), 11058 / 202 (debug), 590 / 87 (widget), 588 / 87
@@ -653,23 +656,29 @@ vulkan_scene() {
 
 # crop_check OFF REFERENCE: the view of widgetoff (480x360, at 160 pixels from the left and 40 from the bottom of a window of 640x400,
 # so at (160, 0) from the top left of the picture) is the view of widget (the same widget at the corner of a window of 640x360), cropped.
-# A view put at the wrong place differs almost everywhere (about 150000 pixels). The two are not equal to the pixel: 137 pixels of
-# 172800 differ (up to 34 levels), scattered over the ground texture and none on the cubes nor the label, most likely the texel
-# llvmpipe picks on a few cracks of the ground when its tiles are cut at other places (not established: no pixel of the view moves).
+# A view put at the wrong place differs almost everywhere (about 150000 pixels). The two are not equal to the pixel: CROP_MAX_PIXELS
+# pixels of 172800 differ at most (137 measured, the bound 150), at most CROP_MAX_2 of them by 2 levels or more (the others by 1 level:
+# a view that moved, or a lost object, shows far above that), scattered over the ground texture and none on the cubes nor the label,
+# most likely the texel llvmpipe picks on a few cracks of the ground when its tiles are cut at other places (not established: no pixel
+# of the view moves).
 CROP_MAX_PIXELS=${CROP_MAX_PIXELS:-150}
+CROP_MAX_2=${CROP_MAX_2:-5}
 crop_check() {
-	local off=$1 widget=$2 tmp result count levels
+	local off=$1 widget=$2 tmp result count count2 levels
 	tmp=$(mktemp -d)
 	magick "$off" -crop 480x360+160+0 +repage "$tmp/off.png" && magick "$widget" -crop 480x360+0+0 +repage "$tmp/widget.png" \
 		|| { echo "FAIL     widgetoff (the view cannot be cropped)"; rm -rf "$tmp"; return 1; }
 	result=$(FUZZ=0 differ "$tmp/widget.png" "$tmp/off.png" "$OUT/diff-widgetoff-crop.png") || { echo "FAIL     widgetoff crop ($result)"; rm -rf "$tmp"; return 1; }
-	rm -rf "$tmp"
 	read -r count levels <<< "$result"
-	if [ "$count" -le "$CROP_MAX_PIXELS" ]; then
-		echo "PASS     widgetoff view against widget ($count pixels differ, at most $CROP_MAX_PIXELS; largest difference $levels levels)"
+	diffmap "$tmp/widget.png" "$tmp/off.png" "$tmp/map.miff" > /dev/null || { echo "FAIL     widgetoff crop (no map of the differences)"; rm -rf "$tmp"; return 1; }
+	magick -size 480x360 xc:white -colorspace Gray -depth 8 "$tmp/all.png"
+	count2=$(pixels_at_least "$tmp/map.miff" "$tmp/all.png" 2)
+	rm -rf "$tmp"
+	if [ "$count" -le "$CROP_MAX_PIXELS" ] && [ "$count2" -le "$CROP_MAX_2" ]; then
+		echo "PASS     widgetoff view against widget ($count pixels differ, at most $CROP_MAX_PIXELS; $count2 by 2 levels or more, at most $CROP_MAX_2; largest difference $levels levels)"
 		rm -f "$OUT/diff-widgetoff-crop.png"
 	else
-		echo "FAIL     widgetoff view against widget ($count pixels differ, at most $CROP_MAX_PIXELS; largest difference $levels levels): $OUT/diff-widgetoff-crop.png"
+		echo "FAIL     widgetoff view against widget ($count pixels differ, at most $CROP_MAX_PIXELS; $count2 by 2 levels or more, at most $CROP_MAX_2; largest difference $levels levels): $OUT/diff-widgetoff-crop.png"
 		return 1
 	fi
 }

@@ -49,6 +49,8 @@ final class ViewShapesCheckApplication extends GaleApplication {
 	private static final float FOV = 3.14f * 0.5f;
 	/** What the lifted variant moves the shapes by: 0.01 toward the camera, a hundred times the rounding of the depth at 15 units. */
 	private static final Vector3f LIFT = new Vector3f(0.0f, 0.0064f, 0.0077f);
+	/** The gap that explains a pixel, in levels of a 24-bit depth buffer (the check script bounds the same number). */
+	private static final double GAP_MAX = 32.0;
 	private static final boolean VERBOSE = Boolean.getBoolean("viewshapes.verbose");
 	private static final Color BACKGROUND = new Color(0.45f, 0.55f, 0.7f, 1.0f);
 
@@ -278,7 +280,7 @@ final class ViewShapesCheckApplication extends GaleApplication {
 					line.append(' ').append(variant.name().toLowerCase()).append('=').append(diff.describe());
 					if (variant == Variant.FULL && diff.pixels() != 0) {
 						writeDiff(facadePicture, shapesPicture, name + "-diff.png");
-						gap = gapOf(name, diff);
+						gap = gapOf(name, diff, this.facadeUsable ? compare(picture(new Job(name, Variant.ONLY, true), 1), picture(new Job(name, Variant.ONLY, false), 1)) : null);
 					}
 				} else {
 					line.append(' ').append(variant.name().toLowerCase()).append("=drawn");
@@ -290,39 +292,57 @@ final class ViewShapesCheckApplication extends GaleApplication {
 		return ok;
 	}
 
-	/** The smallest depth between two surfaces at the pixels that differ ({@link DepthGap#gap}): the largest of them, in levels of a 24-bit depth buffer. */
-	private String gapOf(final String name, final Diff diff) {
+	/**
+	 * What decides each pixel that differs ({@link DepthGap#gap}): the largest of the gaps between the pairs the depth test decides,
+	 * in levels of a 24-bit depth buffer. A pixel with no such pair that also differs with no terrain (the <i>only</i> variant) and
+	 * where two shapes are at a few levels is the tie of a shape with itself (the doubled first band of the sphere and of the capsule,
+	 * Q-R4-23): counted as {@code self}, not as the terrain's. A pixel that is neither is {@code alone}.
+	 */
+	private String gapOf(final String name, final Diff diff, final Diff only) {
 		final DepthGap gap = new DepthGap(ViewShapesCheckApplication.WIDTH, ViewShapesCheckApplication.HEIGHT, this.projection,
 				this.camera.getConvertionMatrix());
-		gap.addTriangles(ViewShapesCheckCases.terrain(false), Matrix4f.IDENTITY);
-		gap.addTriangles(ViewShapesCheckCases.terrain(true), Matrix4f.IDENTITY);
+		gap.addTriangles(ViewShapesCheckCases.terrain(false), Matrix4f.IDENTITY, true, true);
+		gap.addTriangles(ViewShapesCheckCases.terrain(true), Matrix4f.IDENTITY, true, true);
 		this.cases.get(name).accept(ShapePort.through(new ShapePort.Sink() {
 			@Override
 			public void triangles(final List<Vector3f> vertices, final Color color, final Matrix4f transformationMatrix,
 					final boolean updateDepthBuffer, final boolean depthtest) {
-				gap.addTriangles(vertices, transformationMatrix == null ? Matrix4f.IDENTITY : transformationMatrix);
+				gap.addTriangles(vertices, transformationMatrix == null ? Matrix4f.IDENTITY : transformationMatrix, false, updateDepthBuffer);
 			}
 
 			@Override
 			public void lines(final List<Vector3f> vertices, final Color color, final Matrix4f transformationMatrix, final boolean updateDepthBuffer,
 					final boolean depthtest) {
-				gap.addLines(vertices, transformationMatrix == null ? Matrix4f.IDENTITY : transformationMatrix);
+				gap.addLines(vertices, transformationMatrix == null ? Matrix4f.IDENTITY : transformationMatrix, false, updateDepthBuffer);
 			}
 		}));
+		final java.util.Set<Long> onlyPixels = new java.util.HashSet<>();
+		if (only != null) {
+			for (final int[] pixel : only.at()) {
+				onlyPixels.add((long) pixel[1] * ViewShapesCheckApplication.WIDTH + pixel[0]);
+			}
+		}
 		double largest = 0.0;
 		int alone = 0;
+		int self = 0;
 		for (final int[] pixel : diff.at()) {
 			final double between = gap.gap(pixel[0], pixel[1]);
+			final double selfGap = gap.shapeGap(pixel[0], pixel[1]);
 			if (VERBOSE && diff.pixels() < 40) {
-				System.out.println("view-shapes-check: pixel " + name + " " + pixel[0] + "," + pixel[1] + " gap " + between + " hits(levels)" + gap.describe(pixel[0], pixel[1]));
+				System.out.println("view-shapes-check: pixel " + name + " " + pixel[0] + "," + pixel[1] + " gap " + between + " shapes " + selfGap + " hits(levels)" + gap.describe(pixel[0], pixel[1]));
 			}
-			if (between < 0.0) {
+			if (between >= 0.0 && between <= ViewShapesCheckApplication.GAP_MAX) {
+				largest = Math.max(largest, between);
+			} else if (selfGap >= 0.0 && selfGap <= ViewShapesCheckApplication.GAP_MAX
+					&& onlyPixels.contains((long) pixel[1] * ViewShapesCheckApplication.WIDTH + pixel[0])) {
+				self++;
+			} else if (between < 0.0) {
 				alone++;
 			} else {
 				largest = Math.max(largest, between);
 			}
 		}
-		return String.format(java.util.Locale.ROOT, "gap=%.1flevels/alone=%d", largest, alone);
+		return String.format(java.util.Locale.ROOT, "gap=%.1flevels/self=%d/alone=%d", largest, self, alone);
 	}
 
 	private static Diff compare(final PixelData one, final PixelData other) {

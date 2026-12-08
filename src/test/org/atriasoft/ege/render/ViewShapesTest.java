@@ -28,7 +28,6 @@ import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.Topology;
 import org.atriasoft.gale.render.UniformRef;
 import org.atriasoft.gale.render.nil.NullDevice;
-import org.atriasoft.gale.resource.ResourceColored3DObject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -39,9 +38,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
 /**
- * {@link ViewShapes} on the null device (lot R4.6b of gale/doc/RENDER_R4_EDITORS.md section 2.1): each shape of
- * {@code ResourceColored3DObject} is called on both, and the draw the shape renderer receives is the one the facade's object asked for
- * (the topology, the vertices, the colour, the transformation and the pipeline of the depth test, the depth write and the blend);
+ * {@link ViewShapes} on the null device (lot R4.6b of gale/doc/RENDER_R4_EDITORS.md section 2.1): each shape is one draw whose
+ * topology, vertices, colour, transformation and pipeline (the depth test, the depth write and the blend) are the ones its flags ask for;
  * the scope that is open decides where the shapes go, and outside a scope nothing is drawn, with one warning.
  */
 class ViewShapesTest {
@@ -54,8 +52,12 @@ class ViewShapesTest {
 			new Vector3f(0, 1, 0.25f));
 	private static final List<Integer> INDICES = List.of(0, 1, 2, 0, 2, 3);
 
-	/** One shape on the facade's object and on the shapes of the view. */
-	private record Twin(String name, Consumer<ResourceColored3DObject> legacy, Consumer<ViewShapes> view) {
+	/**
+	 * One shape of the view and what its draw is: the topology, the depth test, the depth write, the vertices and the matrix that
+	 * reach the shape renderer.
+	 */
+	private record Shape(String name, Consumer<ViewShapes> draw, Topology topology, boolean depthTest, boolean depthWrite, int vertices,
+			Matrix4f transform) {
 	}
 
 	@BeforeAll
@@ -64,44 +66,33 @@ class ViewShapesTest {
 		Ege.init();
 	}
 
-	private static List<Twin> twins(final Color color) {
+	private static List<Shape> shapes(final Color color) {
 		final Vector3f min = new Vector3f(-1, -2, -3);
 		final Vector3f max = new Vector3f(4, 5, 6);
+		final Matrix4f place = ViewShapesTest.PLACE;
+		final List<Vector3f> triangle = ViewShapesTest.CORNERS.subList(0, 3);
 		return List.of(
-				new Twin("draw", o -> o.draw(ViewShapesTest.CORNERS.subList(0, 3), color, false, true),
-						v -> v.draw(ViewShapesTest.CORNERS.subList(0, 3), color, false, true)),
-				new Twin("draw written", o -> o.draw(ViewShapesTest.CORNERS.subList(0, 3), color, true, true),
-						v -> v.draw(ViewShapesTest.CORNERS.subList(0, 3), color, true, true)),
-				new Twin("draw untested", o -> o.draw(ViewShapesTest.CORNERS.subList(0, 3), color, true, false),
-						v -> v.draw(ViewShapesTest.CORNERS.subList(0, 3), color, true, false)),
-				new Twin("draw placed", o -> o.draw(ViewShapesTest.CORNERS.subList(0, 3), color, ViewShapesTest.PLACE, false, true),
-						v -> v.draw(ViewShapesTest.CORNERS.subList(0, 3), color, ViewShapesTest.PLACE, false, true)),
-				new Twin("drawLine", o -> o.drawLine(ViewShapesTest.CORNERS, color, ViewShapesTest.PLACE, false, true),
-						v -> v.drawLine(ViewShapesTest.CORNERS, color, ViewShapesTest.PLACE, false, true)),
-				new Twin("drawLine written", o -> o.drawLine(ViewShapesTest.CORNERS, color, ViewShapesTest.PLACE, true, true),
-						v -> v.drawLine(ViewShapesTest.CORNERS, color, ViewShapesTest.PLACE, true, true)),
-				new Twin("drawCubeLine", o -> o.drawCubeLine(min, max, color, ViewShapesTest.PLACE, false, true),
-						v -> v.drawCubeLine(min, max, color, ViewShapesTest.PLACE, false, true)),
-				new Twin("drawSphere", o -> o.drawSphere(0.8f, 8, 12, ViewShapesTest.PLACE, color),
-						v -> v.drawSphere(0.8f, 8, 12, ViewShapesTest.PLACE, color)),
-				new Twin("drawCapsule", o -> o.drawCapsule(0.4f, 1.5f, 7, 10, ViewShapesTest.PLACE, color),
-						v -> v.drawCapsule(0.4f, 1.5f, 7, 10, ViewShapesTest.PLACE, color)),
-				new Twin("drawCone", o -> o.drawCone(0.5f, 2.0f, 4, 16, ViewShapesTest.PLACE, color),
-						v -> v.drawCone(0.5f, 2.0f, 4, 16, ViewShapesTest.PLACE, color)),
-				new Twin("drawCylinder", o -> o.drawCylinder(0.5f, 2.0f, 4, 16, ViewShapesTest.PLACE, color),
-						v -> v.drawCylinder(0.5f, 2.0f, 4, 16, ViewShapesTest.PLACE, color)),
-				new Twin("drawCylinder unwritten", o -> o.drawCylinder(0.5f, 2.0f, 4, 16, ViewShapesTest.PLACE, color, false, true),
-						v -> v.drawCylinder(0.5f, 2.0f, 4, 16, ViewShapesTest.PLACE, color, false, true)),
-				new Twin("drawSquare", o -> o.drawSquare(new Vector3f(1, 2, 3), ViewShapesTest.PLACE, color),
-						v -> v.drawSquare(new Vector3f(1, 2, 3), ViewShapesTest.PLACE, color)),
-				new Twin("drawTriangle", o -> o.drawTriangle(new Vector3f(0, 0, 0), new Vector3f(1, 0, 0), new Vector3f(0, 0, 1),
-						ViewShapesTest.PLACE, color),
-						v -> v.drawTriangle(new Vector3f(0, 0, 0), new Vector3f(1, 0, 0), new Vector3f(0, 0, 1), ViewShapesTest.PLACE, color)),
-				new Twin("drawTriangles", o -> o.drawTriangles(ViewShapesTest.CORNERS, ViewShapesTest.INDICES, ViewShapesTest.PLACE, color),
-						v -> v.drawTriangles(ViewShapesTest.CORNERS, ViewShapesTest.INDICES, ViewShapesTest.PLACE, color)),
-				new Twin("drawTriangles offset",
-						o -> o.drawTriangles(ViewShapesTest.CORNERS, ViewShapesTest.INDICES, ViewShapesTest.PLACE, color, new Vector3f(0, 1, 0)),
-						v -> v.drawTriangles(ViewShapesTest.CORNERS, ViewShapesTest.INDICES, ViewShapesTest.PLACE, color, new Vector3f(0, 1, 0))));
+				new Shape("draw", v -> v.draw(triangle, color, false, true), Topology.TRIANGLES, true, false, 3, Matrix4f.IDENTITY),
+				new Shape("draw written", v -> v.draw(triangle, color, true, true), Topology.TRIANGLES, true, true, 3, Matrix4f.IDENTITY),
+				new Shape("draw untested", v -> v.draw(triangle, color, true, false), Topology.TRIANGLES, false, false, 3, Matrix4f.IDENTITY),
+				new Shape("draw placed", v -> v.draw(triangle, color, place, false, true), Topology.TRIANGLES, true, false, 3, place),
+				new Shape("drawLine", v -> v.drawLine(ViewShapesTest.CORNERS, color, place, false, true), Topology.LINES, true, false, 4, place),
+				new Shape("drawLine written", v -> v.drawLine(ViewShapesTest.CORNERS, color, place, true, true), Topology.LINES, true, true, 4, place),
+				new Shape("drawCubeLine", v -> v.drawCubeLine(min, max, color, place, false, true), Topology.LINES, true, false, 24, place),
+				new Shape("drawSphere", v -> v.drawSphere(0.8f, 8, 12, place, color), Topology.TRIANGLES, true, true, 6 * 9 * 12, place),
+				// 7 latitudes are cut to 6: 3 bands for each half sphere and one more below, and the side
+				new Shape("drawCapsule", v -> v.drawCapsule(0.4f, 1.5f, 7, 10, place, color), Topology.TRIANGLES, true, true, 6 * 10 * 8, place),
+				new Shape("drawCone", v -> v.drawCone(0.5f, 2.0f, 4, 16, place, color), Topology.TRIANGLES, true, true, 6 * 16, place),
+				new Shape("drawCylinder", v -> v.drawCylinder(0.5f, 2.0f, 4, 16, place, color), Topology.TRIANGLES, true, true, 12 * 16, place),
+				new Shape("drawCylinder unwritten", v -> v.drawCylinder(0.5f, 2.0f, 4, 16, place, color, false, true), Topology.TRIANGLES, true, false,
+						12 * 16, place),
+				new Shape("drawSquare", v -> v.drawSquare(new Vector3f(1, 2, 3), place, color), Topology.TRIANGLES, true, true, 36, place),
+				new Shape("drawTriangle", v -> v.drawTriangle(new Vector3f(0, 0, 0), new Vector3f(1, 0, 0), new Vector3f(0, 0, 1), place, color),
+						Topology.TRIANGLES, true, true, 3, place),
+				new Shape("drawTriangles", v -> v.drawTriangles(ViewShapesTest.CORNERS, ViewShapesTest.INDICES, place, color), Topology.TRIANGLES, true,
+						true, 6, place),
+				new Shape("drawTriangles offset", v -> v.drawTriangles(ViewShapesTest.CORNERS, ViewShapesTest.INDICES, place, color, new Vector3f(0, 1, 0)),
+						Topology.TRIANGLES, true, true, 6, place));
 	}
 
 	private static float push(final ShapeRenderer shapes, final String name, final int index) {
@@ -115,37 +106,32 @@ class ViewShapesTest {
 	}
 
 	@Test
-	void everyShapeIsTheDrawTheFacadesObjectAskedFor() {
+	void everyShapeIsOneDrawWithTheStateItsFlagsAskFor() {
 		for (final Color color : List.of(ViewShapesTest.OPAQUE, ViewShapesTest.TRANSLUCENT)) {
-			for (final Twin twin : ViewShapesTest.twins(color)) {
-				final Colored3DObjectCapture capture = Colored3DObjectCapture.make();
-				twin.legacy().accept(capture);
-				final Colored3DObjectCapture.Draw asked = capture.only();
-				final String what = twin.name() + " alpha " + color.a();
-
+			for (final Shape shape : ViewShapesTest.shapes(color)) {
+				final String what = shape.name() + " alpha " + color.a();
 				final NullDevice device = new NullDevice();
 				final ShapeRenderer shapes = new ShapeRenderer();
 				try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
 					try (ViewShapes.Scope scope = ViewShapes.open(shapes, pass, ViewShapesTest.view())) {
-						twin.view().accept(ViewShapes.create());
+						shape.draw().accept(ViewShapes.create());
 					}
 				}
 				assertEquals(1, device.drawCalls(), what + ": one draw");
-				assertEquals(asked.vertices().size(), device.drawnVertexCount(), what + ": the vertices");
+				assertEquals(shape.vertices(), device.drawnVertexCount(), what + ": the vertices");
 				assertEquals(1, shapes.pipelineCount(), what);
-				// the state of the pipeline: tested (written only when the object wrote), blended as its colour asks
-				final boolean write = asked.depthtest() && asked.updateDepthBuffer();
-				final PipelineState state = shapes.pipelineStateOf(asked.line() ? Topology.LINES : Topology.TRIANGLES, asked.depthtest(), write,
+				// the state of the pipeline: tested (written only when asked with the test), blended as its colour asks
+				final PipelineState state = shapes.pipelineStateOf(shape.topology(), shape.depthTest(), shape.depthWrite(),
 						color.a() < 1.0f ? Blend.ALPHA : Blend.OPAQUE);
-				assertNotNull(state, what + ": the pipeline of the state the object had");
-				assertEquals(new DepthState(asked.depthtest(), write, CompareFunc.LESS), state.depth(), what);
+				assertNotNull(state, what + ": the pipeline of the state of the draw");
+				assertEquals(new DepthState(shape.depthTest(), shape.depthWrite(), CompareFunc.LESS), state.depth(), what);
 				assertEquals(color.a() < 1.0f ? BlendState.ALPHA : BlendState.OPAQUE, state.blend(), what);
 				// the colour and the transformation of the push constants
 				assertEquals(color.r(), ViewShapesTest.push(shapes, "in_colors", 0), what);
 				assertEquals(color.g(), ViewShapesTest.push(shapes, "in_colors", 1), what);
 				assertEquals(color.b(), ViewShapesTest.push(shapes, "in_colors", 2), what);
-				assertEquals(asked.transform().a1(), ViewShapesTest.push(shapes, "in_matrixTransformation", 0), what);
-				assertEquals(asked.transform().a4(), ViewShapesTest.push(shapes, "in_matrixTransformation", 3), what);
+				assertEquals(shape.transform().a1(), ViewShapesTest.push(shapes, "in_matrixTransformation", 0), what);
+				assertEquals(shape.transform().a4(), ViewShapesTest.push(shapes, "in_matrixTransformation", 3), what);
 				shapes.release();
 			}
 		}
@@ -169,7 +155,7 @@ class ViewShapesTest {
 			}
 		}
 		assertNull(ViewShapes.view(), "the scope is closed");
-		// the Draw block: the projection in [0, 1] and the matrix of the camera, as bridgeToFacade gave them to the facade
+		// the Draw block: the projection in [0, 1] and the matrix of the camera, as the shape renderer is given them
 		final long projection = shapes.program().uniform("in_matrixProjection").offset();
 		final long viewOffset = shapes.program().uniform("in_matrixView").offset();
 		final float[] expectedProjection = ClipSpace.zeroToOne(ViewShapesTest.PROJECTION).asArrayTransposed();

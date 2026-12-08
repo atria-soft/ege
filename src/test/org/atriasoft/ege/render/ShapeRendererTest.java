@@ -19,11 +19,7 @@ import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
 import org.atriasoft.gale.Gale;
-import org.atriasoft.gale.backend3d.FacadeMode;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
-import org.atriasoft.gale.backend3d.OpenGL;
 import org.atriasoft.gale.render.BlendFactor;
-import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.BlendState;
 import org.atriasoft.gale.render.CompareFunc;
 import org.atriasoft.gale.render.CullMode;
@@ -108,7 +104,7 @@ class ShapeRendererTest {
 	}
 
 	@Test
-	void theStateIsTheOneTheFacadeGaveToThemAndOneDepthTestOnePipeline() {
+	void aDebugLineIsTestedUnwrittenAndOpaqueAndOneStateIsOnePipeline() {
 		final NullDevice device = new NullDevice();
 		final ShapeRenderer shapes = new ShapeRenderer();
 		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
@@ -122,35 +118,10 @@ class ShapeRendererTest {
 			assertEquals(2, shapes.pipelineCount());
 			shapes.end();
 		}
-		// the facade's tracked state for a tested, unwritten, opaque, uncullable line (what ShapeRenderer replaces, apart from the
-		// differences listed in gale/doc/RENDER_R4.md section 3.6)
-		final RenderApi before = FacadeMode.set(RenderApi.NONE);
-		final boolean blend;
-		final boolean depthTest;
-		final boolean cullFace;
-		final org.atriasoft.gale.backend3d.CompareFunc depthFunc;
-		final boolean depthMask;
-		try {
-			OpenGL.disable(Flag.flag_blend);
-			OpenGL.enable(Flag.flag_depthTest);
-			OpenGL.disable(Flag.flag_cullFace);
-			OpenGL.depthMask(false);
-			OpenGL.depthFunc(org.atriasoft.gale.backend3d.CompareFunc.LESS);
-			OpenGL.updateAllFlags();
-			blend = OpenGL.isEnabled(Flag.flag_blend);
-			depthTest = OpenGL.isEnabled(Flag.flag_depthTest);
-			cullFace = OpenGL.isEnabled(Flag.flag_cullFace);
-			depthFunc = OpenGL.getDepthFunc();
-			depthMask = OpenGL.isDepthMask();
-			OpenGL.depthMask(true);
-		} finally {
-			FacadeMode.set(before);
-		}
+		// a tested, unwritten, opaque, uncullable line (the differences with the old draw are listed in gale/doc/RENDER_R4.md section 3.6)
 		final PipelineState opaque = shapes.pipelineStateOf(Topology.LINES, true, false, ShapeRenderer.Blend.OPAQUE);
-		assertEquals(org.atriasoft.gale.backend3d.CompareFunc.LESS, depthFunc);
-		assertEquals(new DepthState(depthTest, depthMask, CompareFunc.LESS), opaque.depth());
-		assertEquals(blend ? BlendState.ALPHA : BlendState.OPAQUE, opaque.blend());
-		assertFalse(cullFace);
+		assertEquals(new DepthState(true, false, CompareFunc.LESS), opaque.depth());
+		assertEquals(BlendState.OPAQUE, opaque.blend());
 		assertEquals(CullMode.NONE, opaque.raster().cull());
 		final PipelineState translucent = shapes.pipelineStateOf(Topology.TRIANGLES, false, false, ShapeRenderer.Blend.ALPHA);
 		assertEquals(new DepthState(false, false, CompareFunc.LESS), translucent.depth());
@@ -191,26 +162,12 @@ class ShapeRendererTest {
 			assertTrue(shapes.fadedLines(ShapeRendererTest.SEGMENT, new Color(1f, 1f, 1f, 1f), null, true, false, 0.5f));
 			shapes.end();
 		}
-		// what the facade tracks after glBlendFunc(CONSTANT_ALPHA, ONE_MINUS_CONSTANT_ALPHA): the one factor pair of the colour and the alpha
-		final RenderApi before = FacadeMode.set(RenderApi.NONE);
-		final String source;
-		final String destination;
-		try {
-			OpenGL.blendFunc(org.atriasoft.gale.backend3d.BlendFactor.CONSTANT_ALPHA, org.atriasoft.gale.backend3d.BlendFactor.ONE_MINUS_CONSTANT_ALPHA);
-			source = OpenGL.getBlendSource().name();
-			destination = OpenGL.getBlendDestination().name();
-			OpenGL.blendFuncAuto();
-		} finally {
-			FacadeMode.set(before);
-		}
 		final BlendState blend = shapes.pipelineStateOf(Topology.LINES, true, false, ShapeRenderer.Blend.CONSTANT_ALPHA).blend();
 		assertEquals(BlendState.CONSTANT_ALPHA, blend);
 		assertTrue(blend.enabled());
-		assertEquals(BlendFactor.valueOf(source), blend.srcColor());
-		assertEquals(BlendFactor.valueOf(destination), blend.dstColor());
-		assertEquals(BlendFactor.valueOf(source), blend.srcAlpha(), "glBlendFunc is the same pair for the alpha channel: the images compare four channels");
-		assertEquals(BlendFactor.valueOf(destination), blend.dstAlpha());
-		assertEquals(BlendFactor.CONSTANT_ALPHA, blend.srcAlpha());
+		assertEquals(BlendFactor.CONSTANT_ALPHA, blend.srcColor());
+		assertEquals(BlendFactor.ONE_MINUS_CONSTANT_ALPHA, blend.dstColor());
+		assertEquals(BlendFactor.CONSTANT_ALPHA, blend.srcAlpha(), "glBlendFunc is the same pair for the alpha channel: the images compare four channels");
 		assertEquals(BlendFactor.ONE_MINUS_CONSTANT_ALPHA, blend.dstAlpha());
 		shapes.release();
 	}

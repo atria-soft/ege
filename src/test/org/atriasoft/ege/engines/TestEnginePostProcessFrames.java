@@ -311,9 +311,9 @@ class TestEnginePostProcessFrames {
 	}
 
 	@Test
-	void aLegacyViewHasNeitherProjectionNorViewportAndDrawsNoEffect() {
+	void aViewWithNeitherProjectionNorViewportDrawsNoEffect() {
 		TestEnginePostProcessFrames.play(1, 3, (scene, device, frame, n) -> {
-			final SceneView legacy = SceneView.legacy("main", new Camera());
+			final SceneView legacy = new SceneView("main", new Camera(), null, null);
 			if (n == 1) {
 				assertNull(legacy.viewport());
 				assertNull(legacy.projection());

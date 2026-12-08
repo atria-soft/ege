@@ -73,12 +73,12 @@ public class ComponentRenderMeshWireframe extends ComponentRender {
 			}
 			return;
 		}
-		// the view the environment draws: its projection (the caller's, or the facade's for a legacy overload) and its camera
+		// the view the environment draws: its projection (the caller's) and its camera
 		final SceneView scene = context.getSceneView();
 		if (scene == null || scene.projection() == null) {
 			if (!ComponentRenderMeshWireframe.warnedNoProjection) {
 				ComponentRenderMeshWireframe.warnedNoProjection = true;
-				LOGGER.warn("A wireframe is drawn by a view without a projection (a legacy overload where the facade cannot run): not drawn");
+				LOGGER.warn("A wireframe is drawn by a view without a projection (an engine called outside a view): not drawn");
 			}
 			return;
 		}

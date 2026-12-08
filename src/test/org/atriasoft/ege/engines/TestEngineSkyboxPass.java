@@ -120,7 +120,7 @@ class TestEngineSkyboxPass {
 					env[0].setSkybox(config);
 				}
 				final NullDevice device = (NullDevice) context.getRenderDevice();
-				env[0].renderAhead("default");
+				env[0].renderAhead(new SceneView("default", env[0].getCamera("default"), null, null));
 				final long drawsBefore = device.drawCalls();
 				// no pass of the view is open: the render API cannot draw it
 				env[0].getEngineSkybox().render(20, env[0].getCamera("default"));

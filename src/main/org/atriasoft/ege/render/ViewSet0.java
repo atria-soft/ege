@@ -162,11 +162,11 @@ public final class ViewSet0 {
 	 * @param view the view: its camera gives the view matrix, its projection (in [-1, 1]) becomes [0, 1]
 	 * @param shadows the shadow data
 	 * @return the block (also {@link #block()})
-	 * @throws IllegalStateException for a view without projection (the legacy overloads: the engines read the facade's stack)
+	 * @throws IllegalStateException for a view without projection (an engine called directly outside a view)
 	 */
 	public UniformData write(final SceneView view, final Shadows shadows) {
 		if (view.projection() == null) {
-			throw new IllegalStateException("the view " + view.name() + " has no projection: set 0 needs one (SceneView.legacy has none)");
+			throw new IllegalStateException("the view " + view.name() + " has no projection: set 0 needs one");
 		}
 		this.block.set(this.projection, view.projectionZeroToOne());
 		this.block.set(this.viewMatrix, view.camera().getConvertionMatrix());

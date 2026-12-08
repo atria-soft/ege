@@ -194,9 +194,9 @@ class WireframeComponentVulkanTest {
 					render.setViewPass(null);
 					render.setSceneView(new SceneView("main", new Camera(), Matrix4f.createMatrixPerspective(1.2f, 1.5f, 0.5f, 400f), rect));
 					component.render(render);
-					// a pass, and a view without a projection: the legacy overload
+					// a pass, and a view without a projection
 					render.setViewPass(pass);
-					render.setSceneView(SceneView.legacy("legacy", new Camera()));
+					render.setSceneView(new SceneView("main", new Camera(), null, null));
 					assertNull(render.getSceneView().projection(), "nothing to draw with");
 					component.render(render);
 					// and no view at all

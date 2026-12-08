@@ -278,7 +278,7 @@ class ViewShapesTest {
 	void aViewWithoutProjectionDrawsNothing() {
 		final NullDevice device = new NullDevice();
 		final ShapeRenderer shapes = new ShapeRenderer();
-		final SceneView legacy = SceneView.legacy("default", new Camera());
+		final SceneView legacy = new SceneView("default", new Camera(), null, null);
 		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 320, 200))) {
 			try (ViewShapes.Scope scope = ViewShapes.open(shapes, pass, legacy)) {
 				ViewShapes.create().drawSphere(1.0f, 4, 6, null, ViewShapesTest.OPAQUE);

@@ -31,6 +31,7 @@ import org.atriasoft.ege.Entity;
 import org.atriasoft.ege.components.ComponentPosition;
 import org.atriasoft.ege.components.ComponentStaticMesh;
 import org.atriasoft.ege.render.ClipSpace;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.shadow.ShadowDepthDraw;
 import org.atriasoft.ege.celestial.CelestialBody;
 import org.atriasoft.ege.celestial.CelestialBodyType;
@@ -203,7 +204,7 @@ class TestEngineShadowPass {
 			final int cascades = shadow.getCascadeCount();
 			final long first = device.passCount();
 
-			env.renderShadowMaps("default");
+			env.renderAhead(new SceneView("default", camera, null, null));
 			// the cascades, and once the pass that makes the dummy shadow map of the components of the render API (render.prepare)
 			assertEquals(first + cascades + 1, device.passCount(), "drawn before the view");
 			final long start = first + 1;
@@ -220,8 +221,6 @@ class TestEngineShadowPass {
 			shadow.render(20L, camera);
 			assertEquals(start + 5 * cascades, device.passCount(), "after it, the maps drawn ahead are not taken for the view's");
 
-			env.renderShadowMaps("unknown");
-			assertEquals(start + 5 * cascades, device.passCount(), "no camera of that name: nothing drawn");
 			shadow.release();
 			checked[0] = true;
 		});

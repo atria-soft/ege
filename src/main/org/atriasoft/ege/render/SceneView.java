@@ -15,22 +15,11 @@ import org.atriasoft.gale.render.PixelRect;
  *
  * @param name the name of the view: the key of its per-view targets, the name of its camera for {@code Environement}
  * @param camera the camera of the view
- * @param projection the projection in [-1, 1]; null for the view of the legacy overloads, which draws nothing that needs one
+ * @param projection the projection in [-1, 1]; null for a view that draws nothing that needs one
  * @param viewport the rectangle of the view in its target, pixels of the framebuffer, origin at the bottom left; null when
- *            it is not known (the legacy overloads)
+ *            it is not known
  */
 public record SceneView(String name, Camera camera, Matrix4f projection, PixelRect viewport) {
-	/**
-	 * The view of the legacy overloads ({@code Environement.render(delta, name[, view])}): it has neither projection nor
-	 * rectangle, so what needs one is not drawn.
-	 * @param name the name of the camera
-	 * @param camera the camera
-	 * @return a view without projection nor rectangle
-	 */
-	public static SceneView legacy(final String name, final Camera camera) {
-		return new SceneView(name, camera, null, null);
-	}
-
 	/**
 	 * The projection for a draw of the render API: depth in [0, 1].
 	 * @return {@link ClipSpace#zeroToOne} of the projection, null without a projection

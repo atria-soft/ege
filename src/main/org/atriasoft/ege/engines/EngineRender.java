@@ -89,8 +89,8 @@ public class EngineRender extends Engine {
 		// the pass of the view being drawn, for the components that draw through gale's render API
 		final ViewPass pass = this.env.getViewPass();
 		this.renderContext.setViewPass(pass);
-		// the view the environment draws (its projection, in [-1, 1], converted by the drawers), else one without projection (the
-		// legacy overloads, an engine called directly): nothing that needs one is drawn
+		// the view the environment draws (its projection, in [-1, 1], converted by the drawers), else one without projection (an
+		// engine called directly): nothing that needs one is drawn
 		final SceneView view = this.env.viewOf(ENGINE_NAME, camera);
 		// a view without shadows (dementia's insets, RenderOptions.withoutShadows()): no shadow engine, so the set 0 holds the dummy maps
 		// and zero casters

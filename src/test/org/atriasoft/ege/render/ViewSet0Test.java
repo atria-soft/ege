@@ -128,7 +128,7 @@ class ViewSet0Test {
 
 	@Test
 	void aViewWithoutProjectionIsRefused() {
-		final SceneView legacy = SceneView.legacy("main", new Camera());
+		final SceneView legacy = new SceneView("main", new Camera(), null, null);
 		assertNull(legacy.projectionZeroToOne());
 		assertThrows(IllegalStateException.class, () -> new ViewSet0().write(legacy, ViewSet0.Shadows.none()));
 	}

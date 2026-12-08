@@ -54,7 +54,7 @@ public class RenderContext {
 	}
 
 	/**
-	 * The pass of gale's render API of the view being drawn ({@link org.atriasoft.ege.Environement#render(long, String, ViewPass)}):
+	 * The pass of gale's render API of the view being drawn ({@link org.atriasoft.ege.Environement#render(long, org.atriasoft.ege.render.SceneView, ViewPass)}):
 	 * a component that draws through the render API draws through it.
 	 * @return the pass, null when the view opened none (the component then has nowhere to draw)
 	 */

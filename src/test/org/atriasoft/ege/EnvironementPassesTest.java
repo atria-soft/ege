@@ -191,6 +191,11 @@ class EnvironementPassesTest {
 		env.addEngine(new NotingPhysics(env, calls));
 	}
 
+	/** The view of a camera, with a projection and no rectangle. */
+	private static SceneView view(final Camera camera) {
+		return new SceneView("default", camera, Matrix4f.createMatrixPerspective(1.2f, 1.0f, 0.5f, 400f), null);
+	}
+
 	@Test
 	void anEngineAddedLaterIsDeclaredAndDrawsAfterThePassesOfEge() {
 		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
@@ -204,13 +209,11 @@ class EnvironementPassesTest {
 			final Spy spy = new Spy(env, calls);
 			env.addEngine(spy);
 			assertNotSame(before, env.passes(), "the engines changed: declared again");
-			env.render(33, "default", null);
+			env.render(33, EnvironementPassesTest.view(camera), null);
 			assertEquals(List.of("skybox", "render", "postprocess", "physics", "spy"), calls,
 					"the real order of the render calls: the sky, the components, the effects, the debug drawing, then the engine added later");
 			assertSame(camera, spy.cameras.get(0), "the engine gets the camera it always got");
 			assertEquals(33, spy.deltas.get(0));
-			env.render(20, "unknown", null);
-			assertEquals(5, calls.size(), "an unknown camera draws nothing");
 		});
 		assertNull(failure, () -> String.valueOf(failure));
 	}
@@ -219,13 +222,14 @@ class EnvironementPassesTest {
 	void theStepsDecideTheOrderOfTheCallsAndTheDeclarationOrderIsKeptInsideAStep() {
 		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
 			final Environement env = new Environement();
-			env.addCamera("default", new Camera());
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
 			final List<String> calls = new ArrayList<>();
 			// the engine of a caller first in the list, the engines of ege after it: its step (OVERLAY, by default) still comes after
 			// the sky and the components, and before the effects that were declared after it
 			env.addEngine(new Spy(env, calls));
 			EnvironementPassesTest.noteTheEnginesOfEge(env, calls);
-			env.render(1, "default", null);
+			env.render(1, EnvironementPassesTest.view(camera), null);
 			assertEquals(List.of("skybox", "render", "spy", "postprocess", "physics"), calls, "by step, then by declaration among the OVERLAY ones");
 		});
 		assertNull(failure, () -> String.valueOf(failure));
@@ -235,27 +239,28 @@ class EnvironementPassesTest {
 	void theViewPassIsTheOneGivenElseTheInnermostOneThatIsOpen() {
 		final Throwable failure = EnvironementPassesTest.runHeadless(context -> {
 			final Environement env = new Environement();
-			env.addCamera("default", new Camera());
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
 			final Spy spy = new Spy(env, new ArrayList<>());
 			env.addEngine(spy);
-			env.render(1, "default", null);
+			env.render(1, EnvironementPassesTest.view(camera), null);
 			assertNull(spy.views.get(0), "no pass open, none given: the components of the render API draw nothing");
 			try (ViewPass given = ViewPass.open(context.getRenderDevice(), context.getFrame(), new PixelRect(0, 0, 64, 64))) {
-				env.render(1, "default", given);
+				env.render(1, EnvironementPassesTest.view(camera), given);
 				assertSame(given, spy.views.get(1));
-				env.render(1, "default");
+				env.render(1, EnvironementPassesTest.view(camera), null);
 				assertSame(given, spy.views.get(2), "dementia opens its pass and calls render without it: the open one");
 				try (ViewPass other = ViewPass.open(context.getRenderDevice(), context.getFrame(), new PixelRect(0, 0, 8, 8))) {
-					env.render(1, "default");
+					env.render(1, EnvironementPassesTest.view(camera), null);
 					assertSame(other, spy.views.get(3), "passes nest: the innermost one is the one open");
-					env.render(1, "default", given);
+					env.render(1, EnvironementPassesTest.view(camera), given);
 					assertSame(given, spy.views.get(4), "the one given wins over the one open");
 				}
-				env.render(1, "default");
+				env.render(1, EnvironementPassesTest.view(camera), null);
 				assertSame(given, spy.views.get(5), "the inner pass closed: the outer one is the open one again, not none");
 				assertSame(given, ViewPass.current());
 			}
-			env.render(1, "default");
+			env.render(1, EnvironementPassesTest.view(camera), null);
 			assertNull(spy.views.get(6), "closed: not found any more");
 			assertNull(env.getViewPass(), "no pass given nor open");
 		});
@@ -302,16 +307,17 @@ class EnvironementPassesTest {
 		final ViewPass[] leaked = { null };
 		final Throwable failure = EnvironementPassesTest.runHeadlessFrames(3, (context, frame) -> {
 			final Environement env = new Environement();
-			env.addCamera("default", new Camera());
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
 			final Spy spy = new Spy(env, new ArrayList<>());
 			env.addEngine(spy);
 			if (frame == 1) {
 				leaked[0] = ViewPass.open(context.getRenderDevice(), context.getFrame(), new PixelRect(0, 0, 64, 64));
-				env.render(1, "default");
+				env.render(1, EnvironementPassesTest.view(camera), null);
 				assertSame(leaked[0], spy.views.get(0), "open in its own frame");
 			} else if (frame == 2) {
 				assertNull(ViewPass.current(), "the pass nobody closed belongs to the frame before");
-				env.render(1, "default");
+				env.render(1, EnvironementPassesTest.view(camera), null);
 				assertNull(spy.views.get(0), "no pass is open in this frame");
 				assertNull(env.getViewPass());
 				try (ViewPass pass = ViewPass.open(context.getRenderDevice(), context.getFrame(), new PixelRect(0, 0, 8, 8))) {
@@ -484,12 +490,10 @@ class EnvironementPassesTest {
 				assertSame(second, spy.drawn.get(1));
 				assertSame(second, spy.ofCamera.get(1));
 				assertSame(second, component.views.get(1));
-				// a legacy overload: the view has no projection, so what needs one is not drawn
-				env.render(1, "default", pass);
-				final SceneView legacy = spy.drawn.get(2);
-				assertNotNull(legacy);
-				assertSame(camera, legacy.camera());
-				assertNull(legacy.projection());
+				// a view without projection: what needs one is not drawn
+				final SceneView bare = new SceneView("main", camera, null, null);
+				env.render(1, bare, pass);
+				assertSame(bare, spy.drawn.get(2));
 				assertNull(spy.ofCamera.get(2).projection());
 				assertNull(component.views.get(2).projection());
 			}

@@ -300,7 +300,7 @@ public final class ScenePasses {
 	/**
 	 * {@link #renderView(RenderDevice, Frame, SceneView, ViewPass, long)} in the frame gale is drawing.
 	 * @param view the view being drawn
-	 * @param pass the open pass of the view, null for none (the legacy overloads without a pass)
+	 * @param pass the open pass of the view, null for none (a view drawn with no pass open)
 	 * @param deltaMilli the time since the last render
 	 */
 	public void renderView(final SceneView view, final ViewPass pass, final long deltaMilli) {

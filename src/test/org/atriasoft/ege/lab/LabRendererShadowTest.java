@@ -17,6 +17,7 @@ import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.celestial.CelestialBody;
 import org.atriasoft.ege.celestial.CelestialBodyType;
 import org.atriasoft.ege.engines.EngineShadow;
+import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.etk.Color;
 import org.atriasoft.etk.math.Matrix4f;
@@ -73,7 +74,7 @@ class LabRendererShadowTest {
 			renderer.show(List.of(LabRendererShadowTest.content()), null, figure);
 			renderer.prepare(device, context.getFrame());
 			final long drawsBefore = device.drawCalls();
-			env.renderAhead("default");
+			env.renderAhead(new SceneView("default", camera, null, null));
 			assertEquals(1, shadow.getActiveShadowCasterCount(), "the sun casts");
 			assertEquals(3 * 2, device.drawCalls() - drawsBefore, "per cascade: the opaque triangles of the content and the human");
 
@@ -94,7 +95,7 @@ class LabRendererShadowTest {
 			// released: the caster is gone, the shadow maps have nothing of the lab to draw
 			renderer.release();
 			final long afterRelease = device.drawCalls();
-			env.renderAhead("default");
+			env.renderAhead(new SceneView("default", camera, null, null));
 			assertEquals(0, device.drawCalls() - afterRelease, "a released renderer casts nothing");
 			assertNull(renderer.litProgram());
 			env.release();
@@ -118,7 +119,8 @@ class LabRendererShadowTest {
 			}
 			final NullDevice device = (NullDevice) context.getRenderDevice();
 			final Environement env = new Environement();
-			env.addCamera("default", new Camera());
+			final Camera camera = new Camera();
+			env.addCamera("default", camera);
 			env.getCelestialSystem().addBody(new CelestialBody(CelestialBodyType.SUN, 0.0f, 0.3f, 1.0f, Color.WHITE, 1.0f, true));
 			env.getCelestialSystem().update(0L);
 			final EngineShadow shadow = env.getEngineShadow();
@@ -126,7 +128,7 @@ class LabRendererShadowTest {
 			final LabRenderer renderer = new LabRenderer(shadow);
 			renderer.show(List.of(LabRendererShadowTest.content()), null, null);
 			renderer.prepare(device, context.getFrame());
-			env.renderAhead("default");
+			env.renderAhead(new SceneView("default", camera, null, null));
 			final long passesBefore = device.passCount();
 			final Matrix4f perspective = Matrix4f.createMatrixPerspective(1.0f, 1.0f, 0.1f, 100.0f);
 			final Matrix4f ortho = Matrix4f.createMatrixOrtho(-1f, 1f, -1f, 1f, 0.1f, 100.0f);

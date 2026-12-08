@@ -50,7 +50,7 @@ import org.slf4j.LoggerFactory;
  * <p>
  * This engine runs during the render phase, <b>before</b> {@link EngineRender},
  * or ahead of the view ({@link #renderAhead}, which
- * {@code Environement.renderShadowMaps} calls) when the view is drawn in a
+ * {@code Environement.renderAhead} calls) when the view is drawn in a
  * pass of gale's render API that the depth passes cannot open inside.
  * For each active shadow-casting celestial body, it renders N cascade depth passes
  * (one per cascade level), each covering a progressively larger slice of the

@@ -78,9 +78,9 @@ public class Environement {
 	private final CelestialSystem celestialSystem = new CelestialSystem();
 	private EngineShadow engineShadow;
 	private EngineSkybox engineSkybox;
-	/** The pass of the view being drawn by {@link #render(long, String, ViewPass)}, null outside it. */
+	/** The pass of the view being drawn by {@link #render(long, SceneView, ViewPass)}, null outside it. */
 	private ViewPass viewPass = null;
-	/** The view being drawn by {@link #render(long, SceneView, ViewPass)} (or a legacy overload), null outside it. */
+	/** The view being drawn by {@link #render(long, SceneView, ViewPass)} null outside it. */
 	private SceneView sceneView = null;
 	/** The options of the view being drawn ({@link #getRenderOptions}). */
 	private RenderOptions renderOptions = RenderOptions.ALL;
@@ -428,7 +428,7 @@ public class Environement {
 	}
 
 	/**
-	 * The pass of gale's render API of the view being drawn: the one given to {@link #render(long, String, ViewPass)} while it
+	 * The pass of gale's render API of the view being drawn: the one given to {@link #render(long, SceneView, ViewPass)} while it
 	 * draws, else the pass open on this thread ({@link ViewPass#current()}), so that an engine a caller calls directly inside its
 	 * own pass (dementia's insets) finds it as the ones {@code render} runs do.
 	 * @return the pass, null when none is given nor open
@@ -439,7 +439,7 @@ public class Environement {
 
 	/**
 	 * The view {@link #render} or {@link #renderAfter} is drawing now.
-	 * @return the view given to them (a legacy overload gives one without projection), null outside them
+	 * @return the view given to them, null outside them
 	 */
 	public SceneView getSceneView() {
 		return this.sceneView;
@@ -447,8 +447,8 @@ public class Environement {
 
 	/**
 	 * The view an engine draws for {@code camera}: the one {@link #render(long, SceneView, ViewPass)} is drawing, when it is of
-	 * that camera and has a projection; otherwise a view without projection ({@link SceneView#legacy}: the legacy overloads, and an
-	 * engine a caller calls directly outside a view), which draws nothing that needs one.
+	 * that camera and has a projection; otherwise a view without projection (an engine a caller calls directly outside a view), which
+	 * draws nothing that needs one.
 	 * @param name the name of the view when it has none
 	 * @param camera the camera the engine draws for
 	 * @return the view, whose projection is null when there is none to draw with
@@ -458,7 +458,7 @@ public class Environement {
 		if (view != null && view.camera() == camera && view.projection() != null) {
 			return view;
 		}
-		return SceneView.legacy(name, camera);
+		return new SceneView(name, camera, null, null);
 	}
 
 	/**
@@ -514,26 +514,10 @@ public class Environement {
 	}
 
 	/**
-	 * The passes that run ahead of the view for the camera {@code cameraName} (the shadow maps, the silhouettes of the
-	 * post-process), before the view is drawn: they stay out of the pass the view may open on gale's render API, and the
-	 * next {@link #render} of that camera does not draw them again ({@link EngineShadow#renderAhead}). Optional: {@link #render}
-	 * draws the maps otherwise.
-	 *
-	 * @param cameraName name of the camera of the view about to be drawn
-	 */
-	public void renderAhead(final String cameraName) {
-		final Camera camera = getCamera(cameraName);
-		if (camera == null) {
-			LOGGER.error("renderAhead: Can not get camera named: '{}'", cameraName);
-			return;
-		}
-		renderAhead(SceneView.legacy(cameraName, camera));
-	}
-
-	/**
 	 * The passes that run ahead of {@code view} (the shadow maps, the silhouettes of the post-process), before the view is drawn
-	 * by {@link #render(long, SceneView, ViewPass)}: as {@link #renderAhead(String)}, the projection and the rectangle being the
-	 * view's, not the facade's.
+	 * by {@link #render(long, SceneView, ViewPass)}: they stay out of the pass the view may open on gale's render API, and the next
+	 * {@code render} of that view does not draw them again ({@link EngineShadow#renderAhead}). Optional: {@code render} draws the
+	 * maps otherwise.
 	 *
 	 * @param view the view about to be drawn: its name (the key of its targets), camera, projection and rectangle
 	 */
@@ -542,42 +526,9 @@ public class Environement {
 	}
 
 	/**
-	 * The old name of {@link #renderAhead}.
-	 *
-	 * @param cameraName name of the camera of the view about to be drawn
-	 */
-	public void renderShadowMaps(final String cameraName) {
-		renderAhead(cameraName);
-	}
-
-	public void render(final long deltaMilli, final String cameraName) {
-		render(deltaMilli, cameraName, null);
-	}
-
-	/**
-	 * Draw the environment through the camera {@code cameraName}, inside the pass of gale's render API of the view: the
-	 * components that draw through the render API draw into it ({@link org.atriasoft.ege.components.part.RenderContext#getViewPass()}), the others through the
-	 * facade; the effects of the post-process draw into it too, over the silhouettes {@link #renderAhead} drew for the view.
-	 *
-	 * @param deltaMilli time since the last render
-	 * @param cameraName name of the camera of the view
-	 * @param view the pass of the view (opened and closed by the code that draws the view), null for the pass open on this
-	 *            thread ({@link ViewPass#current()}), if any: the components of the render API draw nothing without one
-	 */
-	public void render(final long deltaMilli, final String cameraName, final ViewPass view) {
-		// get the correct camera:
-		final Camera camera = getCamera(cameraName);
-		if (camera == null) {
-			LOGGER.error("Render: Can not get camera named: '{}'", cameraName);
-			return;
-		}
-		renderView(deltaMilli, SceneView.legacy(cameraName, camera), view, RenderOptions.ALL);
-	}
-
-	/**
-	 * Draw the environment for {@code view}, inside the pass of gale's render API of the view, as
-	 * {@link #render(long, String, ViewPass)} does, with the projection of the view: the engines take the view given (its
-	 * camera, its projection in [-1, 1], its rectangle), whatever the backend.
+	 * Draw the environment for {@code view}, inside the pass of gale's render API of the view: the components and the effects of
+	 * the post-process draw into it (over the silhouettes {@link #renderAhead} drew for the view), and the engines take the view
+	 * given (its camera, its projection in [-1, 1], its rectangle), whatever the backend.
 	 *
 	 * @param deltaMilli time since the last render
 	 * @param view the view: its name, camera, projection and rectangle
@@ -634,27 +585,10 @@ public class Environement {
 	}
 
 	/**
-	 * Run the passes that read the finished view ({@code Phase.AFTER}). The owner of the view calls it after its own draws (what
-	 * it draws after {@link #render}: {@code onDrawScene}, the combat and obstacles of dementia), as {@link #render} does not run
-	 * them. Nothing today: no engine declares an AFTER pass.
-	 *
-	 * @param deltaMilli time since the last render
-	 * @param cameraName name of the camera of the view
-	 * @param view the pass of the view (its owner closes it, or an AFTER pass that needs the view resolved does), null for the
-	 *            pass open on this thread ({@link ViewPass#current()})
-	 */
-	public void renderAfter(final long deltaMilli, final String cameraName, final ViewPass view) {
-		final Camera camera = getCamera(cameraName);
-		if (camera == null) {
-			LOGGER.error("renderAfter: Can not get camera named: '{}'", cameraName);
-			return;
-		}
-		renderAfterView(deltaMilli, SceneView.legacy(cameraName, camera), view);
-	}
-
-	/**
-	 * Run the passes that read the finished {@code view} ({@code Phase.AFTER}), as {@link #renderAfter(long, String, ViewPass)},
-	 * for the view given to {@link #render(long, SceneView, ViewPass)}.
+	 * Run the passes that read the finished {@code view} ({@code Phase.AFTER}), for the view given to
+	 * {@link #render(long, SceneView, ViewPass)}. The owner of the view calls it after its own draws (what it draws after
+	 * {@link #render}: {@code onDrawScene}, the combat and obstacles of dementia), as {@link #render} does not run them. Nothing
+	 * today: no engine declares an AFTER pass.
 	 *
 	 * @param deltaMilli time since the last render
 	 * @param view the view

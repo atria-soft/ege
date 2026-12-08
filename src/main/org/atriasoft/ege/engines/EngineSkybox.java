@@ -8,6 +8,7 @@ import org.atriasoft.ege.Engine;
 import org.atriasoft.ege.Environement;
 import org.atriasoft.ege.camera.Camera;
 import org.atriasoft.ege.skybox.SkyboxConfig;
+import org.atriasoft.ege.render.FacadeDepth;
 import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ScenePasses;
 import org.atriasoft.ege.render.SkyboxDrawer;
@@ -202,7 +203,9 @@ public class EngineSkybox extends Engine {
 			return;
 		}
 		this.warnedNoFacade = false;
-		renderThroughFacade(sky, projection, camera.getConvertionMatrix());
+		try (FacadeDepth depth = FacadeDepth.on()) {
+			renderThroughFacade(sky, projection, camera.getConvertionMatrix());
+		}
 	}
 
 	/** The view of the sky: {@code view} turned by the rotation of the sky (the shader only keeps the rotation part of it). */

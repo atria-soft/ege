@@ -112,7 +112,7 @@ public class ComponentRenderTexturedMaterialsDynamicMeshs extends ComponentRende
 	@Override
 	public void render(final RenderContext context) {
 		if (!renderThroughApi(context) && facadeUsable("ComponentRenderTexturedMaterialsDynamicMeshs")) {
-			renderThroughFacade(context);
+			drawThroughFacade(() -> renderThroughFacade(context));
 		}
 	}
 

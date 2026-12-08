@@ -11,6 +11,7 @@ import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.engines.EngineLight;
 import org.atriasoft.ege.engines.EngineRender;
 import org.atriasoft.ege.render.DrawExtras;
+import org.atriasoft.ege.render.FacadeDepth;
 import org.atriasoft.ege.render.MaterialSets;
 import org.atriasoft.ege.render.MeshDrawer;
 import org.atriasoft.ege.render.SceneDraw;
@@ -159,6 +160,20 @@ public abstract class ComponentRender extends Component {
 	@Deprecated
 	protected static void flushFacadeFlags() {
 		OpenGL.updateAllFlags();
+	}
+
+	/**
+	 * Run the draw of a facade fallback with the depth test on, and the facade's state back after it ({@link FacadeDepth}): the
+	 * views drawn through the render API do not leave it on, and a component drawn through the facade without it shows through
+	 * the walls.
+	 * @param draw the draw through the facade
+	 * @deprecated the facade goes with lot R4.6
+	 */
+	@Deprecated
+	protected static void drawThroughFacade(final Runnable draw) {
+		try (FacadeDepth depth = FacadeDepth.on()) {
+			draw.run();
+		}
 	}
 
 	/**

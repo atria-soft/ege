@@ -1,8 +1,10 @@
 package org.atriasoft.ege.components;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -10,10 +12,16 @@ import java.nio.file.Path;
 
 import javax.imageio.ImageIO;
 
+import org.atriasoft.ege.components.part.RenderContext;
 import org.atriasoft.ege.engines.EngineRender;
+import org.atriasoft.ege.render.FacadeDepth;
 import org.atriasoft.ege.render.MipTexture;
 import org.atriasoft.etk.Uri;
+import org.atriasoft.gale.backend3d.FacadeMode;
+import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.render.Frame;
+import org.atriasoft.gale.render.RenderApi;
 import org.atriasoft.gale.render.nil.NullDevice;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -87,5 +95,46 @@ class ComponentRenderFacadeTest {
 			assertNotNull(texture.texture(), file + " was prepared by the first renderAhead");
 			assertFalse(texture.hasFailed());
 		}
+	}
+
+	/**
+	 * The render API cannot draw a component (no scene is prepared: a lamp before its palette or its mesh is sent): the facade
+	 * draws it, with the depth test on whatever the view left, and the facade gets its state back.
+	 */
+	@Test
+	void aFallbackDrawHasTheDepthTestOn() {
+		final RenderApi before = FacadeMode.set(RenderApi.NONE);
+		final boolean was = OpenGL.isEnabled(Flag.flag_depthTest);
+		try {
+			OpenGL.disable(Flag.flag_depthTest);
+			final boolean[] inside = { false };
+			ComponentRender.drawThroughFacade(() -> inside[0] = OpenGL.isEnabled(Flag.flag_depthTest));
+			assertTrue(inside[0], "depth tested during the draw");
+			assertFalse(OpenGL.isEnabled(Flag.flag_depthTest), "given back after it");
+		} finally {
+			OpenGL.disable(Flag.flag_depthTest);
+			if (was) {
+				OpenGL.enable(Flag.flag_depthTest);
+			}
+			FacadeMode.set(before);
+		}
+	}
+
+	/** The seven components draw their fallback through {@code drawThroughFacade}, never by calling the facade's draw bare. */
+	@Test
+	void everyFallbackOfTheComponentsGoesThroughTheDepthTestedDoor() throws IOException {
+		final Path folder = Path.of("src/main/org/atriasoft/ege/components");
+		int calls = 0;
+		try (java.util.stream.Stream<Path> files = java.nio.file.Files.list(folder)) {
+			for (final Path file : (Iterable<Path>) files.filter(f -> f.getFileName().toString().startsWith("ComponentRender"))::iterator) {
+				for (final String line : java.nio.file.Files.readAllLines(file)) {
+					if (line.contains("renderThroughFacade(context)") && !line.contains("private void")) {
+						assertTrue(line.contains("drawThroughFacade(() -> renderThroughFacade(context))"), file + ": " + line.trim());
+						calls++;
+					}
+				}
+			}
+		}
+		assertEquals(7, calls, "the seven render components");
 	}
 }

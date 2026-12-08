@@ -114,7 +114,7 @@ public class ComponentRenderTexturedMaterialsStaticMeshs extends ComponentRender
 	@Override
 	public void render(final RenderContext context) {
 		if (!renderThroughApi(context) && facadeUsable("ComponentRenderTexturedMaterialsStaticMeshs")) {
-			renderThroughFacade(context);
+			drawThroughFacade(() -> renderThroughFacade(context));
 		}
 	}
 

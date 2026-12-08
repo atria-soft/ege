@@ -1,6 +1,7 @@
 package org.atriasoft.ege.engines;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,6 +19,7 @@ import javax.imageio.ImageIO;
 import org.atriasoft.ege.Ege;
 import org.atriasoft.ege.Engine;
 import org.atriasoft.ege.Component;
+import org.atriasoft.ege.render.FacadeDepth;
 import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ScenePasses;
 import org.atriasoft.ege.Environement;
@@ -31,6 +33,7 @@ import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.GaleApplication;
 import org.atriasoft.gale.backend3d.FacadeMode;
 import org.atriasoft.gale.backend3d.OpenGL;
+import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.context.WindowContext;
 import org.atriasoft.gale.render.Frame;
@@ -101,6 +104,45 @@ class TestEngineSkyboxPass {
 		assertTrue(draws.stream().allMatch(count -> count <= 1L), "one draw at most per frame: " + draws);
 		// the draw is in the pass of the view: nothing else opened a pass (no shadow caster, no component)
 		assertEquals(1L, passes.get(last), "one pass, the view's");
+	}
+
+	/** The sky the render API cannot draw (no pass of the view is open) goes through the facade, with the depth test on, and gives it back. */
+	@Test
+	void theFacadeFallbackOfTheSkyIsDepthTested(@TempDir final Path folder) throws IOException {
+		final SkyboxConfig config = TestEngineSkyboxPass.sky(folder);
+		final Environement[] env = { null };
+		final boolean[] checked = { false };
+		final Throwable failure = TestEngineSkyboxPass.runHeadless(context -> {
+			if (env[0] == null) {
+				env[0] = new Environement();
+				env[0].addCamera("default", new Camera());
+				env[0].setSkybox(config);
+			}
+			env[0].renderAhead("default");
+			final RenderApi before = FacadeMode.set(RenderApi.NONE);
+			final boolean was = OpenGL.isEnabled(Flag.flag_depthTest);
+			try {
+				OpenGL.disable(Flag.flag_depthTest);
+				final long draws = FacadeDepth.draws();
+				final long turned = FacadeDepth.turnedOn();
+				env[0].getEngineSkybox().render(20, env[0].getCamera("default"));
+				if (FacadeDepth.draws() == draws) {
+					return;
+				}
+				checked[0] = true;
+				assertEquals(draws + 1, FacadeDepth.draws(), "the sky is one depth-tested draw of the facade");
+				assertEquals(turned + 1, FacadeDepth.turnedOn(), "the depth test was off: the fallback turned it on");
+				assertFalse(OpenGL.isEnabled(Flag.flag_depthTest), "and gave it back");
+			} finally {
+				OpenGL.disable(Flag.flag_depthTest);
+				if (was) {
+					OpenGL.enable(Flag.flag_depthTest);
+				}
+				FacadeMode.set(before);
+			}
+		});
+		assertNull(failure);
+		assertTrue(checked[0], "a frame drew the sky through the facade");
 	}
 
 	@Test

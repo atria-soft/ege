@@ -58,9 +58,11 @@ class FacadeRatchetTest {
 	 * draws (the rectangle and the target of the view come from ewol's frame) and no longer gives the facade its blend function and flags
 	 * back (gale's tracker does), and the lab view draws no longer through the facade at all; what is left of the 3D widget is the state
 	 * the map editors' {@code onDrawScene} expects (the projection, the viewport, the depth test). 28 since lot R4.2h: dementia's views are
-	 * drawn through the render API alone, nothing calls {@code ViewPass.clearFacadeView} (the clear of a view through the facade) any more.
+	 * drawn through the render API alone, nothing calls {@code ViewPass.clearFacadeView} (the clear of a view through the facade) any more. 32 since the review
+	 * of lot R4.2h: {@code FacadeDepth} (4 uses) turns the depth test of the facade on around the fallbacks of the components and of the sky, which no
+	 * caller does for them any more.
 	 */
-	private static final int OPENGL_CEILING = 28;
+	private static final int OPENGL_CEILING = 32;
 	/**
 	 * Uses of {@code GlInterop.} allowed: the OpenGL name of each shadow map, read once per texture by
 	 * {@code ShadowMapResources} for every receiver of the facade (pilot 1 of R4, gale/doc/RENDER_API.md section 8); where
@@ -82,9 +84,9 @@ class FacadeRatchetTest {
 	 * {@code getUniform}, {@code checkIdValidity}, in the files that name a {@code ResourceProgram}), debt that lots R4.3b to R4.3g
 	 * remove file by file. It was 115 with the first pattern of lot R4.3a, which missed {@code setTexture1}, {@code setTexture2D*}
 	 * and {@code getUniform} and a space before the parenthesis. 70 since the import of {@code OpenGL} {@code ViewPass} kept is gone with
-	 * {@code clearFacadeView}.
+	 * {@code clearFacadeView}. 72 since the review of lot R4.2h ({@code FacadeDepth} imports {@code OpenGL} and {@code OpenGL.Flag}).
 	 */
-	private static final int HIDDEN_CEILING = 70;
+	private static final int HIDDEN_CEILING = 72;
 
 	/** An import statement: the names it brings in are not uses, only the code that follows is. */
 	private static final Pattern IMPORT = Pattern.compile("\\bimport\\s[^;]*;");

@@ -93,7 +93,7 @@ public class ComponentRenderMeshPalette extends ComponentRender {
 	@Override
 	public void render(final RenderContext context) {
 		if (!renderThroughApi(context) && facadeUsable("ComponentRenderMeshPalette")) {
-			renderThroughFacade(context);
+			drawThroughFacade(() -> renderThroughFacade(context));
 		}
 	}
 

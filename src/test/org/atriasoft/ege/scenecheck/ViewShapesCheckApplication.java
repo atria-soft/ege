@@ -166,7 +166,7 @@ final class ViewShapesCheckApplication extends GaleApplication {
 			OpenGL.clearColor(ViewShapesCheckApplication.BACKGROUND);
 			OpenGL.clear(OpenGL.ClearFlag.clearFlag_colorBuffer);
 			OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-			// what FacadeHandOff.give leaves for the facade (ewol widget/FacadeHandOff.java:62-64): the blend on with the automatic
+			// what the hand-off of the facade of ewol left for it (FacadeHandOff, deleted in lot R4.6f): the blend on with the automatic
 			// function, the depth test off. The first facade draw of the frame inherits it, the editors' checker with it
 			OpenGL.enable(Flag.flag_blend);
 			OpenGL.blendFuncAuto();

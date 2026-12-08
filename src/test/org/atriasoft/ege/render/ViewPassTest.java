@@ -284,6 +284,26 @@ class ViewPassTest {
 	}
 
 	@Test
+	void aViewOpenedOnTheWindowUnderAVeilIsToldOnce() {
+		final NullDevice device = new NullDevice();
+		final RenderTarget capture = target(device, 160, 100, 1);
+		ViewPass.warnedWindowUnderVeil = false;
+		try (Frame frame = device.beginFrame()) {
+			final UiFrame ui = UiFrame.begin(frame, device);
+			try {
+				ViewPass.open(device, frame, new PixelRect(0, 0, 10, 10), null).close();
+				assertFalse(ViewPass.warnedWindowUnderVeil, "ewol draws into the window: nothing to tell");
+				ui.into(new UiFrame.Offscreen("ewol.backdrop", TextureView.of(capture.color(0)), TextureView.of(capture.depth()), 160, 100, Color.BLUE),
+						() -> ViewPass.open(device, frame, new PixelRect(0, 0, 10, 10), null).close());
+				assertTrue(ViewPass.warnedWindowUnderVeil, "a view on the window under a veil is told");
+			} finally {
+				ui.end();
+			}
+		}
+		ViewPass.warnedWindowUnderVeil = false;
+	}
+
+	@Test
 	void theWarningAboutAViewOutsideAFrameComesBackOnceAFrameIsSeen() {
 		final NullDevice device = new NullDevice();
 		ViewPass.warnedNoFrame = false;

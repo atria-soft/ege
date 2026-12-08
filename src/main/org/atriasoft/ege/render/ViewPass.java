@@ -56,6 +56,8 @@ public final class ViewPass implements AutoCloseable {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ViewPass.class);
 	/** Warned about a view drawn outside a frame of the device: once per run of such views, again after a frame is seen. */
 	static volatile boolean warnedNoFrame;
+	/** Whether a view opened on the window while ewol draws into an off-screen target (a veil) was told. */
+	static volatile boolean warnedWindowUnderVeil;
 	/**
 	 * The passes open on the rendering thread, the last one opened on top: passes nest (the scene target of the fog, then the
 	 * view), the innermost is the current one and closing it gives the outer one back.
@@ -217,8 +219,11 @@ public final class ViewPass implements AutoCloseable {
 		return ViewPass.openInUi(device, frame, UiFrame.current(), rect, clip, clear);
 	}
 
-	/** {@link #openInUi(PixelRect, PixelRect, Color)} in a frame of a device and a frame of ewol (the tests): null for the window of the frame. */
-	static ViewPass openInUi(final RenderDevice device, final Frame frame, final UiFrame ui, final PixelRect rect, final PixelRect clip,
+	/**
+	 * {@link #openInUi(PixelRect, PixelRect, Color)} in a frame of a device and a frame of ewol: null for the window of the frame. For the
+	 * callers that hold the device and the frame themselves (the tests of the views of a game).
+	 */
+	public static ViewPass openInUi(final RenderDevice device, final Frame frame, final UiFrame ui, final PixelRect rect, final PixelRect clip,
 			final Color clear) {
 		if (device == null || frame == null) {
 			return ViewPass.outsideAFrame(device, frame);
@@ -280,7 +285,23 @@ public final class ViewPass implements AutoCloseable {
 		// a frame is seen again: the next view drawn outside one is worth a new warning
 		ViewPass.warnedNoFrame = false;
 		final WindowTarget window = frame.window();
+		ViewPass.warnIfUnderAVeil(window);
 		return ViewPass.onTarget(device, frame, window.color(), window.depth(), window.width(), window.height(), rect, null, clear, clearDepth);
+	}
+
+	/**
+	 * A view opened on the window while the widgets of ewol draw into the off-screen target of a veil (a blurred pop-up) interrupts the
+	 * segment of that target: the view lands in the window and is missing from the blurred image. Told once: a view of a widget opens
+	 * with {@link #openInUi(PixelRect, PixelRect, Color)}.
+	 */
+	private static void warnIfUnderAVeil(final WindowTarget window) {
+		final UiFrame ui = UiFrame.current();
+		final UiFrame.Target target = ui == null ? null : ui.target();
+		if (target != null && !target.color().equals(window.color()) && !ViewPass.warnedWindowUnderVeil) {
+			ViewPass.warnedWindowUnderVeil = true;
+			LOGGER.warn("A view is opened on the window while ewol draws into an off-screen target (a veil): it will be missing from the"
+					+ " blurred image; open it with ViewPass.openInUi");
+		}
 	}
 
 	/**

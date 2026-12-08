@@ -19,16 +19,22 @@ float computeBias(vec3 normal, vec3 lightDir) {
 // CASCADE_BLEND_BAND fraction of the range of the cascade).
 int selectCascade(float depth, out float blendFactor) {
 	blendFactor = 0.0;
+	// The near plane of the cascade is carried from the previous iteration instead of read as in_cascadeSplits[i - 1]
+	// in the branch: on Mesa lavapipe (26.3.1) the JIT reads a uniform block inside a branch no pixel takes through the
+	// descriptor pointer of the first pixel, null when that one skipped the shadow code (SIGSEGV at 0x8). The same value,
+	// the same picture (gale/doc/RENDER_R4_GAME.md section 9, RENDER_VULKAN.md R6.10).
+	float cascadeNear = 0.0;
 	for (int i = 0; i < in_cascadeCount - 1; i++) {
-		if (depth < in_cascadeSplits[i]) {
-			float cascadeNear = (i == 0) ? 0.0 : in_cascadeSplits[i - 1];
-			float cascadeRange = in_cascadeSplits[i] - cascadeNear;
-			float blendStart = in_cascadeSplits[i] - cascadeRange * CASCADE_BLEND_BAND;
+		float cascadeFar = in_cascadeSplits[i];
+		if (depth < cascadeFar) {
+			float cascadeRange = cascadeFar - cascadeNear;
+			float blendStart = cascadeFar - cascadeRange * CASCADE_BLEND_BAND;
 			if (depth > blendStart) {
 				blendFactor = (depth - blendStart) / (cascadeRange * CASCADE_BLEND_BAND);
 			}
 			return i;
 		}
+		cascadeNear = cascadeFar;
 	}
 	return in_cascadeCount - 1;
 }

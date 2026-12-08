@@ -14,8 +14,6 @@ import org.atriasoft.ege.render.SceneView;
 import org.atriasoft.ege.render.ViewPass;
 import org.atriasoft.etk.math.Vector2f;
 import org.atriasoft.gale.GaleApplication;
-import org.atriasoft.gale.backend3d.OpenGL;
-import org.atriasoft.gale.backend3d.OpenGL.Flag;
 import org.atriasoft.gale.context.GaleContext;
 import org.atriasoft.gale.render.Frame;
 import org.atriasoft.gale.render.PixelData;
@@ -28,9 +26,8 @@ import org.atriasoft.gale.render.WindowTarget;
  * A gale application without ewol that draws one fixed scene of ege ({@link SceneCheckScene}) through the passes of its
  * {@code Environement} as {@code Ege3DSceneWidget} does (a {@link SceneView} with its own projection and rectangle, the passes
  * ahead of the view, one {@link ViewPass} for the view, the passes after it), a few frames, and captures the window at the last
- * one (gale/doc/RENDER_R4.md sections 5.1 and 3.9). Where the facade runs (OpenGL) it also gets the projection, the viewport and
- * the clear of the view, as a caller of the facade gives them; elsewhere (Vulkan) the pass of the view clears it. It writes the
- * picture as a PNG; {@code tools/scene-check.sh} records and compares them.
+ * one (gale/doc/RENDER_R4.md sections 5.1 and 3.9). The pass of the view clears it (colour and depth) under every backend, and the
+ * application touches nothing of the facade (lot R4.6f). It writes the picture as a PNG; {@code tools/scene-check.sh} records and compares them.
  */
 public final class SceneCheckApplication extends GaleApplication {
 	private static final int FRAMES = 3;
@@ -109,31 +106,13 @@ public final class SceneCheckApplication extends GaleApplication {
 		final Environement env = this.scene.environment();
 		final PixelRect rect = new PixelRect(0, 0, width, height);
 		final SceneView view = new SceneView(SceneCheckScene.CAMERA, env.getCamera(SceneCheckScene.CAMERA), this.scene.projection(), rect);
-		@SuppressWarnings("deprecation")
-		final boolean facade = SceneView.facadeUsable();
-		if (facade) {
-			// what a caller of the facade gives it: the projection, the viewport
-			OpenGL.push();
-			OpenGL.setMatrix(view.projection());
-			OpenGL.setViewPort(new Vector2f(0, 0), new Vector2f(width, height));
-		}
 		// the passes ahead of the view first: their depth passes stay out of the pass of the view
 		env.renderAhead(view);
-		if (facade) {
-			OpenGL.clearColor(this.scene.background());
-			OpenGL.clear(OpenGL.ClearFlag.clearFlag_colorBuffer);
-			OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-			OpenGL.enable(Flag.flag_depthTest);
-		}
-		// without the facade the pass of the view clears it (colour and depth) as it opens
-		try (ViewPass pass = facade ? ViewPass.open(rect) : ViewPass.open(rect, this.scene.background())) {
+		// the pass of the view clears it (colour and depth) as it opens
+		try (ViewPass pass = ViewPass.open(rect, this.scene.background())) {
 			env.render(SceneCheckApplication.DELTA_MILLI, view, pass);
 			this.scene.drawCaller();
 			env.renderAfter(SceneCheckApplication.DELTA_MILLI, view, pass);
-		}
-		if (facade) {
-			OpenGL.disable(Flag.flag_depthTest);
-			OpenGL.pop();
 		}
 	}
 

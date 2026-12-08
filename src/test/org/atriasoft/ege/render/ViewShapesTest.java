@@ -223,7 +223,11 @@ class ViewShapesTest {
 	}
 
 	@Test
-	void outsideAScopeNothingIsDrawnWithOneWarningAgainAfterAScope() {
+	void outsideAScopeNothingIsDrawnWithOneWarningForTheProcess() throws ReflectiveOperationException {
+		// the warning is once for the process: another test may have used it
+		final java.lang.reflect.Field warned = ViewShapes.class.getDeclaredField("warned");
+		warned.setAccessible(true);
+		warned.setBoolean(null, false);
 		final NullDevice device = new NullDevice();
 		final ShapeRenderer shapes = new ShapeRenderer();
 		final ViewShapes drawer = ViewShapes.create();
@@ -246,8 +250,8 @@ class ViewShapesTest {
 			logger.detachAppender(appender);
 		}
 		assertEquals(1, device.drawCalls(), "only the draw inside the scope");
-		assertEquals(2, appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count(),
-				"the draw after the scope warns again: one more warning");
+		assertEquals(1, appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count(),
+				"the draw after the scope does not warn again: once for the process, not once per frame");
 		shapes.release();
 	}
 

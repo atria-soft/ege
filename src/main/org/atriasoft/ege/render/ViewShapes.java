@@ -16,9 +16,8 @@ import org.slf4j.LoggerFactory;
  * <p>
  * <b>The scope.</b> A {@code ViewShapes} holds nothing: it draws into the scope that is open on the rendering thread
  * ({@link #open}), the one {@code Ege3DSceneWidget} opens around {@code onDrawScene()}, on the pass of the view with the
- * projection of the view and the matrix of its camera. Outside a scope nothing is drawn, with one warning (one more when a
- * scope has been open in between). A scope is never kept from one frame to the next: the vertices of a draw are valid in the
- * frame of the pass only.
+ * projection of the view and the matrix of its camera. Outside a scope nothing is drawn, with one warning for the process. A scope is never kept from one
+ * frame to the next: the vertices of a draw are valid in the frame of the pass only.
  * <p>
  * <b>What a flag means.</b> {@code depthtest} true tests {@code LESS} and writes the depth when {@code updateDepthBuffer} is true;
  * {@code depthtest} false does not test and does not write (the facade left the test as the caller had it: no editor draws so).
@@ -40,7 +39,7 @@ public final class ViewShapes {
 
 	/** The scope open on the rendering thread, null outside one. */
 	private static Scope current;
-	/** Whether the draw outside a scope was reported: set by the first, cleared by the next scope. */
+	/** Whether the draw outside a scope was reported: once for the process, so that a draw outside the scope of every frame logs once. */
 	private static boolean warned;
 
 	/**
@@ -119,7 +118,6 @@ public final class ViewShapes {
 		final Scope scope = new Scope(shapes, pass, view, ViewShapes.current);
 		scope.begin();
 		ViewShapes.current = scope;
-		ViewShapes.warned = false;
 		return scope;
 	}
 

@@ -2,6 +2,8 @@ package org.atriasoft.ege.components;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.atriasoft.ege.Component;
 import org.atriasoft.ege.Light;
@@ -19,11 +21,12 @@ import org.slf4j.LoggerFactory;
 
 public abstract class ComponentRender extends Component {
 	private static final Logger LOGGER = LoggerFactory.getLogger(ComponentRender.class);
+	/** The classes of component already reported as not drawn (one warning for all the components of a class). */
+	private static final Set<Class<?>> WARNED_NOT_DRAWN = ConcurrentHashMap.newKeySet();
 	private boolean propertyDebugNormal = false;
 	/** The program of the render API (native, or the legacy one drawn by the OpenGL device), null for a component that has none. */
 	private Uri apiVertex;
 	private Uri apiFragment;
-	private boolean warnedNotDrawn;
 	/** What the engine of the scene draws with, set while the component belongs to it (null before). */
 	private SceneDraw attached;
 	/** The sets 1 of the component ({@link #materialSets}), given back with it. */
@@ -123,12 +126,13 @@ public abstract class ComponentRender extends Component {
 	/**
 	 * The drawer of the render API for this frame.
 	 * @param context the context of the view being drawn
-	 * @return the drawer, null when the component is not drawn this frame (no pass of the render API, nothing prepared, a program
-	 *         that cannot be drawn that way: one warning for the component in the last case)
+	 * @return the drawer, null when the component is not drawn this frame: quietly when the view cannot be drawn into yet (no pass
+	 *         of the render API, an empty pass, no projection, nothing prepared), with one warning for the class of the component
+	 *         when its program cannot be drawn that way
 	 */
 	protected final MeshDrawer apiDrawer(final RenderContext context) {
 		final SceneDraw scene = context.getScene();
-		if (scene == null) {
+		if (scene == null || !scene.canDraw()) {
 			return null;
 		}
 		if (this.apiVertex == null) {
@@ -155,13 +159,13 @@ public abstract class ComponentRender extends Component {
 	}
 
 	/**
-	 * Report that the component is not drawn: a program the render API cannot draw is not drawn by anything else (once per component).
+	 * Report that the component is not drawn: a program the render API cannot draw is not drawn by anything else (once per class of
+	 * component, however many instances and frames).
 	 * @param why what keeps it from being drawn
 	 */
 	private void warnNotDrawn(final String why) {
-		if (!this.warnedNotDrawn) {
-			this.warnedNotDrawn = true;
-			ComponentRender.LOGGER.warn("{}: not drawn, {}", getClass().getSimpleName(), why);
+		if (ComponentRender.WARNED_NOT_DRAWN.add(getClass())) {
+			ComponentRender.LOGGER.warn("{}: not drawn, {} (reported once for all the components of this class)", getClass().getSimpleName(), why);
 		}
 	}
 }

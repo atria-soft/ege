@@ -11,7 +11,9 @@ import org.atriasoft.ege.components.ComponentPosition;
 import org.atriasoft.ege.components.ComponentRenderColoredStaticMesh;
 import org.atriasoft.ege.components.ComponentStaticMesh;
 import org.atriasoft.ege.render.SceneView;
+import org.atriasoft.ege.render.ShapeRenderer;
 import org.atriasoft.ege.render.ViewPass;
+import org.atriasoft.ege.render.ViewShapes;
 import org.atriasoft.ege.tools.MeshGenerator;
 import org.atriasoft.etk.Uri;
 import org.atriasoft.etk.math.Transform3D;
@@ -37,7 +39,8 @@ import org.slf4j.LoggerFactory;
  * off-screen target under a pop-up's veil), clipped by what the parents of the widget cut, which the components of the render API
  * draw into; where the facade runs (OpenGL) the widget gives it the projection and the viewport of the view and the facade draws the
  * rest of the view, {@link #onDrawScene()} included, inside the pass (the map editors, until lot R4.6: the widget is a
- * {@link DrawsThroughFacade} for that, and for ewol to give it the scope of its drawing).
+ * {@link DrawsThroughFacade} for that, and for ewol to give it the scope of its drawing). {@link #onDrawScene()} is also the scope of
+ * {@link ViewShapes}: the shapes it draws through it go into the pass of the view with the projection and the camera of the view.
  */
 @SuppressWarnings("deprecation")
 public class Ege3DSceneWidget extends Widget implements DrawsThroughFacade {
@@ -53,6 +56,8 @@ public class Ege3DSceneWidget extends Widget implements DrawsThroughFacade {
 	public ProjectionInterface projection;
 	// Environment model system.
 	protected Environement env;
+	/** The renderer of the shapes the overlay of the view draws ({@link ViewShapes}), given back with the widget. */
+	private final ShapeRenderer shapes = new ShapeRenderer();
 
 	/**
 	 * Constructor
@@ -83,6 +88,7 @@ public class Ege3DSceneWidget extends Widget implements DrawsThroughFacade {
 	public void dispose() {
 		// the targets of the passes of the views, back to the device (destroyLater)
 		this.env.release();
+		this.shapes.release();
 		super.dispose();
 	}
 
@@ -188,7 +194,10 @@ public class Ege3DSceneWidget extends Widget implements DrawsThroughFacade {
 					pass.begin();
 				}
 				this.env.render(Ege3DSceneWidget.DELTA_MILLI, view, pass);
-				onDrawScene();
+				// the shapes of the overlay (ViewShapes) go into the pass of the view, through its projection and its camera
+				try (ViewShapes.Scope scope = ViewShapes.open(this.shapes, pass, view)) {
+					onDrawScene();
+				}
 				this.env.renderAfter(Ege3DSceneWidget.DELTA_MILLI, view, pass);
 			}
 		} finally {

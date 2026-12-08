@@ -166,7 +166,11 @@ final class ViewShapesCheckApplication extends GaleApplication {
 			OpenGL.clearColor(ViewShapesCheckApplication.BACKGROUND);
 			OpenGL.clear(OpenGL.ClearFlag.clearFlag_colorBuffer);
 			OpenGL.clear(OpenGL.ClearFlag.clearFlag_depthBuffer);
-			OpenGL.enable(Flag.flag_depthTest);
+			// what FacadeHandOff.give leaves for the facade (ewol widget/FacadeHandOff.java:62-64): the blend on with the automatic
+			// function, the depth test off. The first facade draw of the frame inherits it, the editors' checker with it
+			OpenGL.enable(Flag.flag_blend);
+			OpenGL.blendFuncAuto();
+			OpenGL.disable(Flag.flag_depthTest);
 		}
 		try (ViewPass pass = this.facadeUsable ? ViewPass.open(rect) : ViewPass.open(rect, ViewShapesCheckApplication.BACKGROUND)) {
 			if (this.facadeUsable) {
@@ -186,16 +190,33 @@ final class ViewShapesCheckApplication extends GaleApplication {
 				OpenGL.disable(Flag.flag_depthTest);
 			}
 			if (current.facade()) {
-				shapesOfCase.accept(wrap(ShapePort.of(this.object), current.variant()));
+				final ShapePort port = ShapePort.of(this.object);
+				primeBlend(port, current.name());
+				shapesOfCase.accept(wrap(port, current.variant()));
 			} else {
 				try (ViewShapes.Scope scope = ViewShapes.open(this.shapes, pass, view)) {
-					shapesOfCase.accept(wrap(ShapePort.of(ViewShapes.create()), current.variant()));
+					final ShapePort port = ShapePort.of(ViewShapes.create());
+					primeBlend(port, current.name());
+					shapesOfCase.accept(wrap(port, current.variant()));
 				}
 			}
 		}
 		if (this.facadeUsable) {
 			OpenGL.disable(Flag.flag_depthTest);
 			OpenGL.pop();
+		}
+	}
+
+	/**
+	 * The cases that start with {@link ViewShapesCheckCases#INHERIT} draw their first shape with the blend the hand-off left on. Every
+	 * other case is preceded by a translucent triangle of no area, which makes the facade switch the blend off after it (as every
+	 * translucent draw does): what is compared is then the shape, not the state it inherits. Both ways draw it, so that the order of
+	 * their draws is the same.
+	 */
+	private static void primeBlend(final ShapePort port, final String name) {
+		if (!name.startsWith(ViewShapesCheckCases.INHERIT)) {
+			final Vector3f corner = new Vector3f(0.0f, -100.0f, 0.0f);
+			port.drawTriangle(corner, corner, corner, Matrix4f.IDENTITY, new Color(0.0f, 0.0f, 0.0f, 0.5f));
 		}
 	}
 

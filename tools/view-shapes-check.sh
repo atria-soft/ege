@@ -16,8 +16,13 @@
 # depth from each other, the side a pixel takes may differ.
 #
 # The rest of the contact class, measured (CONTACT_MAX below: the exact counts of llvmpipe; GAP_MAX): the `full` variant differs by a few
-# pixels, each of them a tie (the two surfaces that decide the pixel are at most GAP_MAX levels of the 24-bit depth buffer apart, computed
-# on the CPU in double precision, DepthGap), the `nodepth` variant (the shapes drawn with no depth test, in the same order) is at 0 pixel
+# pixels, each of them a tie: the frontmost surface that writes depth and another surface, or a shape and the terrain, are at most GAP_MAX
+# levels of the 24-bit depth buffer apart (computed on the CPU in double precision, DepthGap; a tie between two surfaces behind the visible
+# one does not count), or, with no terrain drawn, a shape ties with itself (the doubled first band of the sphere and the capsule, kept:
+# the pixel also differs in `only`, counted as `self`). The facade is given the state FacadeHandOff.give leaves (blend on, depth test
+# off) before each case. Every case but the `inherit_` ones is preceded by a translucent triangle of no area, which makes the facade turn
+# the blend off, as any translucent draw does: what is compared is the shape. The `inherit_` cases have no such draw and show the state a
+# first draw inherits (the shader writes the alpha 0.3, so an opaque colour is drawn at 30 % by the facade): INHERIT_EXPECT below. The `nodepth` variant (the shapes drawn with no depth test, in the same order) is at 0 pixel
 # for every case (coverage, colour and blend are the same: the depth range is the only difference). The `only` and `lifted` variants
 # are printed: `only` differs where a shape overlaps itself (the first band of a sphere or a capsule is drawn twice, mirrored), `lifted`
 # where a shape crosses the terrain or a one-pixel line lies at a grazing angle on it. A picture of each case, the red differences and
@@ -32,7 +37,7 @@ MODE=${1:-compare}
 case "$MODE" in
 	compare | vulkan) ;;
 	*)
-		sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
 		exit 2
 		;;
 esac
@@ -50,6 +55,11 @@ CONTACT_MAX[capsule]=1
 CONTACT_MAX[square]=6
 CONTACT_MAX[triangles_coplanar]=195
 CONTACT_MAX[session]=7
+# The cases of the blend a first facade draw inherits (gale/doc/RENDER_R4_EDITORS.md section 7, R4.6b corrections), whose variants differ by
+# exactly these pixels, "full nodepth": an opaque first draw is 30 % in the facade and 100 % in ViewShapes. Not in the table: 0.
+declare -A INHERIT_EXPECT=()
+INHERIT_EXPECT[inherit_opaque_first]="11620 11620"
+INHERIT_EXPECT[inherit_order]="4324 4667"
 # the depth, in levels of a 24-bit buffer, that two surfaces may be apart at a pixel that took another side: the rounding of the two
 # projections (measured: 20.5 at most, on the corners of the box in lines where two edges and the ground meet)
 GAP_MAX=32
@@ -198,13 +208,24 @@ while read -r _ _ name full only lifted nodepth gap; do
 	gap_levels=${gap#gap=}
 	gap_levels=${gap_levels%%levels*}
 	alone=${gap##*alone=}
+	if [[ "$name" == inherit_* ]]; then
+		read -r want_full want_nodepth <<< "${INHERIT_EXPECT[$name]:-0 0}"
+		verdict=PASS
+		if [ "$full_px" -ne "$want_full" ] || [ "$(pixels_of "$nodepth")" -ne "$want_nodepth" ]; then
+			verdict=FAIL
+			failed=1
+		fi
+		echo "$verdict     $name: full $full (inherited blend, expected $want_full), nodepth $nodepth (expected $want_nodepth), only $only, lifted $lifted"
+		continue
+	fi
 	# nodepth: nothing tests, so nothing is left for a depth range to decide: 0 pixel whatever the case. only: no terrain to tie with
 	# (a shape that overlaps itself, the sphere's first band, may still tie with itself: bounded by the same table)
 	if [ "$(pixels_of "$nodepth")" -ne 0 ] || [ "$full_px" -gt "$max" ]; then
 		verdict=FAIL
 		failed=1
 	fi
-	# a pixel that took another side must be a depth tie: two surfaces at most GAP_MAX levels apart there
+	# a pixel that took another side must be a depth tie: two surfaces that decide it at most GAP_MAX levels apart there (or a shape
+	# with itself where it doubles, which also differs with no terrain)
 	if [ "$full_px" -ne 0 ] && { [ -z "$gap" ] || [ "${alone:-1}" -ne 0 ] || [ "$(awk -v g="$gap_levels" -v m="$GAP_MAX" 'BEGIN { print (g <= m) ? 0 : 1 }')" -ne 0 ]; }; then
 		verdict=FAIL
 		failed=1

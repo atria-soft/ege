@@ -25,6 +25,11 @@ final class ViewShapesCheckCases {
 	static final float Z0 = -6.0f;
 	static final int NX = 40;
 	static final int NZ = 32;
+	/**
+	 * The prefix of the cases about the blend the facade's first draw of a frame inherits (gale/doc/RENDER_R4_EDITORS.md section 7,
+	 * R4.6b corrections): they are drawn with no draw before them.
+	 */
+	static final String INHERIT = "inherit_";
 
 	private static final Color YELLOW = new Color(1.0f, 1.0f, 0.0f, 1.0f);
 	private static final Color YELLOW_T = new Color(1.0f, 0.8f, 0.0f, 0.6f);
@@ -267,6 +272,19 @@ final class ViewShapesCheckCases {
 					true);
 			port.drawSquare(new Vector3f(0.5f, 0.5f, 0.5f), ViewShapesCheckCases.at(-3.0f, 0.5f, -4.0f), ViewShapesCheckCases.MAGENTA);
 			port.drawCapsule(0.5f, 2.0f, 7, 10, ViewShapesCheckCases.at(0.0f, 0.5f, 3.0f), ViewShapesCheckCases.ORANGE_T);
+		});
+		// the first draw of the frame inherits the blend the hand-off left on, and the shader writes the alpha 0.3: an opaque colour
+		// is drawn at 30 % by the facade, at 100 % by ViewShapes (no blend for an alpha of 1)
+		cases.put(ViewShapesCheckCases.INHERIT + "opaque_first", port -> ViewShapesCheckCases.checkerMesh(port, 0.05f, ViewShapesCheckCases.MAGENTA,
+				ViewShapesCheckCases.ORANGE, null));
+		// the port of the editors' checker: a colour whose alpha is under 1 blends in both ways, at the 0.3 of the shader
+		cases.put(ViewShapesCheckCases.INHERIT + "alpha_first", port -> ViewShapesCheckCases.checkerMesh(port, 0.05f,
+				new Color(1.0f, 0.15f, 0.85f, 0.99f), new Color(1.0f, 0.85f, 0.15f, 0.99f), null));
+		// only the draws before the first translucent one inherit: the first and the second differ, the last (after the translucent) not
+		cases.put(ViewShapesCheckCases.INHERIT + "order", port -> {
+			port.drawSquare(new Vector3f(1.0f, 1.0f, 1.0f), ViewShapesCheckCases.at(-6.0f, 0.5f, 3.0f), ViewShapesCheckCases.MAGENTA);
+			port.drawSquare(new Vector3f(1.0f, 1.0f, 1.0f), ViewShapesCheckCases.at(-3.0f, 0.5f, 3.0f), ViewShapesCheckCases.ORANGE_T);
+			port.drawSquare(new Vector3f(1.0f, 1.0f, 1.0f), ViewShapesCheckCases.at(0.0f, 0.5f, 3.0f), ViewShapesCheckCases.CYAN);
 		});
 		return cases;
 	}

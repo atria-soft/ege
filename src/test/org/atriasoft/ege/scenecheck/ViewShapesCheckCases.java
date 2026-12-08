@@ -6,17 +6,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import org.atriasoft.ege.render.ViewShapes;
 import org.atriasoft.etk.Color;
 import org.atriasoft.etk.math.Matrix4f;
 import org.atriasoft.etk.math.Vector3f;
 
 /**
- * The shapes of the check of {@code ViewShapes} against the facade's coloured 3D object (lot R4.6b of
- * gale/doc/RENDER_R4_EDITORS.md): a terrain in the way the editors have it (y up, a flat part at exactly 0 and a hill and a pond
+ * The shapes of the check of {@code ViewShapes} (lot R4.6b of gale/doc/RENDER_R4_EDITORS.md): a terrain in the way the editors have it (y up, a flat part at exactly 0 and a hill and a pond
  * of compact support, drawn by the render API), and one case for each shape and each way the editors call it, with the
  * parameters of their calls (a vertical brush cylinder, a cone tip up, a water plane at the level of the hill's flank, the
- * checker mesh on the terrain heights lifted by 0.05, a line on the ground). Each case is written once against
- * {@link ShapePort}.
+ * checker mesh on the terrain heights lifted by 0.05, a line on the ground). Each case draws through the {@link ViewShapes}
+ * it is given.
  */
 final class ViewShapesCheckCases {
 	/** The cells of the terrain and where it starts. */
@@ -25,12 +25,6 @@ final class ViewShapesCheckCases {
 	static final float Z0 = -6.0f;
 	static final int NX = 40;
 	static final int NZ = 32;
-	/**
-	 * The prefix of the cases about the blend the facade's first draw of a frame inherits (gale/doc/RENDER_R4_EDITORS.md section 7,
-	 * R4.6b corrections): they are drawn with no draw before them.
-	 */
-	static final String INHERIT = "inherit_";
-
 	private static final Color YELLOW = new Color(1.0f, 1.0f, 0.0f, 1.0f);
 	private static final Color YELLOW_T = new Color(1.0f, 0.8f, 0.0f, 0.6f);
 	private static final Color RED_T = new Color(1.0f, 0.15f, 0.15f, 0.6f);
@@ -126,7 +120,7 @@ final class ViewShapesCheckCases {
 		return Map.entry(verts, idx);
 	}
 
-	private static void checkerMesh(final ShapePort port, final float lift, final Color a, final Color b, final Vector3f offset) {
+	private static void checkerMesh(final ViewShapes port, final float lift, final Color a, final Color b, final Vector3f offset) {
 		final Map.Entry<List<Vector3f>, List<Integer>> meshA = ViewShapesCheckCases.checker(22, 6, 14, 12, lift, false);
 		final Map.Entry<List<Vector3f>, List<Integer>> meshB = ViewShapesCheckCases.checker(22, 6, 14, 12, lift, true);
 		if (offset == null) {
@@ -170,8 +164,8 @@ final class ViewShapesCheckCases {
 	}
 
 	/** The cases, by name, in the order they are drawn. */
-	static Map<String, Consumer<ShapePort>> cases() {
-		final Map<String, Consumer<ShapePort>> cases = new LinkedHashMap<>();
+	static Map<String, Consumer<ViewShapes>> cases() {
+		final Map<String, Consumer<ViewShapes>> cases = new LinkedHashMap<>();
 		cases.put("lines", port -> {
 			// above, across the hill, and through the ground (it crosses the plane y = 0)
 			port.drawLine(List.of(new Vector3f(-6, 0.5f, -3), new Vector3f(6, 0.5f, 5), new Vector3f(-6, 1.5f, 0), new Vector3f(6, 1.5f, 0),
@@ -273,19 +267,9 @@ final class ViewShapesCheckCases {
 			port.drawSquare(new Vector3f(0.5f, 0.5f, 0.5f), ViewShapesCheckCases.at(-3.0f, 0.5f, -4.0f), ViewShapesCheckCases.MAGENTA);
 			port.drawCapsule(0.5f, 2.0f, 7, 10, ViewShapesCheckCases.at(0.0f, 0.5f, 3.0f), ViewShapesCheckCases.ORANGE_T);
 		});
-		// the first draw of the frame inherits the blend the hand-off left on, and the shader writes the alpha 0.3: an opaque colour
-		// is drawn at 30 % by the facade, at 100 % by ViewShapes (no blend for an alpha of 1)
-		cases.put(ViewShapesCheckCases.INHERIT + "opaque_first", port -> ViewShapesCheckCases.checkerMesh(port, 0.05f, ViewShapesCheckCases.MAGENTA,
-				ViewShapesCheckCases.ORANGE, null));
-		// the port of the editors' checker: a colour whose alpha is under 1 blends in both ways, at the 0.3 of the shader
-		cases.put(ViewShapesCheckCases.INHERIT + "alpha_first", port -> ViewShapesCheckCases.checkerMesh(port, 0.05f,
+		// a colour whose alpha is under 1 blends, at the 0.3 of the shader
+		cases.put("translucent_checker", port -> ViewShapesCheckCases.checkerMesh(port, 0.05f,
 				new Color(1.0f, 0.15f, 0.85f, 0.99f), new Color(1.0f, 0.85f, 0.15f, 0.99f), null));
-		// only the draws before the first translucent one inherit: the first and the second differ, the last (after the translucent) not
-		cases.put(ViewShapesCheckCases.INHERIT + "order", port -> {
-			port.drawSquare(new Vector3f(1.0f, 1.0f, 1.0f), ViewShapesCheckCases.at(-6.0f, 0.5f, 3.0f), ViewShapesCheckCases.MAGENTA);
-			port.drawSquare(new Vector3f(1.0f, 1.0f, 1.0f), ViewShapesCheckCases.at(-3.0f, 0.5f, 3.0f), ViewShapesCheckCases.ORANGE_T);
-			port.drawSquare(new Vector3f(1.0f, 1.0f, 1.0f), ViewShapesCheckCases.at(0.0f, 0.5f, 3.0f), ViewShapesCheckCases.CYAN);
-		});
 		return cases;
 	}
 }

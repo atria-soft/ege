@@ -1,68 +1,31 @@
 #!/usr/bin/env bash
-# The equivalence check of ViewShapes against the facade's ResourceColored3DObject (lot R4.6b of gale/doc/RENDER_R4_EDITORS.md):
-# one case for each shape the editors draw (lines, boxes in lines, planes, spheres, cylinders, cones, capsules, boxes, triangles,
-# checker meshes), drawn over a terrain the render API draws, once through the facade and once through ViewShapes in the scope of a
-# view (src/test/org/atriasoft/ege/scenecheck/ViewShapesCheck*), and the pixels apart counted.
+# The check of ViewShapes on a real device (lot R4.6b of gale/doc/RENDER_R4_EDITORS.md): one case for each shape the editors draw (lines,
+# boxes in lines, planes, spheres, cylinders, cones, capsules, boxes, triangles, checker meshes), drawn over a terrain the render API
+# draws through ViewShapes in the scope of a view (src/test/org/atriasoft/ege/scenecheck/ViewShapesCheck*). Each case is drawn twice
+# (the two pictures must be equal) and must change at least one pixel of the terrain alone. The shapes were compared with the
+# facade's ResourceColored3DObject while it existed (lot R4.6b); the comparison went with it (lot R4.6h).
 #
-#   tools/view-shapes-check.sh [compare]    OpenGL (llvmpipe, a virtual X server of its own): the two ways, four variants of each case:
-#                                           full (terrain and shapes), nodepth (the shapes drawn with no depth test), only (the shapes
-#                                           alone over the background) and lifted (the shapes 0.01 nearer the camera). Bounds below
-#   tools/view-shapes-check.sh vulkan       ViewShapes alone on lavapipe, without a window and without X, under the validation layer
-#                                           (with its synchronization validation): every case drawn, 0 validation message from the
-#                                           instance to its destruction
+#   tools/view-shapes-check.sh [gl]         OpenGL (llvmpipe, a virtual X server of its own): every case drawn, stable, visible
+#                                           ("compare" is the old name of this mode)
+#   tools/view-shapes-check.sh vulkan       The same on lavapipe, without a window and without X, under the validation layer (with its
+#                                           synchronization validation): 0 validation message from the instance to its destruction
 #
-# The class contact (gale/doc/RENDER_R4_EDITORS.md section 3.4): the facade's projection has its depth in [-1, 1] and the render API's in
-# [0, 1] (ClipSpace.zeroToOne); where two surfaces (a shape and the terrain, a shape and its own doubled band) are at a rounding of the
-# depth from each other, the side a pixel takes may differ.
-#
-# The rest of the contact class, measured (CONTACT_MAX below: the exact counts of llvmpipe; GAP_MAX): the `full` variant differs by a few
-# pixels, each of them a tie: the frontmost surface that writes depth and another surface, or a shape and the terrain, are at most GAP_MAX
-# levels of the 24-bit depth buffer apart (computed on the CPU in double precision, DepthGap; a tie between two surfaces behind the visible
-# one does not count), or, with no terrain drawn, a shape ties with itself (the doubled first band of the sphere and the capsule, kept:
-# the pixel also differs in `only`, counted as `self`). The facade is given the state FacadeHandOff.give leaves (blend on, depth test
-# off) before each case. Every case but the `inherit_` ones is preceded by a translucent triangle of no area, which makes the facade turn
-# the blend off, as any translucent draw does: what is compared is the shape. The `inherit_` cases have no such draw and show the state a
-# first draw inherits (the shader writes the alpha 0.3, so an opaque colour is drawn at 30 % by the facade): INHERIT_EXPECT below. The `nodepth` variant (the shapes drawn with no depth test, in the same order) is at 0 pixel
-# for every case (coverage, colour and blend are the same: the depth range is the only difference). The `only` and `lifted` variants
-# are printed: `only` differs where a shape overlaps itself (the first band of a sphere or a capsule is drawn twice, mirrored), `lifted`
-# where a shape crosses the terrain or a one-pixel line lies at a grazing angle on it. A picture of each case, the red differences and
-# the crops (8 times larger around the pixels that differ, facade | ViewShapes | differences) go to OUTDIR/compare.
+# A picture of each case goes to OUTDIR/MODE/NAME.png, the number of pixels each case draws is in the log.
 #
 # OUTDIR (default target/view-shapes-check), CHECK_TIMEOUT (default 300 s), GALE_VK_ICD (the lavapipe ICD file).
 # Heavy: run it as `lourd -c tools/view-shapes-check.sh`, its output in a file. Needs the test classes (mvn -o test-compile).
-# Exit status: 0 when every bound held, 1 otherwise, 2 for a wrong use or a missing tool.
+# Exit status: 0 when every check held, 1 otherwise, 2 for a wrong use or a missing tool.
 set -u
 
-MODE=${1:-compare}
+MODE=${1:-gl}
 case "$MODE" in
-	compare | vulkan) ;;
+	gl | compare) MODE=gl ;;
+	vulkan) ;;
 	*)
-		sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
 		exit 2
 		;;
 esac
-
-# The class contact: for each case, the most pixels of the variant full that may differ (the cases that are not here: 0), measured on
-# llvmpipe. The levels are not bounded: a pixel that takes the other side is a whole colour apart.
-declare -A CONTACT_MAX=()
-CONTACT_MAX[lines_on_ground]=2
-CONTACT_MAX[cube_line]=9
-CONTACT_MAX[water_flat]=21606
-CONTACT_MAX[draw_written]=4
-CONTACT_MAX[sphere_buried]=6
-CONTACT_MAX[disc_coplanar]=497
-CONTACT_MAX[capsule]=1
-CONTACT_MAX[square]=6
-CONTACT_MAX[triangles_coplanar]=195
-CONTACT_MAX[session]=7
-# The cases of the blend a first facade draw inherits (gale/doc/RENDER_R4_EDITORS.md section 7, R4.6b corrections), whose variants differ by
-# exactly these pixels, "full nodepth": an opaque first draw is 30 % in the facade and 100 % in ViewShapes. Not in the table: 0.
-declare -A INHERIT_EXPECT=()
-INHERIT_EXPECT[inherit_opaque_first]="11620 11620"
-INHERIT_EXPECT[inherit_order]="4324 4667"
-# the depth, in levels of a 24-bit buffer, that two surfaces may be apart at a pixel that took another side: the rounding of the two
-# projections (measured: 20.5 at most, on the corners of the box in lines where two edges and the ground meet)
-GAP_MAX=32
 
 cd "$(dirname "$0")/.." || exit 2
 [ -n "${JAVA_HOME:-}" ] || . ../.island/manifest/java-home.sh
@@ -98,7 +61,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 
-if [ "$MODE" = compare ]; then
+if [ "$MODE" = gl ]; then
 	command -v Xvfb > /dev/null || { echo "view-shapes-check: 'Xvfb' is not installed" >&2; exit 2; }
 	# Xvfb picks a free display itself and writes its number: safe in parallel, never :99 nor :101.
 	DISPLAY_FILE=$(mktemp)
@@ -162,81 +125,21 @@ if grep -q 'ERROR' "$LOG"; then
 	exit 1
 fi
 
-failed=0
 cases=0
 if [ "$MODE" = vulkan ]; then
 	if ! grep -q 'validation layer on' "$LOG" || ! grep -q '^validation: 0 message' "$LOG"; then
 		echo "FAIL     validation messages, or no validation layer (see $LOG)"
 		exit 1
 	fi
-	while read -r _ _ name rest; do
-		cases=$((cases + 1))
-	done < <(grep '^view-shapes-check: CASE ' "$LOG")
-	echo "PASS     $cases cases drawn through ViewShapes on lavapipe, 0 validation message (the layer and its synchronization validation on)"
-	exit 0
 fi
-
-# crop_of NAME FULL: the facade's picture, the view shapes' and the differences (red) around the pixels that differ, 8 times larger
-crop_of() {
-	local box x0 y0 x1 y1 w h dir="$OUT/$MODE"
-	box=${2##*bbox=}
-	IFS=, read -r x0 y0 x1 y1 <<< "$box"
-	x0=$((x0 > 12 ? x0 - 12 : 0))
-	y0=$((y0 > 12 ? y0 - 12 : 0))
-	w=$((x1 - x0 + 13))
-	h=$((y1 - y0 + 13))
-	# a wide area is shown whole at the size it has
-	local scale=800%
-	[ "$w" -le 80 ] || scale=100%
-	mkdir -p "$dir/crops"
-	magick \( "$dir/$1-facade.png" -crop "${w}x${h}+${x0}+${y0}" +repage -filter point -resize $scale \) \
-		\( "$dir/$1-shapes.png" -crop "${w}x${h}+${x0}+${y0}" +repage -filter point -resize $scale \) \
-		\( "$dir/$1-diff.png" -crop "${w}x${h}+${x0}+${y0}" +repage -filter point -resize $scale \) +append "$dir/crops/$1.png" 2> /dev/null
-}
-
-# the numbers of a variant: "0px" or "N px/L levels/bbox=..."
-pixels_of() { local v=${1%%px*}; echo "${v:-0}"; }
-while read -r _ _ name full only lifted nodepth gap; do
+while read -r _ _ name drawn; do
 	cases=$((cases + 1))
-	full=${full#full=}
-	only=${only#only=}
-	lifted=${lifted#lifted=}
-	nodepth=${nodepth#nodepth=}
-	full_px=$(pixels_of "$full")
-	max=${CONTACT_MAX[$name]:-0}
-	verdict=PASS
-	gap_levels=${gap#gap=}
-	gap_levels=${gap_levels%%levels*}
-	alone=${gap##*alone=}
-	if [[ "$name" == inherit_* ]]; then
-		read -r want_full want_nodepth <<< "${INHERIT_EXPECT[$name]:-0 0}"
-		verdict=PASS
-		if [ "$full_px" -ne "$want_full" ] || [ "$(pixels_of "$nodepth")" -ne "$want_nodepth" ]; then
-			verdict=FAIL
-			failed=1
-		fi
-		echo "$verdict     $name: full $full (inherited blend, expected $want_full), nodepth $nodepth (expected $want_nodepth), only $only, lifted $lifted"
-		continue
-	fi
-	# nodepth: nothing tests, so nothing is left for a depth range to decide: 0 pixel whatever the case. only: no terrain to tie with
-	# (a shape that overlaps itself, the sphere's first band, may still tie with itself: bounded by the same table)
-	if [ "$(pixels_of "$nodepth")" -ne 0 ] || [ "$full_px" -gt "$max" ]; then
-		verdict=FAIL
-		failed=1
-	fi
-	# a pixel that took another side must be a depth tie: two surfaces that decide it at most GAP_MAX levels apart there (or a shape
-	# with itself where it doubles, which also differs with no terrain)
-	if [ "$full_px" -ne 0 ] && { [ -z "$gap" ] || [ "${alone:-1}" -ne 0 ] || [ "$(awk -v g="$gap_levels" -v m="$GAP_MAX" 'BEGIN { print (g <= m) ? 0 : 1 }')" -ne 0 ]; }; then
-		verdict=FAIL
-		failed=1
-	fi
-	if [ "$full_px" -ne 0 ]; then
-		crop_of "$name" "$full"
-	fi
-	class="0 px"
-	[ "$full_px" -eq 0 ] || class="contact"
-	echo "$verdict     $name: full $full ($class, at most $max), nodepth $nodepth, only $only, lifted $lifted${gap:+, depth gap $gap}"
+	echo "PASS     $name: ${drawn#drawn=}"
 done < <(grep '^view-shapes-check: CASE ' "$LOG")
 [ "$cases" -gt 0 ] || { echo "FAIL     no case in $LOG"; exit 1; }
-echo "$cases cases; pictures and differences in $OUT/$MODE"
-exit $failed
+if [ "$MODE" = vulkan ]; then
+	echo "PASS     $cases cases drawn through ViewShapes on lavapipe, 0 validation message (the layer and its synchronization validation on)"
+else
+	echo "PASS     $cases cases drawn through ViewShapes, stable and visible; pictures in $OUT/$MODE"
+fi
+exit 0

@@ -10,9 +10,9 @@ import org.atriasoft.gale.Gale;
 import org.atriasoft.gale.render.DebugSetting;
 
 /**
- * Not a unit test: draws the shapes of the editors both ways and measures the difference ({@link ViewShapesCheckApplication}), on
- * the backend and the window the properties choose (OpenGL in an AWT window under Xvfb: the facade and {@code ViewShapes}, compared;
- * Vulkan without a window: {@code ViewShapes} alone, with the validation layer under {@code -Dgale.debug=true}). Argument: the
+ * Not a unit test: draws the shapes of the editors through {@code ViewShapes} and checks that each case draws, the same way twice
+ * ({@link ViewShapesCheckApplication}), on the backend and the window the properties choose (OpenGL in an AWT window under Xvfb;
+ * Vulkan without a window, with the validation layer under {@code -Dgale.debug=true}). Argument: the
  * folder the pictures and the measures go to; the others go to {@code Gale.run}. Prints a line for each case
  * ({@code view-shapes-check: CASE ...}) and {@code view-shapes-check-run: PASS} or {@code FAIL}. Run by {@code tools/view-shapes-check.sh}.
  */

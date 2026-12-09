@@ -32,7 +32,6 @@ import org.atriasoft.gale.render.VertexAttribute;
 import org.atriasoft.gale.render.VertexBinding;
 import org.atriasoft.gale.render.VertexFormat;
 import org.atriasoft.gale.render.VertexLayout;
-import org.atriasoft.gale.render.gl.GlDevice;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -131,13 +130,14 @@ public final class DepthThumbnailDrawer {
 	/**
 	 * The sampler of a map. The facade read the maps linearly (the texture's own filter, only the compare mode switched off for
 	 * the draw), so on OpenGL, where it is exact, the thumbnails are linear as well: that is what keeps them at 0 px of the
-	 * facade's. Elsewhere a depth format is read linearly only when the device says it can (Vulkan: an optional format feature,
-	 * {@code DeviceCapabilities.linearFilterFormats()}); otherwise {@link SamplerDesc#NEAREST_CLAMP}, which every device honours.
+	 * facade's. A depth format is read linearly when the device says it can ({@code DeviceCapabilities.linearFilterFormats()}:
+	 * every format on OpenGL, an optional format feature on Vulkan); otherwise {@link SamplerDesc#NEAREST_CLAMP}, which every
+	 * device honours.
 	 * @param map the depth texture
 	 * @return the sampler description
 	 */
 	SamplerDesc sampler(final GpuTexture map) {
-		if (this.device instanceof GlDevice || this.device.capabilities().linearFilterFormats().contains(map.desc().format())) {
+		if (this.device.capabilities().linearFilterFormats().contains(map.desc().format())) {
 			return SamplerDesc.LINEAR_CLAMP;
 		}
 		return SamplerDesc.NEAREST_CLAMP;

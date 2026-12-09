@@ -27,12 +27,12 @@ float computeBias(vec3 normal, vec3 lightDir) {
 // CASCADE_BLEND_BAND fraction of the range of the cascade).
 int selectCascade(float depth, out float blendFactor) {
 	blendFactor = 0.0;
-	// Straight-line code, no loop and no uniform read in a branch: on Mesa lavapipe (26.3.1) the JIT keeps the descriptor
-	// pointer of a uniform block per pixel and, inside a loop or a branch, takes it from the first pixel that entered
-	// (SIGSEGV at 0x8 when that pixel is not the first of its group: seen on in_cascadeSplits[i] at i == 0, and before on
-	// in_cascadeSplits[i - 1]). The splits are read once, with constant indices, then the lowest cascade whose far plane is
-	// past the fragment wins: the same values and the same picture as the loop over the cascades
-	// (gale/doc/RENDER_R4_GAME.md section 9, RENDER_VULKAN.md R6.10).
+	// Straight-line code, written after what was observed on Mesa lavapipe (26.3.1), the cause not pinned: with a loop over the
+	// cascades the fragment JIT crashed (SIGSEGV at 0x8) in 4 runs of 7, first on in_cascadeSplits[i - 1], then on
+	// in_cascadeSplits[i] at i == 0. The splits are now read once with constant indices and the lowest cascade whose far
+	// plane is past the fragment wins: the same values and the same picture, 6 runs of 6 without a crash. Other reads of the
+	// uniform blocks in loops and branches (sunShadow, the caller) run clean, so this is no rule to follow: it is what
+	// worked (gale/doc/RENDER_R4_GAME.md section 9, RENDER_VULKAN.md R6.10).
 	int lastCascade = in_cascadeCount - 1;
 	float split0 = in_cascadeSplits[0];
 	float split1 = in_cascadeSplits[1];

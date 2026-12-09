@@ -27,22 +27,40 @@ float computeBias(vec3 normal, vec3 lightDir) {
 // CASCADE_BLEND_BAND fraction of the range of the cascade).
 int selectCascade(float depth, out float blendFactor) {
 	blendFactor = 0.0;
-	// The near plane of the cascade is carried from the previous iteration instead of read as in_cascadeSplits[i - 1]
-	// in the branch: on Mesa lavapipe (26.3.1) the JIT reads a uniform block inside a branch no pixel takes through the
-	// descriptor pointer of the first pixel, null when that one skipped the shadow code (SIGSEGV at 0x8). The same value,
-	// the same picture (gale/doc/RENDER_R4_GAME.md section 9, RENDER_VULKAN.md R6.10).
+	// Straight-line code, no loop and no uniform read in a branch: on Mesa lavapipe (26.3.1) the JIT keeps the descriptor
+	// pointer of a uniform block per pixel and, inside a loop or a branch, takes it from the first pixel that entered
+	// (SIGSEGV at 0x8 when that pixel is not the first of its group: seen on in_cascadeSplits[i] at i == 0, and before on
+	// in_cascadeSplits[i - 1]). The splits are read once, with constant indices, then the lowest cascade whose far plane is
+	// past the fragment wins: the same values and the same picture as the loop over the cascades
+	// (gale/doc/RENDER_R4_GAME.md section 9, RENDER_VULKAN.md R6.10).
+	int lastCascade = in_cascadeCount - 1;
+	float split0 = in_cascadeSplits[0];
+	float split1 = in_cascadeSplits[1];
+	float split2 = in_cascadeSplits[2];
+	int cascade = lastCascade;
 	float cascadeNear = 0.0;
-	for (int i = 0; i < in_cascadeCount - 1; i++) {
-		float cascadeFar = in_cascadeSplits[i];
-		if (depth < cascadeFar) {
-			float cascadeRange = cascadeFar - cascadeNear;
-			float blendStart = cascadeFar - cascadeRange * CASCADE_BLEND_BAND;
-			if (depth > blendStart) {
-				blendFactor = (depth - blendStart) / (cascadeRange * CASCADE_BLEND_BAND);
-			}
-			return i;
-		}
-		cascadeNear = cascadeFar;
+	float cascadeFar = 0.0;
+	if (2 < lastCascade && depth < split2) {
+		cascade = 2;
+		cascadeNear = split1;
+		cascadeFar = split2;
 	}
-	return in_cascadeCount - 1;
+	if (1 < lastCascade && depth < split1) {
+		cascade = 1;
+		cascadeNear = split0;
+		cascadeFar = split1;
+	}
+	if (0 < lastCascade && depth < split0) {
+		cascade = 0;
+		cascadeNear = 0.0;
+		cascadeFar = split0;
+	}
+	if (cascade < lastCascade) {
+		float cascadeRange = cascadeFar - cascadeNear;
+		float blendStart = cascadeFar - cascadeRange * CASCADE_BLEND_BAND;
+		if (depth > blendStart) {
+			blendFactor = (depth - blendStart) / (cascadeRange * CASCADE_BLEND_BAND);
+		}
+	}
+	return cascade;
 }

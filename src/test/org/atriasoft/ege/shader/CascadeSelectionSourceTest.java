@@ -11,14 +11,16 @@ import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.atriasoft.ege.engines.EngineShadow;
+import org.atriasoft.ege.shadow.ShadowConfig;
 import org.junit.jupiter.api.Test;
 
 /**
  * The cascade selection of the two cascade files is straight-line code over constant indices (a guard on the source: the
- * pictures are the job of the scene check and of dementia's reference images). Mesa lavapipe (26.3.1) faults at the address 8
- * in the JIT of a fragment shader that reads a uniform block inside a loop or a branch that some pixels of a group of 8 skip
- * (the first one among them): a loop over {@code in_cascadeSplits[i]} did, whatever the way the near plane was got (RENDER_R4_GAME.md
- * section 9, RENDER_VULKAN.md R6.10).
+ * pictures are the job of the scene check and of dementia's reference images). It was written after what was observed on Mesa
+ * lavapipe (26.3.1), whose fragment JIT faulted at the address 8 with a loop over {@code in_cascadeSplits[i]}; the cause is
+ * not pinned (RENDER_R4_GAME.md section 9, RENDER_VULKAN.md R6.10). The selection reads one split per cascade but the last, so
+ * it is tied to the cascade limit of the engine: a limit that moves must fail here, not silently in the shader.
  */
 class CascadeSelectionSourceTest {
 	private static final Path SHADOW = Path.of("src/resources/resources/ege/data/shadow");
@@ -56,7 +58,20 @@ class CascadeSelectionSourceTest {
 				assertTrue(reads.group(1).matches("[0-9]+"), file + ": the index " + reads.group(1) + " is not a constant");
 				count++;
 			}
-			assertEquals(3, count, file + ": one read for each of the 3 splits");
+			assertEquals(EngineShadow.MAX_CASCADES - 1, count, file + ": one read for each split of the engine's cascade limit");
 		}
+	}
+
+	@Test
+	void theCascadeLimitIsTheSameInTheShadersTheEngineAndTheConfig() throws IOException {
+		final Pattern limit = Pattern.compile("const int MAX_CASCADES = (\\d+);");
+		for (final String file : new String[] { "csm.glsl", "csm_view.glsl" }) {
+			final Matcher found = limit.matcher(Files.readString(SHADOW.resolve(file), StandardCharsets.UTF_8));
+			assertTrue(found.find(), file + " declares MAX_CASCADES");
+			assertEquals(EngineShadow.MAX_CASCADES, Integer.parseInt(found.group(1)), file + ": MAX_CASCADES of the shader and of the engine");
+		}
+		final ShadowConfig config = new ShadowConfig();
+		config.setCascadeCount(Integer.MAX_VALUE);
+		assertEquals(EngineShadow.MAX_CASCADES, config.getCascadeCount(), "the clamp of ShadowConfig");
 	}
 }

@@ -51,7 +51,7 @@ A `ComponentRender` gets the shadows through the set 0 of its view (`SceneDraw.b
 
 A small kit to write a standalone lab window for a library (eFlora's trees: `eFlora/lab`; eArchi's buildings:
 `eArchi/lab`). Nothing in it knows about trees or buildings. Overview and example: `package-info.java`.
-`LabApplication.run` pins nothing since lot S5.4 of gale (`gale/doc/SDL_S5.md`): the labs follow gale's default, Vulkan in the SDL3 window, OpenGL in the same window when Vulkan cannot run or has only a software device (under `tools/lab-smoke.sh`'s Xvfb it is OpenGL in SDL3); `-Dgale.backend=gl|vulkan` pins one. Without the `System.exit` of AWT a lab ends when its threads stop (checked on the lab kit: closed with `xdotool windowclose`, the process ends by itself). `tools/scene-check.sh` and `tools/view-shapes-check.sh` pin `-Dgale.backend=gl` for their OpenGL runs. The samples (`ege/samples`) follow gale's default.
+`LabApplication.run` pins nothing since lot S5.4 of gale (`gale/doc/SDL_S5.md`): the labs follow gale's default, Vulkan in the SDL3 window, OpenGL in the same window when Vulkan cannot run or has only a software device (under `tools/lab-smoke.sh`'s Xvfb it is OpenGL in SDL3); `-Dgale.backend=gl|vulkan` pins one. Without the `System.exit` of AWT a lab ends when its threads stop (checked on the labs of eFlora, eArchi and eFauna with `gale/tools/exit-check.sh`: its own Xvfb, the window closed by the `WM_DELETE_WINDOW` message of `gale/tools/x11-close.c` like a window manager does, the process ends by itself with the status 0). `tools/scene-check.sh` and `tools/view-shapes-check.sh` pin `-Dgale.backend=gl` for their OpenGL runs. The samples (`ege/samples`) follow gale's default.
 
 | Class | Role |
 |-------|------|

@@ -10,6 +10,7 @@ import org.atriasoft.ewol.Ewol;
 import org.atriasoft.ewol.context.EwolApplication;
 import org.atriasoft.ewol.context.EwolContext;
 import org.atriasoft.gale.Gale;
+import org.atriasoft.gale.context.Backends;
 
 /**
  * Runs a {@link Lab} in a window of its own: the engine layers started (Gale,
@@ -62,8 +63,8 @@ public final class LabApplication implements EwolApplication {
 		Uri.setApplication(application, resources);
 		// The labs stay in OpenGL and AWT's window (the tools drive them with xdotool under Xvfb), whatever gale takes by default
 		// (Vulkan since its lot R6bis): a -Dgale.backend (or the --backend of a game that starts one) keeps its word.
-		if (System.getProperty("gale.backend") == null) {
-			System.setProperty("gale.backend", "gl");
+		if (System.getProperty(Backends.BACKEND_PROPERTY, "").isBlank()) {
+			System.setProperty(Backends.BACKEND_PROPERTY, "gl");
 		}
 		return Ewol.run(args, new LabApplication(factory));
 	}

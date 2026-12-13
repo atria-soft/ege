@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Graphical smoke test of a lab of the kit (org.atriasoft.ege.lab): runs it in its own virtual X server (Xvfb), so
 # it never takes the mouse or the keyboard of the real session, sends keys and clicks, and takes screenshots at
-# given times. The only way an automated session may open a lab. Each lab has a thin wrapper that names its
+# given times. The only way an automated session may open a lab. The lab is confined to software (lavapipe alone for Vulkan, so it
+# draws OpenGL in the SDL3 window on llvmpipe, never a real GPU: see the environment set below). Each lab has a thin wrapper that names its
 # launcher (./eFlora/tools/lab-smoke.sh, ./eArchi/tools/lab-smoke.sh).
 #
 #   ./ege/tools/lab-smoke.sh LAB_SCRIPT OUTDIR "LAB ARGS" STEP...
@@ -33,12 +34,15 @@
 set -u
 
 if [ $# -lt 3 ]; then
-	sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
 	exit 2
 fi
 for tool in Xvfb xdotool import; do
 	command -v "$tool" > /dev/null || { echo "lab-smoke: '$tool' is not installed" >&2; exit 2; }
 done
+# the labs open in the SDL3 window (gale's default since lot S5.4 of gale/doc/SDL_S5.md): without libSDL3 gale refuses to open a window
+ldconfig -p 2> /dev/null | grep -q 'libSDL3\.so\.0' || [ -e /usr/lib/libSDL3.so.0 ] || [ -e /usr/lib64/libSDL3.so.0 ] \
+	|| { echo "lab-smoke: libSDL3.so.0 is missing (package sdl3)" >&2; exit 2; }
 
 LAB_SCRIPT=$1
 OUT=$2
@@ -75,9 +79,27 @@ done
 [ -s "$DISPLAY_FILE" ] || { echo "lab-smoke: Xvfb did not start (see $OUT/xvfb.log)" >&2; exit 2; }
 export DISPLAY=":$(cat "$DISPLAY_FILE")"
 unset WAYLAND_DISPLAY
+# Never a real graphics card: since gale's lot R6bis (and ege's 25bbdf4, which no longer pins OpenGL) a lab probes Vulkan first, and that
+# loads every driver installed (RADV, NVIDIA). Vulkan sees lavapipe alone (its file, the implicit layers of the drivers off), so the lab
+# finds only a software device and draws OpenGL in the SDL3 window, on llvmpipe (gale/CLAUDE.md, ege/CLAUDE.md).
+unset VK_ICD_FILENAMES VK_ADD_DRIVER_FILES VK_INSTANCE_LAYERS VK_LOADER_LAYERS_ENABLE GALE_VK_ALLOW_GPU
+export VK_DRIVER_FILES=${GALE_VK_ICD:-/usr/share/vulkan/icd.d/lvp_icd.json}
+export VK_LOADER_LAYERS_DISABLE='~implicit~'
+[ -f "$VK_DRIVER_FILES" ] || { echo "lab-smoke: the lavapipe file $VK_DRIVER_FILES is missing (GALE_VK_ICD=FILE)" >&2; exit 2; }
+export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
+# Nothing of the session of the user is reached: no session bus, no input method, no accessibility bus. The session bus is also found at
+# $XDG_RUNTIME_DIR/bus: a runtime directory of its own, empty. An unset address with DISPLAY set lets libdbus autolaunch a dbus-daemon
+# (on this display), which may outlive the run: an address of its own, to a socket that does not exist, so that nothing connects and
+# nothing is launched.
+unset XMODIFIERS GTK_IM_MODULE QT_IM_MODULE SDL_IM_MODULE
+mkdir -p "$OUT/xdg" && chmod 700 "$OUT/xdg" && XDG_RUNTIME_DIR=$(cd "$OUT/xdg" && pwd) && export XDG_RUNTIME_DIR
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/nobus" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/nosystembus" NO_AT_BRIDGE=1
+# The SDL3 window on the same Xvfb: SDL's x11 video driver, Mesa's vendor files only, one sample (as tools/ui-reference.sh of ewol).
+export SDL_VIDEO_DRIVER=x11 SDL_VIDEO_ALLOW_SCREENSAVER=1 __GLX_VENDOR_LIBRARY_NAME=mesa
+[ -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ] && export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
 
 # shellcheck disable=SC2086
-LAB_JAVA_OPTS="-Duser.home=$OUT/home" "$LAB_SCRIPT" $ARGS > "$OUT/lab.log" 2>&1 &
+LAB_JAVA_OPTS="-Duser.home=$OUT/home -Dgale.gl.samples=1" "$LAB_SCRIPT" $ARGS > "$OUT/lab.log" 2>&1 &
 LAB_PID=$!
 START=$(date +%s.%N)
 

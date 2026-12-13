@@ -89,7 +89,7 @@ lines`). `LabRenderer` draws through gale's render API (lot R4.3g, section "Lab 
 textures of the cascades, through `destroyLater`, and the programs). A renderer that cannot be made is reported once, never retried. Tests:
 `src/test/org/atriasoft/ege/lab/` (headless). See it only through a virtual X server
 (`tools/lab-smoke.sh LAB_SCRIPT OUTDIR "ARGS" STEP...`, which compiles with no display and runs the window in Xvfb;
-`eFlora/tools/lab-smoke.sh` and `eArchi/tools/lab-smoke.sh` wrap it), never on the real display. In the smoke steps
+`eFlora/tools/lab-smoke.sh`, `eArchi/tools/lab-smoke.sh` and `eFauna/tools/lab-smoke.sh` wrap it), never on the real display. The script confines the lab to software: Vulkan sees lavapipe alone (`VK_DRIVER_FILES`, implicit layers off), so the lab draws OpenGL in the SDL3 window on llvmpipe (SDL's x11 driver, `-Dgale.gl.samples=1`, a D-Bus address of its own), never a real GPU; it needs libSDL3. In the smoke steps
 `click=4` is the wheel up (away from the user: the view comes closer, the panel scrolls up) and `click=5` the wheel
 down; gale numbers them the other way round (5 up, 4 down), which `LabView.onEventInput` reads. Quit is in the
 footer: `close=1220,667` at the default 1280x760 and the default width of the panel (the smoke script clears the

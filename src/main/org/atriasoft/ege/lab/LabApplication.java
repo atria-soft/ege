@@ -22,6 +22,9 @@ import org.atriasoft.gale.Gale;
  * }
  * </pre>
  *
+ * The lab stays in OpenGL (it sets {@code gale.backend=gl} when the property is absent, before {@code Gale.run}): Vulkan is the
+ * default of gale since its lot R6bis, and the labs are driven in AWT's window by {@code tools/lab-smoke.sh}.
+ * <p>
  * The kit's own files are found by their library ({@code new Uri("DATA",
  * "lab/labLitNative.vert", "ege")}): a lab with files of its own names its
  * application ({@link #run(String[], Class, String, Supplier)}), and
@@ -57,6 +60,11 @@ public final class LabApplication implements EwolApplication {
 		Ege.init();
 		Uri.setGroup("DATA", "data");
 		Uri.setApplication(application, resources);
+		// The labs stay in OpenGL and AWT's window (the tools drive them with xdotool under Xvfb), whatever gale takes by default
+		// (Vulkan since its lot R6bis): a -Dgale.backend (or the --backend of a game that starts one) keeps its word.
+		if (System.getProperty("gale.backend") == null) {
+			System.setProperty("gale.backend", "gl");
+		}
 		return Ewol.run(args, new LabApplication(factory));
 	}
 

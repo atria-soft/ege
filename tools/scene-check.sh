@@ -557,7 +557,8 @@ else
 	export LP_NUM_THREADS=${LP_NUM_THREADS:-4}
 fi
 
-# draw SCENE FILE [LOG [JAVA OPTION...]]: draws the scene into FILE; 0 when it did. When it did not, REASON says why (the first
+# draw SCENE FILE [LOG [JAVA OPTION...]]: draws the scene into FILE (OpenGL pinned, Vulkan is the default of gale since R6bis; the Vulkan
+# runs name theirs after it in the options, the last -D wins); 0 when it did. When it did not, REASON says why (the first
 # thing that went wrong: a run that ends with a status because the validation layer spoke is not a run that was not drawn).
 REASON=
 draw() {
@@ -570,7 +571,7 @@ draw() {
 	mkdir -p "$home"
 	setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED -Dscenecheck.shaders="$SHADERS" \
 		-Duser.home="$home" -Dewol.lang=en -Duser.language=en -Duser.country=US -Duser.timezone=UTC -Dfile.encoding=UTF-8 \
-		-Dsun.jnu.encoding=UTF-8 -Dsun.java2d.uiScale=1 "$@" \
+		-Dsun.jnu.encoding=UTF-8 -Dsun.java2d.uiScale=1 -Dgale.backend=gl "$@" \
 		-cp "target/test-classes:target/classes:$(cat target/cp-test.txt)" \
 		org.atriasoft.ege.scenecheck.SceneCheckRun "$scene" "$file" > "$log" 2>&1 &
 	RUN_PID=$!

@@ -78,7 +78,8 @@ if [ "$MODE" = gl ]; then
 	unset XMODIFIERS GTK_IM_MODULE QT_IM_MODULE SDL_IM_MODULE
 	mkdir -p "$OUT/xdg" && chmod 700 "$OUT/xdg" && XDG_RUNTIME_DIR=$(cd "$OUT/xdg" && pwd) && export XDG_RUNTIME_DIR
 	export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/nobus" NO_AT_BRIDGE=1
-	RUN_OPTIONS=()
+	# OpenGL pinned: Vulkan is the default of gale since R6bis
+	RUN_OPTIONS=(-Dgale.backend=gl)
 	DEVICE_LINE=GL_RENDERER
 else
 	ldconfig -p 2> /dev/null | grep -q 'libvulkan\.so\.1' || [ -e /usr/lib/libvulkan.so.1 ] || [ -e /usr/lib64/libvulkan.so.1 ] \

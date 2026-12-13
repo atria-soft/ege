@@ -12,7 +12,8 @@
 #                                             draws each scene on the Vulkan device of lavapipe, without a window and without
 #                                             X, and compares it with its OpenGL reference within the tolerance of the scene
 #
-# Scenes (without SCENE, all): materials skybox postprocess debug widget widgetoff. They are drawn in a window of 640x360 (960x540 for debug) in their own virtual
+# Scenes (without SCENE, all): materials skybox postprocess debug widget widgetoff. They are drawn in a window of 640x360 (960x540 for debug), the SDL3 window
+# with its OpenGL context since lot S5.3 (gale/doc/SDL_S5.md), in their own virtual
 # X server (Xvfb, picked with -displayfd: safe in parallel) with the software OpenGL of Mesa (llvmpipe): the same pictures on
 # every machine. Programs: the legacy ones of the samples of ege (src/testResources/resources/sceneCheck).
 # widget (lot R4.2a of gale/doc/RENDER_R4_EWOL.md) is the one scene drawn through ewol: an Ege3DSceneWidget at the bottom left of a window of ewol,
@@ -467,6 +468,10 @@ for scene in "${SCENES[@]}"; do
 done
 if [ "$BACKEND" = gl ]; then
 	command -v Xvfb > /dev/null || { echo "scene-check: 'Xvfb' is not installed" >&2; exit 2; }
+	# the SDL3 window parks the pointer of X outside the window (below), the SDL3 library draws it
+	command -v xdotool > /dev/null || { echo "scene-check: 'xdotool' is not installed: it parks the pointer outside the SDL window" >&2; exit 2; }
+	ldconfig -p 2> /dev/null | grep -q 'libSDL3\.so\.0' || [ -e /usr/lib/libSDL3.so.0 ] || [ -e /usr/lib64/libSDL3.so.0 ] \
+		|| { echo "scene-check: libSDL3.so.0 is missing (package sdl3)" >&2; exit 2; }
 else
 	ldconfig -p 2> /dev/null | grep -q 'libvulkan\.so\.1' || [ -e /usr/lib/libvulkan.so.1 ] || [ -e /usr/lib64/libvulkan.so.1 ] \
 		|| { echo "scene-check: libvulkan.so.1 is missing (package vulkan-icd-loader)" >&2; exit 2; }
@@ -547,9 +552,18 @@ if [ "$BACKEND" = gl ]; then
 	unset XMODIFIERS GTK_IM_MODULE QT_IM_MODULE SDL_IM_MODULE
 	mkdir -p "$OUT/xdg" && chmod 700 "$OUT/xdg" && XDG_RUNTIME_DIR=$(cd "$OUT/xdg" && pwd) && export XDG_RUNTIME_DIR
 	export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/nobus" NO_AT_BRIDGE=1
-	BACKEND_OPTIONS=()
+	# The scenes are drawn in the SDL3 window with its own OpenGL context (lot S5.3 of gale/doc/SDL_S5.md; the pictures were recorded in AWT's
+	# and are the same to the pixel): SDL's x11 video driver on the same Xvfb, Mesa's vendor files only, and the samples of the AWT canvas
+	# the references were drawn with (1: Xvfb gives SDL 4, SCENE_GL_SAMPLES changes it).
+	export SDL_VIDEO_DRIVER=x11 SDL_VIDEO_ALLOW_SCREENSAVER=1 __GLX_VENDOR_LIBRARY_NAME=mesa
+	[ -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ] && export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+	BACKEND_OPTIONS=(-Dgale.window=sdl "-Dgale.gl.samples=${SCENE_GL_SAMPLES:-1}")
+	# The pointer of the X server starts at the middle of the screen, over the window: SDL reports it (enter, then a motion) where AWT's
+	# canvas reported nothing. It is parked in the corner of the screen (1280x720), outside the window.
+	xdotool mousemove 1279 719 || { echo "scene-check: the pointer could not be parked outside the window" >&2; exit 2; }
 else
 	# lavapipe only, no X server: the window is the device's own image (as gale's tools/render-api-check.sh --backend vulkan)
+	BACKEND_OPTIONS=()
 	unset DISPLAY WAYLAND_DISPLAY VK_ICD_FILENAMES VK_ADD_DRIVER_FILES VK_INSTANCE_LAYERS VK_LOADER_LAYERS_ENABLE GALE_VK_ALLOW_GPU
 	export VK_DRIVER_FILES="$LAVAPIPE"
 	export VK_LOADER_LAYERS_DISABLE='~implicit~'
@@ -571,7 +585,7 @@ draw() {
 	mkdir -p "$home"
 	setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED -Dscenecheck.shaders="$SHADERS" \
 		-Duser.home="$home" -Dewol.lang=en -Duser.language=en -Duser.country=US -Duser.timezone=UTC -Dfile.encoding=UTF-8 \
-		-Dsun.jnu.encoding=UTF-8 -Dsun.java2d.uiScale=1 -Dgale.backend=gl "$@" \
+		-Dsun.jnu.encoding=UTF-8 -Dsun.java2d.uiScale=1 -Dgale.backend=gl "${BACKEND_OPTIONS[@]}" "$@" \
 		-cp "target/test-classes:target/classes:$(cat target/cp-test.txt)" \
 		org.atriasoft.ege.scenecheck.SceneCheckRun "$scene" "$file" > "$log" 2>&1 &
 	RUN_PID=$!

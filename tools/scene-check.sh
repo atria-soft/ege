@@ -556,7 +556,9 @@ if [ "$BACKEND" = gl ]; then
 	# and are the same to the pixel): SDL's x11 video driver on the same Xvfb, Mesa's vendor files only, and the samples of the AWT canvas
 	# the references were drawn with (1: Xvfb gives SDL 4, SCENE_GL_SAMPLES changes it).
 	export SDL_VIDEO_DRIVER=x11 SDL_VIDEO_ALLOW_SCREENSAVER=1 __GLX_VENDOR_LIBRARY_NAME=mesa
-	[ -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ] && export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+	EGL_VENDOR=${EGL_VENDOR_FILE:-/usr/share/glvnd/egl_vendor.d/50_mesa.json}
+	[ -f "$EGL_VENDOR" ] || { echo "$(basename "$0" .sh): $EGL_VENDOR is missing (package mesa): without it another EGL vendor (NVIDIA) could load a real GPU" >&2; exit 2; }
+	export __EGL_VENDOR_LIBRARY_FILENAMES="$EGL_VENDOR"
 	BACKEND_OPTIONS=(-Dgale.window=sdl "-Dgale.gl.samples=${SCENE_GL_SAMPLES:-1}")
 	# The pointer of the X server starts at the middle of the screen, over the window: SDL reports it (enter, then a motion) where AWT's
 	# canvas reported nothing. It is parked in the corner of the screen (1280x720), outside the window.

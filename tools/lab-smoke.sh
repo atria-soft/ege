@@ -96,7 +96,9 @@ mkdir -p "$OUT/xdg" && chmod 700 "$OUT/xdg" && XDG_RUNTIME_DIR=$(cd "$OUT/xdg" &
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/nobus" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/nosystembus" NO_AT_BRIDGE=1
 # The SDL3 window on the same Xvfb: SDL's x11 video driver, Mesa's vendor files only, one sample (as tools/ui-reference.sh of ewol).
 export SDL_VIDEO_DRIVER=x11 SDL_VIDEO_ALLOW_SCREENSAVER=1 __GLX_VENDOR_LIBRARY_NAME=mesa
-[ -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ] && export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+EGL_VENDOR=${EGL_VENDOR_FILE:-/usr/share/glvnd/egl_vendor.d/50_mesa.json}
+[ -f "$EGL_VENDOR" ] || { echo "$(basename "$0" .sh): $EGL_VENDOR is missing (package mesa): without it another EGL vendor (NVIDIA) could load a real GPU" >&2; exit 2; }
+export __EGL_VENDOR_LIBRARY_FILENAMES="$EGL_VENDOR"
 
 # shellcheck disable=SC2086
 LAB_JAVA_OPTS="-Duser.home=$OUT/home -Dgale.gl.samples=1" "$LAB_SCRIPT" $ARGS > "$OUT/lab.log" 2>&1 &

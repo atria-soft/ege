@@ -277,7 +277,12 @@ public final class ShapeRenderer {
 		this.push.set(this.colorRef, color);
 		// the vertices go into the ring of the frame: written now, valid in this frame only
 		final TransientSlice slice = current.transientVertices((long) vertexCount * 3 * Float.BYTES);
-		MemorySegment.copy(xyz, 0, slice.memory(), ShapeRenderer.FLOAT, 0, vertexCount * 3);
+		// one by one: MemorySegment.copy from an array makes a view of it at each call (about 4 KB a frame in the game)
+		final MemorySegment memory = slice.memory();
+		final int floats = vertexCount * 3;
+		for (int i = 0; i < floats; i++) {
+			memory.set(ShapeRenderer.FLOAT, (long) i * Float.BYTES, xyz[i]);
+		}
 		final RenderPassEncoder encoder = current.encoder();
 		encoder.setPipeline(pipeline);
 		if (blend == Blend.CONSTANT_ALPHA) {

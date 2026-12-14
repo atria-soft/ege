@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.foreign.ValueLayout;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -30,6 +32,7 @@ import org.atriasoft.gale.render.PixelRect;
 import org.atriasoft.gale.render.ProgramReflection;
 import org.atriasoft.gale.render.ShaderProgram;
 import org.atriasoft.gale.render.Topology;
+import org.atriasoft.gale.render.TransientSlice;
 import org.atriasoft.gale.render.UniformRef;
 import org.atriasoft.gale.render.nil.NullDevice;
 import org.junit.jupiter.api.BeforeAll;
@@ -246,6 +249,78 @@ class ShapeRendererTest {
 			assertFalse(Arrays.equals(first, second));
 			shapes.end();
 		}
+		shapes.release();
+	}
+
+	/** The floats of the vertices a shape wrote into the ring of the frame, read from the slices the frame served. */
+	private static float[] ringOf(final NullDevice device, final boolean fromFloats, final float[] corners) {
+		final List<TransientSlice> served = new ArrayList<>();
+		try (Frame real = device.beginFrame()) {
+			final Frame frame = (Frame) Proxy.newProxyInstance(Frame.class.getClassLoader(), new Class<?>[] { Frame.class },
+					(proxy, method, args) -> {
+						try {
+							final Object result = method.invoke(real, args);
+							if (result instanceof TransientSlice slice && method.getName().equals("transientVertices")) {
+								served.add(slice);
+							}
+							return result;
+						} catch (final InvocationTargetException e) {
+							throw e.getCause();
+						}
+					});
+			final ShapeRenderer shapes = new ShapeRenderer();
+			try (ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 64, 64))) {
+				shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+				final Color color = new Color(0.2f, 0.4f, 0.6f, 1f);
+				if (fromFloats) {
+					// more floats than drawn: only the first vertexCount corners count
+					final float[] padded = Arrays.copyOf(corners, corners.length + 6);
+					Arrays.fill(padded, corners.length, padded.length, 99f);
+					assertTrue(shapes.fadedTriangles(padded, corners.length / 3, color, null, true, false, 0.5f));
+				} else {
+					final List<Vector3f> list = new ArrayList<>();
+					for (int i = 0; i < corners.length; i += 3) {
+						list.add(new Vector3f(corners[i], corners[i + 1], corners[i + 2]));
+					}
+					assertTrue(shapes.fadedTriangles(list, color, null, true, false, 0.5f));
+				}
+				shapes.end();
+			}
+			assertEquals(1, served.size());
+			final float[] written = new float[corners.length];
+			for (int i = 0; i < written.length; i++) {
+				written[i] = served.get(0).memory().get(ShapeRendererTest.FLOAT, 4L * i);
+			}
+			assertEquals(corners.length / 3, device.drawnVertexCount());
+			shapes.release();
+			return written;
+		}
+	}
+
+	@Test
+	void theFloatsAndTheListWriteTheSameRingAndTheFloatsMakeNoVector() {
+		final float[] corners = { 0f, 0f, 0f, 1f, 0f, -0.5f, 0f, 1.25f, 3f, -7f, 8f, 9f, 0.1f, 0.2f, 0.3f, 4f, 5f, 6f };
+		final float[] fromList = ShapeRendererTest.ringOf(new NullDevice(), false, corners);
+		final float[] fromFloats = ShapeRendererTest.ringOf(new NullDevice(), true, corners);
+		assertArrayEquals(corners, fromList, "the list writes its corners");
+		assertArrayEquals(fromList, fromFloats, "the floats write the same ring as the list");
+	}
+
+	@Test
+	void theFloatsOfAShapeAreCheckedAndNoneIsNothing() {
+		final NullDevice device = new NullDevice();
+		final ShapeRenderer shapes = new ShapeRenderer();
+		final Color color = new Color(1f, 0f, 0f, 1f);
+		assertThrows(IllegalArgumentException.class, () -> shapes.fadedTriangles(new float[6], 3, color, null, true, false, 0.5f));
+		assertThrows(IllegalArgumentException.class, () -> shapes.fadedTriangles(new float[6], -1, color, null, true, false, 0.5f));
+		assertThrows(IllegalArgumentException.class, () -> shapes.fadedTriangles((float[]) null, 0, color, null, true, false, 0.5f));
+		assertThrows(IllegalArgumentException.class, () -> shapes.fadedTriangles(new float[9], 3, color, null, true, false, 2f));
+		try (Frame frame = device.beginFrame(); ViewPass pass = ViewPass.open(device, frame, new PixelRect(0, 0, 64, 64))) {
+			shapes.begin(pass, ShapeRendererTest.PROJECTION, Matrix4f.IDENTITY);
+			assertFalse(shapes.fadedTriangles(new float[9], 0, color, null, true, false, 0.5f), "no vertex");
+			assertFalse(pass.hasBegun(), "nothing was recorded");
+		}
+		assertEquals(0, device.drawCalls());
 		shapes.release();
 	}
 

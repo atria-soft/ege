@@ -1,5 +1,6 @@
 package org.atriasoft.ege.render;
 
+import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -111,6 +112,8 @@ public final class ShapeRenderer {
 	private boolean blockWritten;
 	private boolean warnedNoPass;
 	private int drawn;
+	/** The floats of the vertices of a list, kept from one shape to the next. */
+	private float[] floats = new float[0];
 
 	/**
 	 * Start the draws of a view: until {@link #end} the shapes go into its pass.
@@ -164,6 +167,27 @@ public final class ShapeRenderer {
 	}
 
 	/**
+	 * Draw triangles blended by a constant alpha, from plain floats: the same as {@link #fadedTriangles(List, Color, Matrix4f,
+	 * boolean, boolean, float)} (the vertices reach the ring of the frame as the same floats), and no vector is made per vertex.
+	 * @param xyz the corners, three floats each (x, y, z), in the local space of {@code transform}; read only, not kept
+	 * @param vertexCount how many corners of {@code xyz} are drawn (a multiple of three for triangles), from its start
+	 * @param color the colour
+	 * @param transform the place of the shape in the world
+	 * @param depthTest whether the depth test ({@code LESS}) applies
+	 * @param depthWrite whether the shape writes its depth (with the test only)
+	 * @param alpha the blend constant, in [0, 1]
+	 * @return true when the shape was recorded
+	 */
+	public boolean fadedTriangles(final float[] xyz, final int vertexCount, final Color color, final Matrix4f transform,
+			final boolean depthTest, final boolean depthWrite, final float alpha) {
+		if (xyz == null || vertexCount < 0 || (long) vertexCount * 3 > xyz.length) {
+			throw new IllegalArgumentException("vertexCount " + vertexCount + " does not fit the floats given: "
+					+ (xyz == null ? "none" : xyz.length));
+		}
+		return shape(Topology.TRIANGLES, xyz, vertexCount, color, transform, depthTest, depthWrite, ShapeRenderer.checkAlpha(alpha));
+	}
+
+	/**
 	 * Draw lines (two vertices each).
 	 * @param vertices the ends, in the local space of {@code transform}
 	 * @param color the colour; an alpha under 1 blends
@@ -199,10 +223,30 @@ public final class ShapeRenderer {
 		return alpha;
 	}
 
-	/* fade: the constant alpha of a faded shape, NaN for a shape that is not */
+	/* a list goes through the floats of the renderer, so that both ways write the same ring */
 	private boolean shape(final Topology topology, final List<Vector3f> vertices, final Color color, final Matrix4f transform,
 			final boolean depthTest, final boolean depthWrite, final float fade) {
-		if (vertices.isEmpty()) {
+		final int count = vertices.size();
+		if (count == 0) {
+			return false;
+		}
+		if (this.floats.length < count * 3) {
+			this.floats = new float[count * 3];
+		}
+		int at = 0;
+		for (final Vector3f vertex : vertices) {
+			this.floats[at] = vertex.x();
+			this.floats[at + 1] = vertex.y();
+			this.floats[at + 2] = vertex.z();
+			at += 3;
+		}
+		return shape(topology, this.floats, count, color, transform, depthTest, depthWrite, fade);
+	}
+
+	/* fade: the constant alpha of a faded shape, NaN for a shape that is not */
+	private boolean shape(final Topology topology, final float[] xyz, final int vertexCount, final Color color, final Matrix4f transform,
+			final boolean depthTest, final boolean depthWrite, final float fade) {
+		if (vertexCount == 0) {
 			return false;
 		}
 		final ViewPass current = this.pass;
@@ -232,15 +276,8 @@ public final class ShapeRenderer {
 		this.push.set(this.transformRef, world);
 		this.push.set(this.colorRef, color);
 		// the vertices go into the ring of the frame: written now, valid in this frame only
-		final long bytes = (long) vertices.size() * 3 * Float.BYTES;
-		final TransientSlice slice = current.transientVertices(bytes);
-		long at = 0;
-		for (final Vector3f vertex : vertices) {
-			slice.memory().set(ShapeRenderer.FLOAT, at, vertex.x());
-			slice.memory().set(ShapeRenderer.FLOAT, at + Float.BYTES, vertex.y());
-			slice.memory().set(ShapeRenderer.FLOAT, at + 2L * Float.BYTES, vertex.z());
-			at += 3L * Float.BYTES;
-		}
+		final TransientSlice slice = current.transientVertices((long) vertexCount * 3 * Float.BYTES);
+		MemorySegment.copy(xyz, 0, slice.memory(), ShapeRenderer.FLOAT, 0, vertexCount * 3);
 		final RenderPassEncoder encoder = current.encoder();
 		encoder.setPipeline(pipeline);
 		if (blend == Blend.CONSTANT_ALPHA) {
@@ -250,7 +287,7 @@ public final class ShapeRenderer {
 		encoder.setVertexBuffer(0, slice);
 		encoder.setDrawUniforms(this.draw);
 		encoder.pushConstants(this.push);
-		encoder.draw(vertices.size(), 0);
+		encoder.draw(vertexCount, 0);
 		this.drawn++;
 		return true;
 	}

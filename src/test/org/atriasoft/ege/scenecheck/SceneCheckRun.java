@@ -42,7 +42,7 @@ public final class SceneCheckRun {
 		final SceneCheckApplication application = new SceneCheckApplication(args[0], Path.of(args[1]));
 		final ValidationLog validation = ValidationLog.attach();
 		final int status = Gale.run(application, Arrays.copyOfRange(args, 2, args.length));
-		// a window with a screen ends the process itself (the application halts at its end) and Gale.run returns at once
+		// with a screen the application gave the verdict and halted the process at its end (SceneCheckRun.verdict): nothing is left to do here
 		if (!SceneCheckRun.HEADLESS) {
 			return;
 		}

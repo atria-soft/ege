@@ -33,7 +33,7 @@ public final class ViewShapesCheckRun {
 		final ValidationLog validation = ValidationLog.attach();
 		final int status = Gale.run(application, Arrays.copyOfRange(args, 1, args.length));
 		if (!SceneCheckRun.HEADLESS) {
-			// a window with a screen ends the process itself: the verdict was given by onDestroy
+			// with a screen the verdict was given by onDestroy, which halted the process
 			return;
 		}
 		boolean passed = status == 0 && Boolean.TRUE.equals(application.passed());

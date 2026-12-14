@@ -39,6 +39,7 @@ public final class DrawBinder {
 	private final UniformData draw;
 	private final UniformData push;
 	private final Map<String, UniformRef> refs = new HashMap<>();
+	private final Map<String, DrawWriter.Name> names = new HashMap<>();
 
 	/**
 	 * A binder for a program.
@@ -83,6 +84,20 @@ public final class DrawBinder {
 	 */
 	public UniformRef ref(final String name) {
 		return this.refs.computeIfAbsent(name, this.program::uniform);
+	}
+
+	/**
+	 * What {@link DrawWriter} knows of a name, worked out once per name (the program and its reflection do not change).
+	 * @param name the uniform
+	 * @return the member that holds it and the reason a caller cannot write it
+	 */
+	DrawWriter.Name name(final String name) {
+		DrawWriter.Name known = this.names.get(name);
+		if (known == null) {
+			known = DrawWriter.nameOf(this, name);
+			this.names.put(name, known);
+		}
+		return known;
 	}
 
 	/**

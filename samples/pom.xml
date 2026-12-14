@@ -2,7 +2,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>org.atriasoft</groupId>
   <artifactId>ege-sample</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
 
 	<properties>
 		<!-- The shader tools of the shader-build execution (mvn -Dgale.glslc=/path/glslc -Dgale.spirvcross=/path/spirv-cross) -->
@@ -14,26 +14,26 @@
 		<dependency>
 			<groupId>org.atriasoft</groupId>
 			<artifactId>ege</artifactId>
-			<version>0.1.0-SNAPSHOT</version>
+			<version>0.1.0</version>
 		</dependency>
 		<!-- The render backends of gale, chosen at run time by -Dgale.backend (gale/doc/RENDER_R5.md): OpenGL (FFM), Vulkan
 			(FFM) and null (no drawing: the headless runs and the tests). -->
 		<dependency>
 			<groupId>org.atriasoft</groupId>
 			<artifactId>gale-gl</artifactId>
-			<version>0.1.0-SNAPSHOT</version>
+			<version>0.1.0</version>
 			<scope>runtime</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.atriasoft</groupId>
 			<artifactId>gale-vk</artifactId>
-			<version>0.1.0-SNAPSHOT</version>
+			<version>0.1.0</version>
 			<scope>runtime</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.atriasoft</groupId>
 			<artifactId>gale-null</artifactId>
-			<version>0.1.0-SNAPSHOT</version>
+			<version>0.1.0</version>
 			<scope>runtime</scope>
 		</dependency>
 		<!-- JSON serialization for project save/load -->

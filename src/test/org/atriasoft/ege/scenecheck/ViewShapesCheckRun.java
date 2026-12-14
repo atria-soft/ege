@@ -11,7 +11,7 @@ import org.atriasoft.gale.render.DebugSetting;
 
 /**
  * Not a unit test: draws the shapes of the editors through {@code ViewShapes} and checks that each case draws, the same way twice
- * ({@link ViewShapesCheckApplication}), on the backend and the window the properties choose (OpenGL in an AWT window under Xvfb;
+ * ({@link ViewShapesCheckApplication}), on the backend and the window the properties choose (OpenGL in the SDL3 window under Xvfb;
  * Vulkan without a window, with the validation layer under {@code -Dgale.debug=true}). Argument: the
  * folder the pictures and the measures go to; the others go to {@code Gale.run}. Prints a line for each case
  * ({@code view-shapes-check: CASE ...}) and {@code view-shapes-check-run: PASS} or {@code FAIL}. Run by {@code tools/view-shapes-check.sh}.
@@ -33,7 +33,7 @@ public final class ViewShapesCheckRun {
 		final ValidationLog validation = ValidationLog.attach();
 		final int status = Gale.run(application, Arrays.copyOfRange(args, 1, args.length));
 		if (!SceneCheckRun.HEADLESS) {
-			// an AWT window ends the process itself: the verdict was given by onDestroy
+			// a window with a screen ends the process itself: the verdict was given by onDestroy
 			return;
 		}
 		boolean passed = status == 0 && Boolean.TRUE.equals(application.passed());

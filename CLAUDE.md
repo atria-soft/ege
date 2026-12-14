@@ -72,7 +72,7 @@ A small kit to write a standalone lab window for a library (eFlora's trees: `eFl
 
 Kit keys: `F` frame, `F1` help, `F2` human, `F3` free flight, `Home` four views, `End` info box; the arrows and
 Page up/down drive the camera. The two last share the rows of F3 and F1 in the footer, so Quit has not moved.
-Tab reaches the application (gale e201a37 turns AWT's focus traversal keys off): a lab may bind it; in a text field it
+Tab reaches the application (the SDL3 window of gale hands it over as it is): a lab may bind it; in a text field it
 gives the focus back to the view, as Escape does. Escape is left to the drop-down lists,
 F12 is ewol's inspector. `LabWindow.onEventShortCut` sees every key first, whatever widget has the focus; while a
 drop-down list is open (`getPopupCount() > 0`) it lets the list have the keys, while a text field (`TextField`) has the

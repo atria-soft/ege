@@ -11,7 +11,7 @@ import org.atriasoft.gale.render.DebugSetting;
 
 /**
  * Not a unit test: draws one scene of the scene check through {@code Gale.run} on the backend and the window the properties
- * choose (OpenGL in an AWT window by default, so under Xvfb for {@code tools/scene-check.sh}; Vulkan without a window for
+ * choose (OpenGL in the SDL3 window by default, so under Xvfb for {@code tools/scene-check.sh}; Vulkan without a window for
  * {@code tools/scene-check.sh --backend vulkan}: {@code -Dgale.backend=vulkan -Dgale.window=headless}) and writes its picture.
  * Arguments: the scene ({@link SceneCheckScene#NAMES}), the PNG to write; the others go to {@code Gale.run}. Prints
  * {@code scene-check-run: PASS} and ends with 0 when the picture was written. Without a window {@code Gale.run} returns once the
@@ -42,7 +42,7 @@ public final class SceneCheckRun {
 		final SceneCheckApplication application = new SceneCheckApplication(args[0], Path.of(args[1]));
 		final ValidationLog validation = ValidationLog.attach();
 		final int status = Gale.run(application, Arrays.copyOfRange(args, 2, args.length));
-		// an AWT window ends the process itself (the application halts at its end) and Gale.run returns at once
+		// a window with a screen ends the process itself (the application halts at its end) and Gale.run returns at once
 		if (!SceneCheckRun.HEADLESS) {
 			return;
 		}

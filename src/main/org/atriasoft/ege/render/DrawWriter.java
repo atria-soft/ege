@@ -49,7 +49,20 @@ public final class DrawWriter {
 	 * @return null when the caller may write it, else why not
 	 */
 	static String refusal(final DrawBinder binder, final String name) {
+		return binder.name(name).refusal();
+	}
+
+	/** What is known of a uniform name: the block member that holds it, why a caller cannot write it (null: it can), where it lives. */
+	record Name(String member, String refusal, UniformRef ref) {
+	}
+
+	/** Work out a {@link Name}: the refusal walks the reflection, so a binder keeps it for its program ({@link DrawBinder#name}). */
+	static Name nameOf(final DrawBinder binder, final String name) {
 		final String member = DrawWriter.memberOf(name);
+		return new Name(member, DrawWriter.computeRefusal(binder, name, member), binder.ref(name));
+	}
+
+	private static String computeRefusal(final DrawBinder binder, final String name, final String member) {
 		if (MeshDrawer.writesItself(member)) {
 			return member + " is written by ege";
 		}
@@ -83,15 +96,15 @@ public final class DrawWriter {
 	}
 
 	private UniformRef check(final String name) {
-		final String member = DrawWriter.memberOf(name);
-		if (!this.allowed.contains(member)) {
-			throw new IllegalArgumentException("the extras write " + name + " and did not declare " + member + " in names(): " + this.allowed);
+		final Name known = this.binder.name(name);
+		if (!this.allowed.contains(known.member())) {
+			throw new IllegalArgumentException("the extras write " + name + " and did not declare " + known.member() + " in names(): "
+					+ this.allowed);
 		}
-		final String refusal = DrawWriter.refusal(this.binder, name);
-		if (refusal != null) {
-			throw new IllegalArgumentException("the extras write " + name + ", which a caller cannot: " + refusal);
+		if (known.refusal() != null) {
+			throw new IllegalArgumentException("the extras write " + name + ", which a caller cannot: " + known.refusal());
 		}
-		return this.binder.ref(name);
+		return known.ref();
 	}
 
 	/**

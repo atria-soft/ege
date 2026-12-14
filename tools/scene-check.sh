@@ -585,7 +585,7 @@ draw() {
 	local home="$OUT/home/$scene"
 	rm -rf "$home"
 	mkdir -p "$home"
-	setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED -Dscenecheck.shaders="$SHADERS" \
+	setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -Dscenecheck.shaders="$SHADERS" \
 		-Duser.home="$home" -Dewol.lang=en -Duser.language=en -Duser.country=US -Duser.timezone=UTC -Dfile.encoding=UTF-8 \
 		-Dsun.jnu.encoding=UTF-8 -Dsun.java2d.uiScale=1 -Dgale.backend=gl "${BACKEND_OPTIONS[@]}" "$@" \
 		-cp "target/test-classes:target/classes:$(cat target/cp-test.txt)" \

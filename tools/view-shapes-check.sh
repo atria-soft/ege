@@ -103,7 +103,7 @@ LOG="$OUT/$MODE.log"
 HOME_DIR="$OUT/home"
 rm -rf "$HOME_DIR" "$OUT/$MODE"
 mkdir -p "$HOME_DIR" "$OUT/$MODE"
-setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED -Duser.home="$HOME_DIR" -Duser.language=en -Duser.country=US \
+setsid timeout -k 5 "$TIMEOUT" "$JAVA" -Xmx1g --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -Duser.home="$HOME_DIR" -Duser.language=en -Duser.country=US \
 	-Duser.timezone=UTC -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8 -Dsun.java2d.uiScale=1 "${RUN_OPTIONS[@]}" ${CHECK_JAVA_OPTIONS:-} \
 	-cp "target/test-classes:target/classes:$(cat target/cp-test.txt)" \
 	org.atriasoft.ege.scenecheck.ViewShapesCheckRun "$OUT/$MODE" "${RUN_OPTIONS[@]}" > "$LOG" 2>&1 &

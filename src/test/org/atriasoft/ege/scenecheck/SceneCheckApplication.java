@@ -160,7 +160,7 @@ public final class SceneCheckApplication extends GaleApplication {
 			// no window: Gale.run returns once the device is closed, the run gives the verdict with its validation messages
 			return;
 		}
-		// an AWT window ends the process itself and Gale.run returned at once: the verdict is given here
+		// with a screen the verdict is given here, at the end of the application, and the process halts there (nothing waits for Gale.run)
 		SceneCheckRun.verdict(passed);
 	}
 
